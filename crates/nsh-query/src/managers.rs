@@ -32,7 +32,7 @@ impl FocusManager {
 }
 
 /// TanStack's `onlineManager`. Online by default: this crate does not read
-/// NSH 0.7.1's `nsh_core::network()` yet; an app reports offline with `set_online(false)`.
+/// NSH 0.8.0's `nsh_core::network()` yet; an app reports offline with `set_online(false)`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OnlineManager;
 
