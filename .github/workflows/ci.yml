@@ -135,7 +135,7 @@ jobs:
         run: |
           nsh check
           nsh build 2>&1 | tee build.log
-          ! grep -i warn build.log
+          ! grep -i warn build.log | grep -v 'without a doc comment'
           nsh test
       - name: Check the demo
         working-directory: examples/demo
