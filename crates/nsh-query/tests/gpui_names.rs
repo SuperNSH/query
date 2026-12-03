@@ -1,6 +1,3 @@
-//! Tests for the TanStack and gpui-query names added in the finish round. Each goes through a
-//! real UI on the manual clock, and each counts what it checks, so a broken behavior fails.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -88,8 +85,6 @@ pub fn MutationCacheApp() -> impl IntoElement {
 
 #[test]
 fn mutation_cache_subscribe_stops_and_remove_drops_settled_calls() {
-    // TanStack mutationCache: subscribe hears adds and removes until its stop; remove drops
-    // settled calls. Each step checks the event count it expects.
     let mut app = start(Root::of::<MutationCacheApp>());
     app.wait_for("text:saved 0").unwrap();
     assert_eq!(
@@ -158,8 +153,6 @@ pub fn AllInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn all_infinite_queries_lists_only_the_page_type_asked_for() {
-    // gpui-query all_infinite_queries: every infinite query with the same page, value and error
-    // types. A plain query and an infinite query of another page type are not listed.
     let mut app = start(Root::of::<AllInfiniteApp>());
     app.run_for(ms(20)).unwrap();
     app.wait_for("text:pages 1 listed 2 other 1").unwrap();
@@ -214,8 +207,6 @@ pub fn DiagnosticsApp() -> impl IntoElement {
 
 #[test]
 fn diagnostics_report_queries_and_mutations_after_a_load_and_a_call() {
-    // gpui-query diagnostics: a screen reads the cache's counts, a query's status and age, and a
-    // mutation's key and status, before and after a load and a call.
     let mut app = start(Root::of::<DiagnosticsApp>());
     app.wait_for("text:queries 1 mutations 1").unwrap();
     app.run_for(ms(10)).unwrap();
@@ -230,8 +221,6 @@ static IGNORE_LOADS: AtomicUsize = AtomicUsize::new(0);
 
 #[component]
 pub fn RequestPolicyApp() -> impl IntoElement {
-    // Each fetcher counts its own invocation before it waits, since a replaced load is cancelled
-    // mid-wait and never reaches code after the timer.
     let latest = use_query_with::<usize, String, _, _>(
         "policy-latest",
         QueryOptions::new().request(RequestPolicy::LatestWins),
@@ -265,9 +254,6 @@ pub fn RequestPolicyApp() -> impl IntoElement {
 
 #[test]
 fn request_policy_latest_wins_replaces_a_load_and_ignore_while_loading_keeps_it() {
-    // RequestPolicy::LatestWins starts a second load, which cancels the first. The first's
-    // fetcher was invoked, but its answer never lands. RequestPolicy::IgnoreWhileLoading ignores
-    // a refetch that arrives during a load, so its fetcher is never invoked a second time.
     let mut app = start(Root::of::<RequestPolicyApp>());
     app.wait_for("text:latest 0").unwrap();
     app.wait_for("text:ignore 0").unwrap();
@@ -342,8 +328,6 @@ pub fn PolicyApp() -> impl IntoElement {
 
 #[test]
 fn use_query_with_policy_sets_the_freshness_the_server_returns() {
-    // A Fetched cache policy replaces the default TTL: the server's zero TTL makes the answer
-    // stale at once, while the default TTL keeps the client's answer fresh.
     let mut app = start(Root::of::<PolicyApp>());
     app.run_for(ms(10)).unwrap();
     app.wait_for("text:server data 1 stale true").unwrap();
@@ -381,8 +365,6 @@ pub fn FetchPolicyApp() -> impl IntoElement {
 
 #[test]
 fn fetch_query_with_policy_applies_the_returned_policy() {
-    // TanStack fetchQuery's cache state follows the policy the fetcher returns: the zero TTL
-    // makes the entry stale after the load, which the default TTL would not.
     let mut app = start(Root::of::<FetchPolicyApp>());
     app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
@@ -408,8 +390,6 @@ pub fn MutateVariantsApp() -> impl IntoElement {
 
 #[test]
 fn mutate_by_ref_and_mutate_arc_run_with_their_variables() {
-    // mutate_by_ref borrows the variables, and mutate_arc takes them from a shared Arc. Both
-    // reach the mutator with their own value.
     let mut app = start(Root::of::<MutateVariantsApp>());
     app.wait_for("text:run by ref").unwrap();
     app.press("text:run by ref").unwrap();
@@ -450,8 +430,6 @@ pub fn UnboundedApp() -> impl IntoElement {
 
 #[test]
 fn unbounded_pages_keeps_every_page_past_the_default_limit() {
-    // TanStack has no page limit unless maxPages is set. Both queries reach 55 pages, past the
-    // core's old default of 50, and max_pages(3) followed by unbounded_pages() keeps all of them.
     let mut app = start(Root::of::<UnboundedApp>());
     app.run_for(seconds(2)).unwrap();
     app.wait_for("text:default 55 explicit 55").unwrap();
@@ -482,7 +460,6 @@ pub fn ManualApp() -> impl IntoElement {
 
 #[test]
 fn use_query_manual_starts_no_fetch_until_asked() {
-    // TanStack's manual observer: nothing loads on mount, and refetch is the only load.
     let mut app = start(Root::of::<ManualApp>());
     app.wait_for("text:manual 0").unwrap();
     app.run_for(seconds(1)).unwrap();
@@ -540,8 +517,6 @@ pub fn SelectApp() -> impl IntoElement {
 
 #[test]
 fn use_query_select_binding_wakes_only_when_the_selection_changes() {
-    // A binding on the selected id re-runs when the id changes, and not when the data changes
-    // under the same id.
     let mut app = start(Root::of::<SelectApp>());
     app.wait_for("text:id 0").unwrap();
     app.run_for(ms(10)).unwrap();
@@ -595,15 +570,12 @@ pub fn UnsignalledApp() -> impl IntoElement {
 
 #[test]
 fn use_query_unsignalled_loads_with_a_fetcher_that_takes_no_signal() {
-    // The signal-free fetcher variant loads just as a context-taking fetcher does. Both the
-    // plain and the options form show their value.
     let mut app = start(Root::of::<UnsignalledApp>());
     app.wait_for("text:plain 4 options 0").unwrap();
     app.run_for(ms(10)).unwrap();
     app.wait_for("text:plain 4 options 6").unwrap();
 }
 
-/// A value with no `Clone`, to show that `with_query_data` reads it by reference.
 pub struct Blob(Vec<u8>);
 
 static BLOB_RUNS: AtomicUsize = AtomicUsize::new(0);
@@ -627,8 +599,6 @@ pub fn WithQueryDataApp() -> impl IntoElement {
 
 #[test]
 fn with_query_data_reads_a_value_that_is_not_clone() {
-    // gpui-query with_query_data: a closure reads the data by reference, so the value needs no
-    // Clone. A binding on it wakes for its own key's writes only.
     let mut app = start(Root::of::<WithQueryDataApp>());
     app.wait_for("text:blob 3").unwrap();
     let runs = count(&BLOB_RUNS);
@@ -671,8 +641,6 @@ pub fn UnobservedSeedApp() -> impl IntoElement {
 
 #[test]
 fn an_unobserved_seeded_entry_leaves_after_its_gc_time() {
-    // TanStack: seeded data with no observer is removed after gcTime, measured from when it was
-    // made. The default gcTime is 300 s.
     let mut app = start(Root::of::<UnobservedSeedApp>());
     app.wait_for("text:seeded true").unwrap();
     app.run_for(seconds(200)).unwrap();
@@ -683,7 +651,6 @@ fn an_unobserved_seeded_entry_leaves_after_its_gc_time() {
 
 #[component]
 pub fn UnobservedInfiniteApp() -> impl IntoElement {
-    // A prefetched infinite query has no observer, so it leaves the cache after its fixed 300 s gc.
     query_client().prefetch_infinite_query::<u32, u32, String, _, _>(
         "gc-infinite",
         InfiniteQueryOptions::new(1_u32, |_: &u32| None),
@@ -709,7 +676,6 @@ pub fn UnobservedInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn an_unobserved_infinite_entry_leaves_after_its_gc_time() {
-    // TanStack: a query with no observer is removed after gcTime, infinite queries included.
     let mut app = start(Root::of::<UnobservedInfiniteApp>());
     app.wait_for("text:listed 1").unwrap();
     app.run_for(seconds(200)).unwrap();
@@ -748,9 +714,6 @@ pub fn LiveUnsubscribedApp() -> impl IntoElement {
 
 #[test]
 fn unsubscribed_entry_leaves_the_cache_while_its_component_lives() {
-    // TanStack subscribed(false) does not observe, so its query has no observers and leaves the
-    // cache after gcTime, even while the component is still on screen. The component keeps the
-    // data it had, and never fetches.
     let mut app = start(Root::of::<LiveUnsubscribedApp>());
     app.wait_for("text:seen kept").unwrap();
     app.run_for(seconds(1)).unwrap();

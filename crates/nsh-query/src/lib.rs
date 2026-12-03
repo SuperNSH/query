@@ -1,7 +1,3 @@
-//! Async state for Native Shell Rust apps, in TanStack Query's shape: queries,
-//! mutations and infinite queries over the GPUI-free state machine of
-//! `gpui-query`. Results are signals, so a binding that reads one updates by itself.
-
 mod cache;
 mod client;
 mod diagnostics;
@@ -55,7 +51,6 @@ pub use persist::{
     persist_to_storage_with, restore_from_storage, restore_from_storage_with, use_is_restoring,
 };
 
-/// The HTTP cache of `gpui-query-http`, behind the `http-cache` feature.
 #[cfg(feature = "http-cache")]
 pub use gpui_query_http::{HttpBackend, HttpCache};
 

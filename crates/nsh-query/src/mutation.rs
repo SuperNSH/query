@@ -24,23 +24,16 @@ type HookCtx2<A, B, C> = Rc<dyn Fn(&A, &B, &C)>;
 type MutateFn<V, C> = Rc<dyn Fn(&V) -> C>;
 type RetryDelayFn<E> = Rc<dyn Fn(u32, &E) -> Duration>;
 
-/// Copies a value for a caller that wants its own result of a call.
 fn dup_value<X: Clone>(value: &X) -> X {
     value.clone()
 }
 
-/// Copy functions for the value and the error of a call's own result.
 type Dup<T, E> = (fn(&T) -> T, fn(&E) -> E);
 
-/// Per-call callbacks of [`Mutation::mutate_with`]. They run only for the latest
-/// call, and only while the component is alive.
 #[non_exhaustive]
 pub struct MutateOptions<V, T, E> {
-    /// Runs after a success.
     pub on_success: Hook2<T, V>,
-    /// Runs after the last failed attempt.
     pub on_error: Hook2<E, V>,
-    /// Runs after a success or a failure, last.
     pub on_settled: Hook<V>,
 }
 
@@ -77,11 +70,6 @@ impl<V, T, E> MutateOptions<V, T, E> {
 
 type Mutator<V, T, E> = Rc<dyn Fn(V, QuerySignal) -> Pin<Box<dyn Future<Output = Result<T, E>>>>>;
 
-/// Callbacks, retry and scheduling for a mutation. `Default` does not retry,
-/// because a write that failed may still have reached the server.
-///
-/// `C` is the context `on_mutate` returns. Call `on_mutate` before any
-/// `*_ctx` hook: it changes `C`, and it drops hooks set earlier.
 pub struct MutationOptions<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     retry: RetryPolicy,
     retry_delay: Option<RetryDelayFn<E>>,
@@ -127,8 +115,6 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
         Self::default()
     }
 
-    /// Runs before the mutator and returns a context for the callbacks that take one.
-    /// The place for an optimistic `Query::set_data`.
     pub fn on_mutate<C: 'static>(
         self,
         f: impl Fn(&V) -> C + 'static,
@@ -159,8 +145,6 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// TanStack's `throwOnError`: reading the error of a failed call panics, so the nearest
-    /// `catch_error` shows it.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,
@@ -169,7 +153,6 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// TanStack's `retryDelay`, as a function of the failure count and the error.
     pub fn retry_delay(mut self, delay: impl Fn(u32, &E) -> Duration + 'static) -> Self {
         self.retry_delay = Some(Rc::new(delay));
         self
@@ -190,13 +173,11 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// Calls with the same scope run one after another, in the order they started.
     pub fn scope(mut self, id: impl Into<String>) -> Self {
         self.scope = Some(id.into());
         self
     }
 
-    /// Queries under this prefix are invalidated after a success.
     pub fn invalidates(mut self, prefix: impl Into<QueryKey>) -> Self {
         self.invalidates.push(prefix.into());
         self
@@ -212,7 +193,6 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// Runs after the last failed attempt. The place for `Query::rollback`.
     pub fn on_error(mut self, f: impl Fn(&E, &V) + 'static) -> Self {
         self.on_error = Some(Rc::new(f));
         self
@@ -223,7 +203,6 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// Runs after a success or a failure, last.
     pub fn on_settled(mut self, f: impl Fn(&V) + 'static) -> Self {
         self.on_settled = Some(Rc::new(f));
         self
@@ -235,7 +214,6 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
     }
 }
 
-/// What the client's mutation cache knows about one mutation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MutationState {
     pub status: MutationStatus,
@@ -256,8 +234,6 @@ struct MutMeta<E> {
     paused: bool,
     failure_count: u32,
     failure_reason: Option<E>,
-    /// Bumped when the data or error changes, the variables change, or the context
-    /// changes. Each is its own counter so a reader of one does not wake for another.
     data_epoch: u64,
     variables_epoch: u64,
     context_epoch: u64,
@@ -285,7 +261,6 @@ struct Shared<V: 'static, T: 'static, E: 'static, C: 'static> {
     unmounted: bool,
 }
 
-/// The memos over a mutation's cell. Each reader subscribes to the one it reads.
 #[derive(Clone, Copy)]
 pub(crate) struct MFields {
     data_epoch: Memo<u64>,
@@ -314,8 +289,6 @@ impl MFields {
     }
 }
 
-/// A write a component can start. `Copy`; reads are tracked. A mutation in
-/// flight finishes even if the component goes, so saving and leaving works.
 pub struct Mutation<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     id: u64,
     resource: Tracked<MutationResource<V, T, E>>,
@@ -364,8 +337,6 @@ impl<V: 'static, T: 'static, E: 'static, C: 'static> AnyMutation for Mutation<V,
 }
 
 impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C> {
-    /// Starts the mutation. A newer call supersedes this one for the state and
-    /// the callbacks, but this call still runs to completion with its own result.
     pub fn mutate(&self, variables: V) {
         let mutation = *self;
         self.owner.run(|| {
@@ -375,19 +346,14 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         });
     }
 
-    /// [`Self::mutate`] with the variables borrowed. The value is cloned once for the call.
     pub fn mutate_by_ref(&self, variables: &V) {
         self.mutate(variables.clone());
     }
 
-    /// [`Self::mutate`] with shared variables. The value is copied out of the `Arc` only when
-    /// another holder still has it.
     pub fn mutate_arc(&self, variables: Arc<V>) {
         self.mutate(Arc::unwrap_or_clone(variables));
     }
 
-    /// [`Self::mutate`] with per-call callbacks. They run only for the latest
-    /// call, and only while the component is alive.
     pub fn mutate_with(&self, variables: V, options: MutateOptions<V, T, E>) {
         let mutation = *self;
         self.owner.run(|| {
@@ -397,10 +363,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         });
     }
 
-    /// [`Self::mutate`] for a task that wants the result. The call resolves with
-    /// its own result even when a newer call supersedes it, as TanStack's
-    /// `mutateAsync` does. The `Option` is kept for existing callers and is
-    /// always `Some`.
     pub async fn mutate_async(&self, variables: V) -> Option<Result<T, E>>
     where
         T: Clone,
@@ -414,7 +376,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.shared.with(|s| s.generation) == generation
     }
 
-    /// Runs one call and returns its own outcome when `dup` asks for a copy.
     async fn run(
         self,
         variables: V,
@@ -453,8 +414,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         own
     }
 
-    /// Whether this call is still the latest one. Only the latest call writes the
-    /// state and runs the global callbacks.
     fn is_latest(&self, generation: u64) -> bool {
         self.generation_is(generation)
     }
@@ -483,7 +442,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         });
         if self.is_latest(generation) {
             let context = on_mutate.as_ref().map(|f| f(variables));
-            // One change, one notification per binding.
             batch(|| {
                 self.context.update(|c| *c = context);
                 self.meta.update(|m| {
@@ -545,7 +503,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
             }
         };
 
-        // The copy for the caller is taken before the state takes the value.
         let own = match (&outcome, dup) {
             (Ok(data), Some((copy, _))) => Some(Ok(copy(data))),
             (Err(error), Some((_, copy))) => Some(Err(copy(error))),
@@ -653,7 +610,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         own
     }
 
-    /// Takes the mutation out of the client's cache and frees its owner.
     fn retire(&self) {
         let gc = self.shared.with(|s| s.options.gc);
         schedule_retire(self.id, self.owner, gc);
@@ -667,7 +623,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.fields.status.get() == MutationStatus::Loading
     }
 
-    /// TanStack's `isPending`, the same as [`Self::is_loading`].
     pub fn is_pending(&self) -> bool {
         self.is_loading()
     }
@@ -684,7 +639,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.fields.status.get() == MutationStatus::Failure
     }
 
-    /// Waiting for the network before its next attempt.
     pub fn is_paused(&self) -> bool {
         self.fields.paused.get()
     }
@@ -710,12 +664,10 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.error().cloned())
     }
 
-    /// Failed attempts in the current call.
     pub fn failure_count(&self) -> u32 {
         self.fields.failures.get()
     }
 
-    /// The error of the latest failed attempt.
     pub fn failure_reason(&self) -> Option<E>
     where
         E: Clone,
@@ -731,12 +683,10 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         None
     }
 
-    /// When the latest call started, in ms since the Unix epoch.
     pub fn submitted_at(&self) -> u64 {
         self.fields.submitted.get()
     }
 
-    /// The context `on_mutate` returned for the latest call.
     pub fn context(&self) -> Option<C>
     where
         C: Clone,
@@ -745,7 +695,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.context.with_untracked(|c| c.clone())
     }
 
-    /// The variables of the latest call, for showing what is being saved.
     pub fn variables(&self) -> Option<V>
     where
         V: Clone,
@@ -754,7 +703,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.variables().cloned())
     }
 
-    /// Back to idle. A call in flight is dropped.
     pub fn reset(&self) {
         self.shared.with(|s| s.generation += 1);
         batch(|| self.reset_cells());
@@ -764,7 +712,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
     fn reset_cells(&self) {
         self.resource.update(MutationResource::reset);
         self.meta.update(|m| {
-            // Epochs only grow, so a reader sees the reset as a change.
             let (data, variables, context) = (m.data_epoch, m.variables_epoch, m.context_epoch);
             *m = MutMeta {
                 data_epoch: data + 1,
@@ -778,7 +725,6 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
     }
 }
 
-/// A mutation with default options.
 pub fn use_mutation<V, T, E, F, Fut>(mutator: F) -> Mutation<V, T, E>
 where
     V: Clone + 'static,
@@ -790,7 +736,6 @@ where
     use_mutation_with(MutationOptions::default(), mutator)
 }
 
-/// A mutation with options.
 pub fn use_mutation_with<V, T, E, F, Fut>(
     options: MutationOptions<V, T, E>,
     mutator: F,
@@ -805,7 +750,6 @@ where
     use_mutation_with_context(options, mutator)
 }
 
-/// A mutation whose `on_mutate` returns a context for its callbacks.
 pub fn use_mutation_with_context<V, T, E, C, F, Fut>(
     options: MutationOptions<V, T, E, C>,
     mutator: F,
@@ -881,9 +825,6 @@ where
     mutation
 }
 
-/// Removes a settled mutation from the client's cache once its `gc_time` has
-/// passed, and frees its owner then. The timer runs under a detached owner, so it
-/// outlives the component that made the mutation.
 fn schedule_retire(id: u64, owner: Owner, gc: Duration) {
     Owner::detached().run(|| {
         nsh_core::element::set_timeout(gc, move || {

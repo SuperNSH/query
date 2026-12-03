@@ -3,7 +3,6 @@ import { API, show } from "./support";
 
 test("a capability refusal (ERR_ACCESS_DENIED) reaches query.error, and does not retry forever", async () => {
   const app = await show("denied", { network: { [`GET ${API}/denied`]: { body: {} } } });
-  // Default retry is 3, with delays of 1 s, 2 s and 4 s: four attempts in 7 s, then the error.
   await app.clock!.runFor(7000);
   await app.waitFor("text:error ERR_ACCESS_DENIED");
   expect(app.shows("text:attempts 4")).toBe(true);

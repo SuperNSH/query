@@ -1,10 +1,5 @@
 import { type Accessor, computed, untracked } from "nsh";
 
-/**
- * A result object whose every field is a getter over a memo of that one field. A binding that reads
- * `result.data` runs again only when `data` changes, not when `fetchStatus` does. `fixed` values are
- * plain properties that are not read from `source`.
- */
 export function reactiveResult<T extends object>(source: Accessor<T>, fixed: Partial<T> = {}): T {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(untracked(source))) {

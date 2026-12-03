@@ -1,7 +1,3 @@
-//! Saving the client's persisted queries to NSH storage, and restoring them. Only queries
-//! made with `QueryConfig::persist` carry a value; the options choose which queries and
-//! mutations are saved, and what a restore accepts.
-
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -15,7 +11,6 @@ use crate::mutation::MutationState;
 use crate::options::QueryOptions;
 use crate::status::Status;
 
-/// One saved query: its key, its value as JSON, and when the value loaded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedQuery {
     pub key: QueryKey,
@@ -23,29 +18,22 @@ pub struct DehydratedQuery {
     pub updated_at: u64,
 }
 
-/// One saved mutation, as information: a restore does not start mutations again, since a
-/// mutation belongs to the component that made it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedMutation {
     pub mutation_key: Option<QueryKey>,
     pub submitted_at: u64,
 }
 
-/// The saved queries and mutations of a client.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DehydratedState {
     pub queries: Vec<DehydratedQuery>,
     pub mutations: Vec<DehydratedMutation>,
 }
 
-/// TanStack's `dehydrate` options. The defaults save successful queries and paused mutations,
-/// as TanStack does.
 #[non_exhaustive]
 #[derive(Clone)]
 pub struct DehydrateOptions {
-    /// Whether a query is saved.
     pub should_dehydrate_query: Rc<dyn Fn(&QueryState) -> bool>,
-    /// Whether a mutation is listed in the saved state.
     pub should_dehydrate_mutation: Rc<dyn Fn(&MutationState) -> bool>,
 }
 
@@ -77,11 +65,9 @@ impl DehydrateOptions {
     }
 }
 
-/// TanStack's `hydrate` options: the defaults that hydrated queries get.
 #[non_exhaustive]
 #[derive(Clone, Default)]
 pub struct HydrateOptions {
-    /// Options applied to every hydrated query, as a default under its key.
     pub query_defaults: Option<QueryOptions>,
 }
 
@@ -96,14 +82,10 @@ impl HydrateOptions {
     }
 }
 
-/// TanStack's persist options for a restore: the saved cache is discarded when it is older
-/// than `max_age`, or when its buster differs from this one.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersistOptions {
-    /// How old a saved cache may be. TanStack's default is 24 hours.
     pub max_age: Duration,
-    /// A string that, when changed, discards every saved cache.
     pub buster: String,
 }
 
@@ -132,7 +114,6 @@ impl PersistOptions {
     }
 }
 
-/// Snapshots the queries and mutations that `options` select.
 pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState {
     let states = client.query_states(QueryFilters::default());
     let queries = client
@@ -159,13 +140,10 @@ pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> Dehyd
     DehydratedState { queries, mutations }
 }
 
-/// Snapshots every cached query that was made with `persist`.
 pub fn dehydrate(client: &QueryClient) -> DehydratedState {
     dehydrate_with(client, &DehydrateOptions::default())
 }
 
-/// Parks each saved value. A query made later with the same key and `persist`
-/// starts from it, with its saved update time.
 pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &HydrateOptions) {
     for query in state.queries {
         if let Some(defaults) = &options.query_defaults {
@@ -175,13 +153,10 @@ pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &Hydr
     }
 }
 
-/// [`hydrate_with`] with no options.
 pub fn hydrate(client: &QueryClient, state: DehydratedState) {
     hydrate_with(client, state, &HydrateOptions::default());
 }
 
-/// Saves [`dehydrate`]'s snapshot as JSON under `storage_key`, with `options`' buster and
-/// the time of saving.
 pub fn persist_to_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -206,13 +181,10 @@ pub fn persist_to_storage_with(
     Storage::set_item(storage_key, Value::Object(root).to_string())
 }
 
-/// [`persist_to_storage_with`] with the default options.
 pub fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull> {
     persist_to_storage_with(client, storage_key, &PersistOptions::default())
 }
 
-/// Hydrates from what [`persist_to_storage_with`] saved. False when nothing valid is stored,
-/// when the buster differs, or when the saved cache is older than `max_age`.
 pub fn restore_from_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -264,7 +236,6 @@ pub fn restore_from_storage_with(
     true
 }
 
-/// [`restore_from_storage_with`] with the default options.
 pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     restore_from_storage_with(
         client,
@@ -274,8 +245,6 @@ pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     )
 }
 
-/// TanStack's `useIsRestoring`. Restores in NSH run synchronously, so the flag is false in
-/// every render: there is no restoring window to observe.
 pub fn use_is_restoring() -> Memo<bool> {
     let client = query_client();
     computed(move || client.restoring().get())

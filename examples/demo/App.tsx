@@ -1,7 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { createMutation, createQuery, QueryClient, QueryClientProvider } from "../../packages/nsh-query/src";
 
-/** Stands in for a server, so the demo needs no network. */
 let serverCount = 0;
 
 const client = new QueryClient();

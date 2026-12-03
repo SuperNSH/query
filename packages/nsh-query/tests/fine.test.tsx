@@ -2,7 +2,6 @@ import { expect, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { API, show } from "./support";
 
-/** The number a "label N" text shows now. */
 const runsOf = (app: App, label: string): number => {
   const line = app.texts().find((text) => text.startsWith(label));
   return Number(line?.slice(label.length));
@@ -32,7 +31,6 @@ test("useInfiniteQuery: a binding on pages does not wake for a refetch, and does
   });
   await app.waitFor("text:pages 1");
   await app.waitFor("text:more true");
-  // Measured after the first page arrives, which is itself a change of data and of hasNextPage.
   const data = runsOf(app, "data runs ");
   const next = runsOf(app, "next runs ");
 

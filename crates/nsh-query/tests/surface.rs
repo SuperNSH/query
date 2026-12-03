@@ -1,6 +1,3 @@
-//! Tests for the TanStack surface that had no direct test. Each behavior is
-//! checked against `packages/query-core/src` in the TanStack reference.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -30,8 +27,6 @@ fn seconds(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
-// ---- Query result fields -------------------------------------------------
-
 #[component]
 pub fn InitialApp() -> impl IntoElement {
     let q =
@@ -55,7 +50,6 @@ pub fn InitialApp() -> impl IntoElement {
 
 #[test]
 fn is_initial_loading_and_fetched_after_mount_follow_tanstack() {
-    // TanStack: isInitialLoading is isLoading; isFetchedAfterMount is set once data settles.
     let mut app = start(Root::of::<InitialApp>());
     app.wait_for("text:init true false true").unwrap();
     app.run_for(ms(50)).unwrap();
@@ -89,7 +83,6 @@ pub fn SuccessApp() -> impl IntoElement {
 
 #[test]
 fn is_success_and_is_pending_follow_tanstack_status() {
-    // TanStack: isSuccess is status === 'success', and a refetch keeps that status.
     let mut app = start(Root::of::<SuccessApp>());
     app.wait_for("text:st true false false").unwrap();
     app.run_for(ms(50)).unwrap();
@@ -150,7 +143,6 @@ pub fn MetaApp() -> impl IntoElement {
 
 #[test]
 fn meta_reaches_the_fetcher_context() {
-    // TanStack: queryFn receives the query's meta in its context.
     let mut app = start(Root::of::<MetaApp>());
     app.wait_for("text:data tagged").unwrap();
 }
@@ -174,7 +166,6 @@ pub fn IntervalFnApp() -> impl IntoElement {
 
 #[test]
 fn refetch_interval_fn_stops_when_it_returns_none() {
-    // TanStack: refetchInterval as a function; returning false stops the interval.
     let mut app = start(Root::of::<IntervalFnApp>());
     app.wait_for("text:ticks 1").unwrap();
     app.run_for(seconds(10)).unwrap();
@@ -200,7 +191,6 @@ pub fn BackgroundIntervalApp() -> impl IntoElement {
 
 #[test]
 fn refetch_interval_in_background_keeps_ticking() {
-    // TanStack: refetchIntervalInBackground true refetches while the app is not focused.
     let mut app = start(Root::of::<BackgroundIntervalApp>());
     app.wait_for("text:tick 1").unwrap();
     app.set_environment("background", |e| e.lifecycle = Lifecycle::Background)
@@ -252,7 +242,6 @@ pub fn RetryOnMountApp() -> impl IntoElement {
 
 #[test]
 fn retry_on_mount_false_skips_a_mount_after_an_error() {
-    // TanStack shouldLoadOnMount: no data, and not (error with retryOnMount false).
     let mut app = start(Root::of::<RetryOnMountApp>());
     app.wait_for("text:on down").unwrap();
     app.press("text:toggle").unwrap();
@@ -280,7 +269,6 @@ pub fn AlwaysApp() -> impl IntoElement {
 
 #[test]
 fn network_mode_always_runs_while_offline() {
-    // TanStack networkMode 'always': fetches never pause for the network.
     let mut app = start(Root::of::<AlwaysApp>());
     app.wait_for("text:data 1").unwrap();
     app.press("text:offline").unwrap();
@@ -317,7 +305,6 @@ pub fn OfflineFirstApp() -> impl IntoElement {
 
 #[test]
 fn network_mode_offline_first_runs_the_first_attempt_then_pauses_retries() {
-    // TanStack networkMode 'offlineFirst': the first attempt runs, retries wait for the network.
     let mut app = start(Root::of::<OfflineFirstApp>());
     app.wait_for("text:fetch Idle").unwrap();
     app.press("text:offline").unwrap();
@@ -343,12 +330,9 @@ pub fn SelectApp() -> impl IntoElement {
 
 #[test]
 fn select_maps_the_data() {
-    // TanStack: select transforms data; with no data it is not called.
     let mut app = start(Root::of::<SelectApp>());
     app.wait_for("text:len Some(5)").unwrap();
 }
-
-// ---- QueryClient reads and defaults -------------------------------------
 
 #[component]
 pub fn ReadApp() -> impl IntoElement {
@@ -369,7 +353,6 @@ pub fn ReadApp() -> impl IntoElement {
 
 #[test]
 fn get_query_data_and_get_query_state_read_the_cache() {
-    // TanStack: getQueryData returns the value; getQueryState reports status and update counts.
     let mut app = start(Root::of::<ReadApp>());
     app.wait_for("text:data stored state Some(Success) 1 missing true")
         .unwrap();
@@ -406,7 +389,6 @@ pub fn DefaultsApp() -> impl IntoElement {
 
 #[test]
 fn get_default_options_and_set_default_options_apply_to_new_queries() {
-    // TanStack setDefaultOptions: queries created afterwards inherit them, here gcTime 10 s.
     let mut app = start(Root::of::<DefaultsApp>());
     app.wait_for("text:gc 10").unwrap();
     app.wait_for("text:loads 1").unwrap();
@@ -434,7 +416,6 @@ pub fn QueryDefaultsReadApp() -> impl IntoElement {
 
 #[test]
 fn get_query_defaults_reads_back_a_prefix_default() {
-    // TanStack getQueryDefaults returns what setQueryDefaults stored for that key.
     let mut app = start(Root::of::<QueryDefaultsReadApp>());
     app.wait_for("text:qd Some(7) true").unwrap();
 }
@@ -474,7 +455,6 @@ pub fn MutationDefaultsApp() -> impl IntoElement {
 
 #[test]
 fn get_mutation_defaults_and_set_mutation_defaults_apply_retry() {
-    // TanStack setMutationDefaults: a mutation whose key matches inherits the retry.
     let mut app = start(Root::of::<MutationDefaultsApp>());
     app.wait_for("text:md true").unwrap();
     app.press("text:save").unwrap();
@@ -507,7 +487,6 @@ pub fn CancelApp() -> impl IntoElement {
 
 #[test]
 fn cancel_queries_keeps_data_and_drops_the_late_answer() {
-    // TanStack cancelQueries (revert): fetchStatus goes idle, data stays, the late answer is ignored.
     let mut app = start(Root::of::<CancelApp>());
     app.run_for(ms(100)).unwrap();
     app.wait_for("text:data 1").unwrap();
@@ -545,7 +524,6 @@ pub fn ResumeApp() -> impl IntoElement {
 
 #[test]
 fn resume_paused_mutations_runs_mutations_but_not_queries() {
-    // TanStack resumePausedMutations continues paused mutations even offline; queries stay paused.
     let mut app = start(Root::of::<ResumeApp>());
     app.wait_for("text:fetch Idle").unwrap();
     app.press("text:offline").unwrap();
@@ -558,8 +536,6 @@ fn resume_paused_mutations_runs_mutations_but_not_queries() {
     assert_eq!(PAUSE_SAVES.load(Ordering::SeqCst), 1);
     assert!(app.shows("fetch Paused"));
 }
-
-// ---- Infinite queries ----------------------------------------------------
 
 #[derive(Clone)]
 struct Doc {
@@ -598,7 +574,6 @@ pub fn FlagsInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn infinite_fetching_flags_and_page_params_follow_tanstack() {
-    // TanStack: isFetchingNextPage and isFetchingPreviousPage per direction; pageParams in page order.
     let mut app = start(Root::of::<FlagsInfiniteApp>());
     app.run_for(ms(50)).unwrap();
     app.wait_for("text:params [2]").unwrap();
@@ -645,7 +620,6 @@ pub fn NextErrorApp() -> impl IntoElement {
 
 #[test]
 fn fetch_next_page_error_flag_is_set_for_next_only() {
-    // TanStack isFetchNextPageError: error while the direction is forward.
     let mut app = start(Root::of::<NextErrorApp>());
     app.wait_for("text:count 1").unwrap();
     app.press("text:next").unwrap();
@@ -686,7 +660,6 @@ pub fn PreviousErrorApp() -> impl IntoElement {
 
 #[test]
 fn fetch_previous_page_error_flag_is_set_for_previous_only() {
-    // TanStack isFetchPreviousPageError: error while the direction is backward.
     let mut app = start(Root::of::<PreviousErrorApp>());
     app.wait_for("text:count 1").unwrap();
     app.press("text:previous").unwrap();
@@ -724,7 +697,6 @@ pub fn EnsureInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn ensure_infinite_query_data_returns_cache_then_loads() {
-    // TanStack ensureInfiniteQueryData: cached pages are returned without a new load.
     let mut app = start(Root::of::<EnsureInfiniteApp>());
     app.wait_for("text:result none").unwrap();
     app.press("text:ensure").unwrap();
@@ -792,7 +764,6 @@ pub fn FetchInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn fetch_infinite_query_always_reloads_the_pages() {
-    // TanStack fetchInfiniteQuery runs fetchQuery with staleTime 0, so cached pages are reloaded.
     let mut app = start(Root::of::<FetchInfiniteApp>());
     app.run_for(ms(10)).unwrap();
     app.wait_for("text:shown v1-1").unwrap();
@@ -828,14 +799,11 @@ pub fn PrefetchInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn prefetch_infinite_query_loads_once_for_a_later_observer() {
-    // TanStack prefetchInfiniteQuery: the cached pages serve the observer that follows.
     let mut app = start(Root::of::<PrefetchInfiniteApp>());
     app.run_for(ms(10)).unwrap();
     app.wait_for("text:prefetched 1").unwrap();
     assert_eq!(PREFETCH_LOADS.load(Ordering::SeqCst), 1);
 }
-
-// ---- Mutations ------------------------------------------------------------
 
 #[component]
 pub fn MutationStateApp() -> impl IntoElement {
@@ -858,7 +826,6 @@ pub fn MutationStateApp() -> impl IntoElement {
 
 #[test]
 fn mutation_data_is_success_and_is_pending_follow_the_call() {
-    // TanStack: a success exposes data and status success; isPending is status loading.
     let mut app = start(Root::of::<MutationStateApp>());
     app.wait_for("text:ok 0 false false true").unwrap();
     app.press("text:save").unwrap();
@@ -894,8 +861,6 @@ pub fn MutateAsyncApp() -> impl IntoElement {
 
 #[test]
 fn mutate_async_resolves_with_the_result_or_the_error() {
-    // TanStack mutateAsync resolves with data or rejects with the error. Here the value is
-    // Some(Ok/Err), and None means a newer call superseded it.
     let mut app = start(Root::of::<MutateAsyncApp>());
     app.wait_for("text:res none").unwrap();
     app.press("text:ok").unwrap();
@@ -926,7 +891,6 @@ pub fn MutationResetApp() -> impl IntoElement {
 
 #[test]
 fn mutation_reset_returns_to_idle() {
-    // TanStack reset: status idle, data, variables and context cleared.
     let mut app = start(Root::of::<MutationResetApp>());
     app.wait_for("text:reset true true true true").unwrap();
     app.press("text:save").unwrap();
@@ -962,7 +926,6 @@ pub fn MutationRetryDelayApp() -> impl IntoElement {
 
 #[test]
 fn mutation_retry_delay_gets_the_failures_before_this_one() {
-    // TanStack retryDelay receives the failure count before the current failure: 0 here.
     let mut app = start(Root::of::<MutationRetryDelayApp>());
     app.wait_for("text:saved 0").unwrap();
     app.press("text:save").unwrap();
@@ -992,7 +955,6 @@ pub fn MutationAlwaysApp() -> impl IntoElement {
 
 #[test]
 fn mutation_network_mode_always_runs_while_offline() {
-    // TanStack networkMode 'always' on a mutation: no pause before the mutator.
     let mut app = start(Root::of::<MutationAlwaysApp>());
     app.wait_for("text:saved 0").unwrap();
     app.press("text:offline").unwrap();
@@ -1027,7 +989,6 @@ pub fn MutationOfflineFirstApp() -> impl IntoElement {
 
 #[test]
 fn mutation_network_mode_offline_first_runs_once_then_waits_for_retries() {
-    // TanStack networkMode 'offlineFirst': the first attempt runs; a retry waits for the network.
     let mut app = start(Root::of::<MutationOfflineFirstApp>());
     app.wait_for("text:paused false").unwrap();
     app.press("text:offline").unwrap();
@@ -1057,7 +1018,6 @@ pub fn MutationSuccessCtxApp() -> impl IntoElement {
 
 #[test]
 fn mutation_on_success_ctx_receives_the_context() {
-    // TanStack onSuccess(data, variables, context).
     let mut app = start(Root::of::<MutationSuccessCtxApp>());
     app.wait_for("text:save").unwrap();
     app.press("text:save").unwrap();

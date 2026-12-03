@@ -64,7 +64,6 @@ test("a failure after the last retry gives status error and failureReason", asyn
 
 test("retry and retryDelay as functions are honored", async () => {
   const app = await show("retryfns", { network: { [`GET ${API}/flaky`]: { status: 500 } } });
-  // retryDelay(0) is 100 ms, then retryDelay(1) is 200 ms; retry(2) stops after three attempts.
   expect(app.requests().length).toBe(1);
   await app.clock!.runFor(99);
   expect(app.requests().length).toBe(1);

@@ -4,7 +4,6 @@ import { API, show } from "./support";
 const KEY = "nsh-query-client";
 const saved = { [`GET ${API}/saved`]: { body: { n: 7 } } };
 
-/** Runs the default persisted screen once and returns what it stored. */
 async function saveOnce(): Promise<Record<string, string>> {
   const first = await show("persist", { network: saved });
   await first.waitFor("text:saved 7");

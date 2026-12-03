@@ -35,7 +35,6 @@ pub fn FiltersApp() -> impl IntoElement {
         use_query_with::<usize, String, _, _>(["items", "2"], QueryOptions::new(), |_| async {
             Ok(TWO.fetch_add(1, Ordering::SeqCst) + 1)
         });
-    // Loaded with no observer, so it is inactive.
     query_client().prefetch(["items", "3"], QueryOptions::new(), |_| async {
         Ok::<usize, String>(THREE.fetch_add(1, Ordering::SeqCst) + 1)
     });
@@ -104,7 +103,6 @@ fn query_filters_exact_type_stale_predicate() {
     assert_eq!(THREE.load(Ordering::SeqCst), 2);
     assert_eq!(ITEMS.load(Ordering::SeqCst), 2);
 
-    // "two" is fresh, so only the fresh filter matches it.
     app.press("text:stale").unwrap();
     app.run_for(Duration::from_millis(10)).unwrap();
     assert_eq!(TWO.load(Ordering::SeqCst), 1);

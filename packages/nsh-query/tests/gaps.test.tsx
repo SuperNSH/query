@@ -83,7 +83,6 @@ test("notifyOnChangeProps: a fetch that changes only fetchStatus does not notify
   await app.waitFor("text:notify 1");
   expect(app.shows("text:notify fetch idle")).toBe(true);
   await app.press("id:refetch");
-  // The request is in flight, but only data is notified, so the screen still shows idle.
   expect(app.shows("text:notify fetch idle")).toBe(true);
   await app.clock!.runFor(1000);
   expect(app.shows("text:notify fetch idle")).toBe(true);

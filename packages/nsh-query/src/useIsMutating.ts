@@ -2,10 +2,6 @@ import type { MutationFilters, QueryClient } from "@tanstack/query-core";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
-/**
- * The number of mutations that match `filters` and are pending, as an accessor. `filters` may be an
- * accessor, so the count follows the filters it reads.
- */
 export function useIsMutating(
   filters?: MutationFilters | Accessor<MutationFilters>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

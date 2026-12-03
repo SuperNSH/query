@@ -1,6 +1,3 @@
-//! Every public name that existed before the TanStack parity work still compiles
-//! and behaves as it did. This file is the check for that.
-
 use std::time::{Duration, SystemTime};
 
 use nsh_core::prelude::*;
@@ -107,7 +104,6 @@ fn use_every_public_name(client: QueryClient) -> impl IntoElement {
         infinite.is_pending(),
         infinite.error(),
     );
-    // Compile-only: these calls change the cache, so the branch never runs.
     if std::hint::black_box(false) {
         infinite.fetch_next_page();
         infinite.fetch_previous_page();

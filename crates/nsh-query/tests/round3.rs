@@ -1,7 +1,3 @@
-//! Tests for the third round: TanStack's `client.query`, the `subscribed(false)` gc, and the
-//! cache, error, persistence and gpui-query surfaces. Each goes through a real UI on the
-//! manual clock and checks the TanStack behavior named in its comment.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -63,7 +59,6 @@ pub fn ClientQueryApp() -> impl IntoElement {
 
 #[test]
 fn client_query_returns_fresh_cached_data_without_fetching() {
-    // TanStack client.query: fresh by staleTime returns the cache; the second call fetches nothing.
     let mut app = start(Root::of::<ClientQueryApp>());
     app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
@@ -94,7 +89,6 @@ pub fn ClientQueryRetryApp() -> impl IntoElement {
 
 #[test]
 fn client_query_is_not_retried_unless_retry_is_set() {
-    // TanStack client.query: "the fetch isn't retried unless retry is set". One attempt only.
     let mut app = start(Root::of::<ClientQueryRetryApp>());
     app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
@@ -130,7 +124,6 @@ pub fn ClientQueryEnabledApp() -> impl IntoElement {
 
 #[test]
 fn client_query_ignores_enabled_as_tanstack_does() {
-    // TanStack client.query does not read `enabled`; only observers do.
     let mut app = start(Root::of::<ClientQueryEnabledApp>());
     app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
@@ -161,7 +154,6 @@ pub fn ClientQuerySelectApp() -> impl IntoElement {
 
 #[test]
 fn query_selected_applies_select_before_returning() {
-    // TanStack client.query returns the select result.
     let mut app = start(Root::of::<ClientQuerySelectApp>());
     app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
@@ -204,8 +196,6 @@ pub fn UnsubscribedGcApp() -> impl IntoElement {
 
 #[test]
 fn unsubscribed_entries_leave_the_cache_after_gc_time() {
-    // TanStack: a query with no observer is removed after gcTime. subscribed(false) is not an
-    // observer, so its entry must leave after gc_time, not live until the app ends.
     let mut app = start(Root::of::<UnsubscribedGcApp>());
     app.wait_for("text:seen kept").unwrap();
     app.press("text:toggle").unwrap();
@@ -232,7 +222,6 @@ pub fn CacheApiApp() -> impl IntoElement {
     });
     view()
         .child(text(move || {
-            // Cache reads are plain calls, as in TanStack. Reading the log re-runs this text on events.
             log.get();
             let cache = query_client().get_query_cache();
             format!(
@@ -256,7 +245,6 @@ pub fn CacheApiApp() -> impl IntoElement {
 
 #[test]
 fn query_cache_finds_lists_subscribes_and_removes() {
-    // TanStack QueryCache: find, findAll, getAll, subscribe (add and remove events), remove, clear.
     let mut app = start(Root::of::<CacheApiApp>());
     app.wait_for("text:find true all 2 get 2").unwrap();
     app.press("text:remove").unwrap();
@@ -308,7 +296,6 @@ pub fn CacheCallbackApp() -> impl IntoElement {
 
 #[test]
 fn query_cache_callbacks_fire_for_success_error_and_settled() {
-    // TanStack QueryCache config: onSuccess, onError and onSettled for every query.
     let mut app = start(Root::of::<CacheCallbackApp>());
     app.wait_for("text:log ").unwrap();
     app.press("text:load").unwrap();
@@ -356,7 +343,6 @@ pub fn MutationCacheApp() -> impl IntoElement {
 
 #[test]
 fn mutation_cache_callbacks_fire_for_each_point_of_a_call() {
-    // TanStack MutationCache config: onMutate, onSuccess, onError and onSettled.
     let mut app = start(Root::of::<MutationCacheApp>());
     app.wait_for("text:log ").unwrap();
     app.press("text:ok").unwrap();
@@ -419,7 +405,6 @@ pub fn FetcherContextApp() -> impl IntoElement {
 
 #[test]
 fn fetcher_context_carries_meta_client_and_direction() {
-    // TanStack queryFn context: meta and the client. Infinite page fetches also carry the direction.
     let mut app = start(Root::of::<FetcherContextApp>());
     app.wait_for("text:query q-tag|77").unwrap();
     app.wait_for("text:pages 1:inf-tag|Some(Next)|77").unwrap();
@@ -452,7 +437,6 @@ pub fn PrefetchInfiniteApp() -> impl IntoElement {
 
 #[test]
 fn use_prefetch_infinite_query_serves_a_later_observer() {
-    // TanStack usePrefetchInfiniteQuery: the cached first page serves the observer that follows.
     let mut app = start(Root::of::<PrefetchInfiniteApp>());
     app.wait_for("text:prefetched p1").unwrap();
 }
@@ -477,7 +461,6 @@ pub fn MatchMutationApp() -> impl IntoElement {
 
 #[test]
 fn match_mutation_matches_the_cached_state() {
-    // TanStack matchMutation: a mutation's state matches a filter on its key.
     let mut app = start(Root::of::<MatchMutationApp>());
     app.wait_for("text:matched Some(true)").unwrap();
 }
@@ -517,8 +500,6 @@ pub fn ThrowApp() -> impl IntoElement {
 
 #[test]
 fn throw_on_error_reaches_catch_error_and_the_reset_boundary_recovers() {
-    // TanStack throwOnError: the failed query throws into the nearest boundary. The reset boundary
-    // reloads the failed query, and the boundary's view tries again.
     let mut app = start(Root::of::<ThrowApp>());
     app.wait_for("text:caught \"boom\"").unwrap();
     app.press("text:retry").unwrap();
@@ -540,7 +521,6 @@ pub fn ThrowMutationApp() -> impl IntoElement {
 
 #[test]
 fn mutation_throw_on_error_reaches_catch_error() {
-    // TanStack useMutation throwOnError: reading the failed call's error throws into a boundary.
     let mut app = start(Root::of::<ThrowMutationApp>());
     app.wait_for("text:caught \"nope\"").unwrap();
 }
@@ -579,8 +559,6 @@ pub fn UnsubscribedKeyApp() -> impl IntoElement {
 
 #[test]
 fn unsubscribed_key_change_releases_the_entry_it_left() {
-    // An unsubscribed observer that moves to another key stops holding the old entry, which must
-    // leave after gc_time.
     let mut app = start(Root::of::<UnsubscribedKeyApp>());
     app.wait_for("text:seen old").unwrap();
     app.press("text:move").unwrap();

@@ -1,7 +1,5 @@
 use nsh_core::prelude::*;
 
-/// A value with no `Clone` or `PartialEq` that bindings can track: the core's
-/// state machines hold user types, and `Signal::update` needs `Clone`.
 pub(crate) struct Tracked<R: 'static> {
     value: Stored<R>,
     version: Signal<u64>,

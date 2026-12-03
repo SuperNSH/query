@@ -12,10 +12,6 @@ import { reactiveResult } from "./result";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseMutateFunction, UseMutationOptions, UseMutationResult } from "./types";
 
-/**
- * A mutation: `mutate` starts it, `mutateAsync` returns its promise, and the result fields follow it.
- * The mutation keeps running when the component goes; only the subscription ends.
- */
 export function useMutation<TData = unknown, TError = DefaultError, TVariables = void, TOnMutateResult = unknown>(
   options: Accessor<UseMutationOptions<TData, TError, TVariables, TOnMutateResult>> | UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -50,5 +46,4 @@ export function useMutation<TData = unknown, TError = DefaultError, TVariables =
   return reactiveResult(current as Accessor<object>, { mutate, mutateAsync }) as UseMutationResult<TData, TError, TVariables, TOnMutateResult>;
 }
 
-/** Alias of `useMutation`. */
 export const createMutation = useMutation;

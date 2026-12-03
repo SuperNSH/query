@@ -8,16 +8,11 @@ import {
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
-/** What `useMutationState` reads: the filters, and an optional `select` of each mutation. */
 export interface MutationStateOptions<TResult = MutationState> {
   filters?: MutationFilters;
   select?: (mutation: Mutation<any, any, any, any>) => TResult;
 }
 
-/**
- * The state of the mutations that match `options.filters`, as an accessor. The array is replaced
- * only when its contents change.
- */
 export function useMutationState<TResult = MutationState>(
   options?: Accessor<MutationStateOptions<TResult>> | MutationStateOptions<TResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

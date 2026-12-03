@@ -1,6 +1,3 @@
-//! Tests for the features finished in the second round. Each one goes through a real UI
-//! on the manual clock, and each checks the TanStack behavior named in its comment.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -38,7 +35,6 @@ pub fn PerIndexApp() -> impl IntoElement {
             ("right", QueryOptions::new()),
         ],
         |context| async move {
-            // The right query loads later, so the left binding must not wake for it.
             let slow = context.key.parts()[0].as_ref() == "right";
             timer(ms(if slow { 30 } else { 5 })).await;
             Ok::<String, String>(format!("{} loaded", context.key.parts()[0]))
@@ -58,8 +54,6 @@ pub fn PerIndexApp() -> impl IntoElement {
 
 #[test]
 fn use_queries_results_are_fine_grained_per_index() {
-    // Each entry of use_queries is its own query, so a binding on one index does not
-    // wake when another index changes.
     let mut app = start(Root::of::<PerIndexApp>());
     app.wait_for("text:left left loaded").unwrap();
     let left_runs = LEFT_RUNS.load(Ordering::SeqCst);
@@ -104,8 +98,6 @@ static VARIED_RUNS: AtomicUsize = AtomicUsize::new(0);
 
 #[test]
 fn structural_sharing_keeps_a_binding_quiet_for_an_equal_answer() {
-    // TanStack structuralSharing: an equal answer keeps the old data, so a binding on it
-    // does not run again. A different answer still updates.
     let mut app = start(Root::of::<StructuralApp>());
     app.wait_for("text:same 5").unwrap();
     app.wait_for("text:varied 1").unwrap();
@@ -127,7 +119,6 @@ static SKIP_LOADS: AtomicUsize = AtomicUsize::new(0);
 
 #[component]
 pub fn SkipApp() -> impl IntoElement {
-    // TanStack skipToken: the query never fetches. Here that is enabled(false).
     let q = use_query_with::<usize, String, _, _>(
         "skipped",
         QueryOptions::new().enabled(|| false),
@@ -179,7 +170,6 @@ pub fn GcMutationApp() -> impl IntoElement {
 
 #[test]
 fn mutation_gc_time_keeps_a_settled_call_listed_then_removes_it() {
-    // TanStack mutation gcTime: a settled mutation with no observer leaves the cache after it.
     let mut app = start(Root::of::<GcMutationApp>());
     app.wait_for("text:listed 1").unwrap();
     app.run_for(ms(10)).unwrap();
@@ -224,7 +214,6 @@ pub fn MutateAsyncApp() -> impl IntoElement {
 
 #[test]
 fn mutate_async_replaced_call_resolves_with_its_own_result() {
-    // TanStack mutateAsync: a call replaced by a newer one still resolves with its own result.
     let mut app = start(Root::of::<MutateAsyncApp>());
     app.wait_for("text:data 0").unwrap();
     app.press("text:slow").unwrap();
@@ -268,8 +257,6 @@ pub fn MutateWithApp() -> impl IntoElement {
 
 #[test]
 fn mutate_with_callbacks_run_for_the_latest_call_only() {
-    // TanStack mutate options: the callback runs for the call it was given. Here the first call
-    // is replaced, so only the second call's callback runs.
     let mut app = start(Root::of::<MutateWithApp>());
     app.wait_for("text:log ").unwrap();
     app.press("text:a").unwrap();
@@ -297,8 +284,6 @@ pub fn PrefetchApp() -> impl IntoElement {
 
 #[test]
 fn use_prefetch_query_loads_for_a_later_observer() {
-    // TanStack usePrefetchQuery: the prefetched value serves the observer that follows, with
-    // no second load. Both sides use the same loader, as an app does for one key.
     let mut app = start(Root::of::<PrefetchApp>());
     app.wait_for("text:later warm").unwrap();
     assert_eq!(PREFETCH_LOADS.load(Ordering::SeqCst), 1);
@@ -321,7 +306,6 @@ pub fn UnsubscribedApp() -> impl IntoElement {
 
 #[test]
 fn subscribed_false_reads_the_cache_and_never_fetches() {
-    // TanStack subscribed: false means the observer does not fetch or follow the entry.
     let mut app = start(Root::of::<UnsubscribedApp>());
     app.wait_for("text:unsub none").unwrap();
     app.run_for(seconds(1)).unwrap();
@@ -343,7 +327,6 @@ pub fn MatchApp() -> impl IntoElement {
 
 #[test]
 fn match_query_and_hash_key_follow_tanstack() {
-    // TanStack matchQuery: a prefix matches. hashKey: a stable JSON array of the parts.
     let mut app = start(Root::of::<MatchApp>());
     app.wait_for("text:match true false hash [\"a\",\"b\"]")
         .unwrap();
@@ -379,7 +362,6 @@ pub fn InfiniteQueryApp() -> impl IntoElement {
 
 #[test]
 fn client_infinite_query_reloads_like_fetch_infinite_query() {
-    // TanStack queryClient.infiniteQuery: the same as fetchInfiniteQuery, which reloads.
     let mut app = start(Root::of::<InfiniteQueryApp>());
     app.wait_for("text:result none").unwrap();
     app.press("text:run").unwrap();

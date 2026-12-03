@@ -1,6 +1,4 @@
 #![cfg(feature = "http-cache")]
-//! A query whose fetcher reads through `gpui-query-http`'s HTTP cache, with a fake backend.
-
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
@@ -71,7 +69,6 @@ pub fn HttpApp() -> impl IntoElement {
 
 #[test]
 fn http_cache_feeds_a_query_through_a_fake_backend() {
-    // The query's fetcher reads the body through HttpCache; the backend runs once.
     let mut app = start(Root::of::<HttpApp>());
     app.wait_for("text:body hello from the fake backend")
         .unwrap();

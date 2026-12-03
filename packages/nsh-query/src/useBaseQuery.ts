@@ -14,10 +14,6 @@ import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
 import { reactiveResult } from "./result";
 
-/**
- * The shared body of `useQuery` and `useInfiniteQuery`: one core observer, subscribed while the
- * component is shown, with its options kept in step with the accessor.
- */
 export function useBaseQuery<TResult>(
   options: Accessor<QueryObserverOptions<any, any, any, any, any, any>> | QueryObserverOptions<any, any, any, any, any, any>,
   Observer: typeof QueryObserver | typeof InfiniteQueryObserver,
@@ -45,7 +41,6 @@ export function useBaseQuery<TResult>(
   const observer = new (Observer as typeof QueryObserver)(client, initial) as QueryObserver<any, any, any, any, any>;
   const current = signal<QueryObserverResult<any, any>>(observer.getOptimisticResult(initial));
 
-  // Nothing subscribes while a persisted client restores: subscribing is what fetches on mount.
   let unsubscribe: (() => void) | undefined;
   const subscribeUnlessRestoring = () => {
     if (unsubscribe || untracked(isRestoring)) return;
@@ -66,7 +61,6 @@ export function useBaseQuery<TResult>(
     });
   });
 
-  // Thrown only to an error boundary, and not after a reset: the children then retry their queries.
   effect(() => {
     const result = current();
     if (errorReset.isReset()) return;

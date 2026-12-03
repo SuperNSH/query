@@ -2,10 +2,6 @@ import type { QueryClient, QueryFilters } from "@tanstack/query-core";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
-/**
- * The number of queries that match `filters` and are fetching, as an accessor. `filters` may be an
- * accessor, so the count follows the filters it reads.
- */
 export function useIsFetching(
   filters?: QueryFilters | Accessor<QueryFilters>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

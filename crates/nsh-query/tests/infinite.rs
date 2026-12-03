@@ -61,7 +61,6 @@ fn pages_load_in_both_directions_and_stop_at_the_ends() {
     assert!(app.shows("earlier true"));
 
     app.press("text:next").unwrap();
-    // Asking again while a page is on its way starts nothing.
     let before = PAGE_LOADS.load(Ordering::SeqCst);
     app.press("text:next").unwrap();
     assert_eq!(PAGE_LOADS.load(Ordering::SeqCst), before);

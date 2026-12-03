@@ -156,7 +156,6 @@ pub fn RetryDelayApp() -> impl IntoElement {
 
 #[test]
 fn retry_delay_function_is_honored() {
-    // TanStack passes the failures before this one (0 at first), so the first retry waits 250 ms, then 500 ms.
     let mut app = start(Root::of::<RetryDelayApp>());
     app.run_for(Duration::from_millis(10)).unwrap();
     assert_eq!(DELAY_LOADS.load(Ordering::SeqCst), 1);
@@ -244,7 +243,6 @@ pub fn SeedApp() -> impl IntoElement {
 #[test]
 fn initial_data_counts_as_fresh_with_updated_at() {
     let mut app = start(Root::of::<SeedApp>());
-    // Only the stale seed refetches on mount; the fresh one keeps its seed.
     app.wait_for("text:old network").unwrap();
     assert!(app.shows("fresh seed"));
     assert_eq!(SEED_LOADS.load(Ordering::SeqCst), 1);

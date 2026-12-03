@@ -1,6 +1,3 @@
-//! NSH's rule: only the bindings that read a changed signal run again. Each counter
-//! counts the runs of one binding, so a test fails if a binding wakes for a value it never read.
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 

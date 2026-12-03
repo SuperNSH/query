@@ -1,6 +1,4 @@
 #![cfg(feature = "persist")]
-//! Persistence options: dehydrate and hydrate options, max_age, buster, and use_is_restoring.
-
 use std::time::{Duration, SystemTime};
 
 use nsh_core::prelude::*;
@@ -49,7 +47,6 @@ pub fn OptionsApp() -> impl IntoElement {
         }))
         .child(text("options").on_press(move || {
             let client = query_client();
-            // Keep the "kept" query only, and list every mutation.
             let state = dehydrate_with(
                 &client,
                 &DehydrateOptions::new()
@@ -72,7 +69,6 @@ pub fn OptionsApp() -> impl IntoElement {
             result.set(format!("saved {saved}"));
         }))
         .child(text("old").on_press(move || {
-            // Two seconds later, with a one-second limit: too old.
             let ok = restore_from_storage_with(
                 &query_client(),
                 "opt-test",
@@ -109,7 +105,6 @@ pub fn OptionsApp() -> impl IntoElement {
 
 #[test]
 fn persistence_options_select_restore_and_expire() {
-    // TanStack dehydrate/hydrate options, persist maxAge and buster, and useIsRestoring.
     let mut app = start(Root::of::<OptionsApp>());
     app.wait_for("text:loaded kept dropped").unwrap();
     app.wait_for("text:restoring false").unwrap();

@@ -143,7 +143,6 @@ static VERSION: AtomicUsize = AtomicUsize::new(0);
 pub fn InvalidateApp() -> impl IntoElement {
     let query = use_query::<usize, String, _, _>(["todos", "list"], |_| async {
         let version = VERSION.fetch_add(1, Ordering::SeqCst) + 1;
-        // The first load is slow, so a later one overtakes it.
         timer(Duration::from_millis(if version == 1 { 1_000 } else { 10 })).await;
         Ok(version)
     });

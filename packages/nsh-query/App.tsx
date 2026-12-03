@@ -39,11 +39,9 @@ import {
 
 const API = "https://api.example.com";
 
-/** Lines the screens write, which the tests read from the screen's texts. */
 const logs = signal<string[]>([]);
 const log = (line: string) => logs.set([...untracked(logs), line]);
 
-/** The client of the visible screen. Cleared when the test switches screens. */
 const client = new QueryClient();
 const persistedClient = new QueryClient();
 
@@ -59,7 +57,6 @@ async function postJson(path: string, body: unknown): Promise<unknown> {
   return response.json();
 }
 
-// Test 1, 2, 3: one key, two observers, and a remount with a fresh or expired entry.
 function SharedCount() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["shared"],
@@ -91,7 +88,6 @@ function Cached(props: { staleTime?: number; gcTime?: number }) {
   );
 }
 
-// Test 4, 5, 6: retries, failures, and function-valued retry and retryDelay.
 function Flaky(props: { retry: number | ((count: number) => boolean); retryDelay: number | ((count: number) => number) }) {
   const q = createQuery<{ ok: boolean }>(() => ({
     queryKey: ["flaky"],
@@ -109,7 +105,6 @@ function Flaky(props: { retry: number | ((count: number) => boolean); retryDelay
   );
 }
 
-// Test 9: a tracked key moves between cache entries.
 function ByKey() {
   const id = signal(1);
   const user = createQuery<{ name: string }>(() => ({
@@ -126,7 +121,6 @@ function ByKey() {
   );
 }
 
-// Test 10: enabled as a tracked value, and skipToken.
 function Gated() {
   const on = signal(false);
   const gated = createQuery<{ v: string }>(() => ({
@@ -148,7 +142,6 @@ function Gated() {
   );
 }
 
-// Test 11: select and keepPreviousData, with isPlaceholderData.
 function Pages() {
   const page = signal(1);
   const titled = createQuery<string>(() => ({
@@ -166,7 +159,6 @@ function Pages() {
   );
 }
 
-// Test 12: initialData, initialDataUpdatedAt and placeholderData.
 function Seeded() {
   const seeded = createQuery<{ v: string }>(() => ({
     queryKey: ["seeded"],
@@ -196,7 +188,6 @@ function Seeded() {
   );
 }
 
-// Test 13: refetchInterval, with and without refetchIntervalInBackground.
 function Polled() {
   const plain = createQuery<{ n: number }>(() => ({
     queryKey: ["poll"],
@@ -217,7 +208,6 @@ function Polled() {
   );
 }
 
-// Test 14: refetchOnWindowFocus on return to the foreground.
 function Focus() {
   const focused = createQuery<{ n: number }>(() => ({
     queryKey: ["focus"],
@@ -236,7 +226,6 @@ function Focus() {
   );
 }
 
-// Test 15: onlineManager pauses fetches, and setting it back resumes them.
 function Online() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["online"],
@@ -253,7 +242,6 @@ function Online() {
   );
 }
 
-// Test 16: a binding on query.data runs again only when data changes.
 const renders = signal(0);
 const countRender = (value: string): string => {
   renders.set(untracked(renders) + 1);
@@ -275,7 +263,6 @@ function Watch() {
   );
 }
 
-// Test 17: optimistic update, rollback, and the context reaching onError and onSettled.
 function Optimistic() {
   const liked = createQuery<{ liked: boolean }>(() => ({
     queryKey: ["liked"],
@@ -306,7 +293,6 @@ function Optimistic() {
   );
 }
 
-// Test 18: invalidateQueries from onSuccess, mutateAsync result and rejection, and reset.
 function Save() {
   const server = createQuery<{ n: number }>(() => ({
     queryKey: ["server"],
@@ -328,7 +314,6 @@ function Save() {
   );
 }
 
-// Test 19: mutation retry, and scope running calls in series.
 function Retrying() {
   const flaky = useMutation<unknown, Error, void>(() => ({
     mutationFn: () => postJson("/flaky-save", {}),
@@ -352,7 +337,6 @@ function Retrying() {
   );
 }
 
-// Test 20: a mutation in flight finishes after the component that started it is gone.
 function Mutator() {
   const save = useMutation<unknown, Error, void>(() => ({
     mutationFn: () => postJson("/leave", {}),
@@ -379,7 +363,6 @@ function Leave() {
   );
 }
 
-// Test 21: infinite queries, with maxPages, pageParams and refetch of every page.
 type Page = { number: number; next: number | null; previous: number | null };
 
 function Paged() {
@@ -404,7 +387,6 @@ function Paged() {
   );
 }
 
-// Test 22: useQueries with combine, useIsFetching, useIsMutating and useMutationState.
 function Many() {
   const results = useQueries(() => ({
     queries: [
@@ -440,7 +422,6 @@ function Many() {
   );
 }
 
-// Test 23: the QueryClient methods, each logged to the screen.
 function ClientActions() {
   const act = (testID: string, label: string, run: () => unknown) => (
     <Text role="button" testID={testID} onPress={() => void Promise.resolve(run()).then((v) => log(`${label} ${String(v)}`))}>{label}</Text>
@@ -537,7 +518,6 @@ function ClientActions() {
   );
 }
 
-// Test 24: query filters: exact, type, stale and predicate.
 function Todo(props: { id: number }) {
   const q = createQuery<number>(() => ({
     queryKey: ["todos", props.id],
@@ -555,7 +535,6 @@ function Filters() {
       <Todo id={2} />
       <Text role="button" testID="run-filters" onPress={() => {
         const cache = client.getQueryCache();
-        // An observed query is fresh; one with no observer is stale only once invalidated.
         client.invalidateQueries({ queryKey: ["other"] });
         log(`exact ${cache.findAll({ queryKey: ["todos"], exact: true }).length}`);
         log(`partial ${cache.findAll({ queryKey: ["todos"] }).length}`);
@@ -569,7 +548,6 @@ function Filters() {
   );
 }
 
-// Test 25: a capability refusal reaches query.error and is retried a bounded number of times.
 function Denied() {
   const attempts = signal(0);
   const q = createQuery<unknown>(() => ({
@@ -588,7 +566,6 @@ function Denied() {
   );
 }
 
-// Test 26: a client persisted to NSH's Storage is restored by a later app run.
 function Saved() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["saved"],
@@ -598,7 +575,6 @@ function Saved() {
   return <Text>{`saved ${q.data?.n ?? "none"}`}</Text>;
 }
 
-// Test 27: the smoke screen, with no options: it runs on a real window too.
 function Smoke() {
   const q = createQuery<{ ok: boolean }>(() => ({
     queryKey: ["smoke"],
@@ -622,7 +598,6 @@ const MUTATION_FIELDS = [
   "reset", "context", "failureCount", "failureReason", "isPaused", "submittedAt",
 ];
 
-// Test 31: every field the TanStack result types list is present on the result object.
 function Fields() {
   const query = createQuery<string>(() => ({ queryKey: ["fields"], queryFn: () => "x" }));
   const infinite = createInfiniteQuery<string, Error, { pages: string[]; pageParams: number[] }, readonly unknown[], number>(() => ({
@@ -645,7 +620,6 @@ function Fields() {
   );
 }
 
-// Test 32: a query with an explicit client, and no provider around it.
 function Explicit() {
   const q = createQuery<string>(
     () => ({ queryKey: ["explicit"], queryFn: () => "ok" }),
@@ -654,7 +628,6 @@ function Explicit() {
   return <Text>{`explicit ${q.data ?? "none"}`}</Text>;
 }
 
-// Test 33: restoring a persisted client that throws reports through onError.
 const failingPersister = {
   persistClient: () => undefined,
   restoreClient: () => {
@@ -663,7 +636,6 @@ const failingPersister = {
   removeClient: () => undefined,
 };
 
-// Test 28: useQueries without combine reads each query by its index.
 function Lists() {
   const queries = useQueries(() => ({
     queries: [
@@ -679,7 +651,6 @@ function Lists() {
   );
 }
 
-// Test 29: queryOptions, infiniteQueryOptions and mutationOptions return their options unchanged.
 const sharedQuery = queryOptions({ queryKey: ["opts"], queryFn: () => 7 });
 const sharedInfinite = infiniteQueryOptions({
   queryKey: ["opts-inf"],
@@ -702,7 +673,6 @@ function Options() {
   );
 }
 
-// Test 30: throwOnError hands the error to the nearest ErrorBoundary.
 function Thrower() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["thrower"],
@@ -713,9 +683,6 @@ function Thrower() {
   return <Text>{`thrower ${q.data?.n ?? "none"}`}</Text>;
 }
 
-// ---- Gap screens (T35 onward) ------------------------------------------------------------
-
-/** Counts how many times a binding ran, for the fine-grained tests. */
 const countRun = <V,>(counter: Signal<number>, value: V): V => {
   counter.set(untracked(counter) + 1);
   return value;
@@ -723,7 +690,6 @@ const countRun = <V,>(counter: Signal<number>, value: V): V => {
 
 const unmountClient = new QueryClient();
 
-// unmount: a provider's client stops following focus when the provider goes.
 function Unmount() {
   const shown = signal(true);
   const observer = new QueryObserver(unmountClient, {
@@ -744,7 +710,6 @@ function Unmount() {
   );
 }
 
-// streamed: experimental_streamedQuery collects the chunks of an async iterable.
 function Streamed() {
   const q = createQuery<number[]>(() => ({
     queryKey: ["streamed"],
@@ -758,7 +723,6 @@ function Streamed() {
   return <Text>{`stream ${q.data?.join(",") ?? "none"}`}</Text>;
 }
 
-// networkMode: "always" and "offlineFirst" run their first attempt offline; "online" waits.
 function NetworkModes() {
   const always = createQuery<{ n: number }>(() => ({
     queryKey: ["always"],
@@ -788,8 +752,6 @@ function NetworkModes() {
   );
 }
 
-// refetchOnMount: false keeps stale data on remount; the default refetches. The queries live in a
-// child, so the toggle really unmounts and remounts their observers.
 function MountedPair() {
   const kept = createQuery<{ n: number }>(() => ({
     queryKey: ["mount-no"],
@@ -820,7 +782,6 @@ function MountModes() {
   );
 }
 
-// refetchOnReconnect: a stale query refetches when the app goes back online, unless turned off.
 function ReconnectModes() {
   const on = createQuery<{ n: number }>(() => ({
     queryKey: ["re-on"],
@@ -842,7 +803,6 @@ function ReconnectModes() {
   );
 }
 
-// notifyOnChangeProps: only data changes notify, so a fetch that changes only fetchStatus is not shown.
 function Notify() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["notify"],
@@ -858,7 +818,6 @@ function Notify() {
   );
 }
 
-// meta: the query's meta reaches its queryFn.
 function Meta() {
   const q = createQuery<string>(() => ({
     queryKey: ["meta"],
@@ -868,7 +827,6 @@ function Meta() {
   return <Text>{`meta ${q.data ?? "none"}`}</Text>;
 }
 
-// suspense: true throws a coded error to the nearest boundary.
 function SuspenseOption() {
   createQuery<number>(() => ({ queryKey: ["suspense"], queryFn: () => 1, suspense: true }));
   return <Text>never</Text>;
@@ -891,7 +849,6 @@ function SuspenseHookC() {
   return <Text>never</Text>;
 }
 
-// plain: options and the client argument need not be accessors.
 function Plain() {
   const q = createQuery<string>({ queryKey: ["plain"], queryFn: () => "ok" });
   return <Text>{`plain ${q.data ?? "none"}`}</Text>;
@@ -903,7 +860,6 @@ function PlainClient() {
   return <Text>{`plain client ${q.data ?? "none"}`}</Text>;
 }
 
-// filters as accessors: the counts follow the filter that the signal holds.
 function FilterAccessor() {
   const filter = signal({ queryKey: ["af-a"] as readonly unknown[] });
   const fetching = useIsFetching(() => filter());
@@ -923,7 +879,6 @@ function FilterAccessor() {
   );
 }
 
-// reset: a thrown query error reaches the boundary; its reset retries the query.
 function Explodes() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["reset"],
@@ -964,7 +919,6 @@ function ResetScreen() {
   );
 }
 
-// prefetch: the hooks start the fetch, and a later useQuery reads it without a second request.
 function Prefetch() {
   usePrefetchQuery(() => ({
     queryKey: ["pre-q"],
@@ -996,7 +950,6 @@ function Prefetch() {
   );
 }
 
-// hydrate: a state dehydrated elsewhere is in the cache before the children run.
 const hydrateSource = new QueryClient();
 hydrateSource.setQueryData(["hydrated"], "from server");
 const hydrateState = dehydrate(hydrateSource);
@@ -1010,7 +963,6 @@ function Hydrated() {
   return <Text>{`hydrated ${q.data ?? "none"}`}</Text>;
 }
 
-// Persistence screens. Each run opens its own app, so the storage carries over only by the test.
 const savedQuery = () =>
   createQuery<{ n: number }>(() => ({
     queryKey: ["saved"],
@@ -1044,7 +996,6 @@ function persistedScreen(persistOptions: Record<string, unknown>) {
   );
 }
 
-// throttle: the first save is at once; a second within the interval waits for it.
 function Throttled() {
   return (
     <View>
@@ -1063,7 +1014,6 @@ function SecretShown() {
   return <Text>{`secret ${q.data?.n ?? "none"}`}</Text>;
 }
 
-// persistQueryClient and persistQueryClientRestore, called directly.
 function PersistFn() {
   const [stop, restored] = persistQueryClient({
     queryClient: persistedClient,
@@ -1099,7 +1049,6 @@ function QueryPersisted() {
   return <Text>{`qp ${q.data?.n ?? "none"}`}</Text>;
 }
 
-// Fine-grained: each binding counts its own runs.
 const mutationDataRuns = signal(0);
 const mutationStatusRuns = signal(0);
 function FineMutation() {
@@ -1163,7 +1112,6 @@ function FineQueries() {
   );
 }
 
-// Diagnostics.
 const diagnosticRuns = signal(0);
 function Diagnostics() {
   const diagnostics = useQueryDiagnostics();
@@ -1186,7 +1134,6 @@ function Diagnostics() {
       <Text>{`mutations ${diagnostics().mutations.map((m) => m.status).join(",") || "none"}`}</Text>
       <Text role="button" testID="mutate" onPress={() => mutation.mutate()}>mutate</Text>
       <Text role="button" testID="same" onPress={() => {
-        // A cache event that changes no diagnostic: the query's observers were notified, nothing else moved.
         const query = client.getQueryCache().find({ queryKey: ["d-a"] });
         if (query) client.getQueryCache().notify({ type: "observerResultsUpdated", query });
       }}>same</Text>
@@ -1344,8 +1291,6 @@ const screens: Record<string, () => JSX.Element> = {
   diagnostics: () => <QueryClientProvider client={client}><Diagnostics /></QueryClientProvider>,
 };
 
-// Test 7: invalidation replaces a refetch in flight, once the query has data (query-core cancels
-// a fetch only when there is data to keep).
 function Invalidating() {
   const q = createQuery<{ n: number }>(() => ({
     queryKey: ["count"],
@@ -1361,7 +1306,6 @@ function Invalidating() {
   );
 }
 
-// Test 8: the signal passed to fetch fires when the query is cancelled.
 function Abort() {
   const aborted = signal(false);
   const q = createQuery<{ n: number }>(() => ({

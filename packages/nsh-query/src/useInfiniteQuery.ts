@@ -10,10 +10,6 @@ import type { Accessor } from "nsh";
 import { useBaseQuery } from "./useBaseQuery";
 import type { UseInfiniteQueryOptions } from "./types";
 
-/**
- * Subscribes to a paginated query: `fetchNextPage`, `fetchPreviousPage`, `hasNextPage` and the rest
- * of the infinite-query fields of the result.
- */
 export function useInfiniteQuery<
   TQueryFnData = unknown,
   TError = DefaultError,
@@ -27,5 +23,4 @@ export function useInfiniteQuery<
   return useBaseQuery<InfiniteQueryObserverResult<TData, TError>>(options as never, InfiniteQueryObserver as never, queryClient);
 }
 
-/** Alias of `useInfiniteQuery`. */
 export const createInfiniteQuery = useInfiniteQuery;

@@ -22,7 +22,6 @@ pub fn FieldsApp() -> impl IntoElement {
         "fields",
         QueryOptions::new().retry(RetryPolicy::no_retries()),
         |_| async {
-            // Attempts: fail, succeed, fail again.
             match LOADS.fetch_add(1, Ordering::SeqCst) + 1 {
                 1 => Err("first".to_owned()),
                 2 => Ok("second".to_owned()),
@@ -83,7 +82,6 @@ pub fn FieldsApp() -> impl IntoElement {
 #[test]
 fn result_fields_report_the_load_state() {
     let mut app = start(Root::of::<FieldsApp>());
-    // The first attempt fails at once, so the screen first shows the settled error.
     app.wait_for("text:c true false 1 true").unwrap();
     assert!(app.shows("a false true true"));
     app.wait_for("text:f false false false").unwrap();

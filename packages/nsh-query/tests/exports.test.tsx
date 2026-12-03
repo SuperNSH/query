@@ -1,7 +1,6 @@
 import { expect, test } from "nsh/test";
 import * as nshQuery from "../src";
 
-// Every value export of @tanstack/query-core's index.ts, which `export *` must carry over.
 const coreValueExports = [
   "focusManager", "environmentManager", "dehydrate", "dehydrateQuery", "hydrate",
   "defaultShouldDehydrateMutation", "defaultShouldDehydrateQuery", "InfiniteQueryObserver",
@@ -13,7 +12,6 @@ const coreValueExports = [
   "dataTagSymbol", "dataTagErrorSymbol", "unsetMarker",
 ];
 
-// The names this package adds on top of the core.
 const adapterExports = [
   "useQuery", "createQuery", "useInfiniteQuery", "createInfiniteQuery", "useMutation", "createMutation",
   "useQueries", "createQueries", "useIsFetching", "useIsMutating", "useMutationState",

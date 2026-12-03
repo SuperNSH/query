@@ -62,7 +62,6 @@ fn infinite_refetch_reloads_all_pages() {
     let before = REFETCH_LOADS.load(Ordering::SeqCst);
     app.press("text:refetch").unwrap();
     app.run_for(Duration::from_millis(40)).unwrap();
-    // Every loaded page is fetched again, in order, from its own param.
     assert_eq!(REFETCH_LOADS.load(Ordering::SeqCst) - before, 3);
     app.wait_for("text:pages v2-1,v2-2,v2-3").unwrap();
 

@@ -91,7 +91,6 @@ test("mutate with per-call callbacks: onSuccess and onSettled given to mutate ru
   const client = new QueryClient();
   const observer = new MutationObserver<number, Error, void>(client, { mutationFn: () => Promise.resolve(3) });
   const seen: string[] = [];
-  // Per-call callbacks run only while the observer has a listener, as they do under useMutation.
   const stop = observer.subscribe(() => undefined);
   await observer.mutate(undefined, {
     onSuccess: (value) => {
