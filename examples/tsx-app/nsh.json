@@ -1,11 +1,15 @@
 {
-  "name": "nsh-query tests",
-  "id": "dev.supernsh.query.demo",
+  "name": "nsh-query tsx",
+  "id": "dev.supernsh.query.tsx",
   "version": "0.1.0",
   "build": 1,
+  "entry": "App.tsx",
   "capabilities": {
     "network": { "hosts": ["api.example.com"] },
     "statusBar": true,
     "application": true
+  },
+  "dependencies": {
+    "nsh-query": { "path": "../../tsx" }
   }
 }

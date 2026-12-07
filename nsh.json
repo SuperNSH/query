@@ -1,0 +1,6 @@
+{
+  "nsh": ">=0.8.1",
+  "exports": {
+    "nsh-query": "tsx/index.ts"
+  }
+}

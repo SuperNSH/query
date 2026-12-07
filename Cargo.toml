@@ -1,10 +1,35 @@
-[workspace]
-members = ["crates/nsh-query"]
-resolver = "3"
-
-[workspace.package]
+[package]
+name = "nsh-query"
+description = "TanStack Query-style async state for Native Shell Rust and TSX apps"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/SuperNSH/query"
 authors = ["hmziqrs"]
+readme = "README.md"
+keywords = ["nsh", "nshm", "query", "async", "cache"]
+include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/src/**", "/tsx/**"]
+
+[workspace]
+exclude = ["examples"]
+resolver = "3"
+
+[lib]
+name = "nsh_query"
+path = "src/lib.rs"
+
+[features]
+persist = ["dep:serde", "dep:serde_json"]
+http-cache = ["dep:gpui-query-http"]
+
+[dependencies]
+gpui-query = { version = "0.3.1", default-features = false, features = ["core"] }
+nsh-core = "0.8.1"
+serde = { version = "1", optional = true }
+serde_json = { version = "1", optional = true }
+gpui-query-http = { version = "0.1", optional = true }
+
+[dev-dependencies]
+bytes = "1"
+nsh-engine = { version = "0.8.1", default-features = false }
+nsh-testing = { version = "0.8.1", default-features = false }
