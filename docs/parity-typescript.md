@@ -1,7 +1,7 @@
 # TypeScript parity: nsh-query on @tanstack/query-core
 
 Pinned: `@tanstack/query-core` 5.107.1, `@tanstack/query-persist-client-core` 5.107.1 and
-`@tanstack/query-async-storage-persister` 5.107.1, on `nsh` 0.6.0. The package is `packages/nsh-query`.
+`@tanstack/query-async-storage-persister` 5.107.1, on NSH 0.8.1. The package is `tsx/`.
 
 ## How to read this file
 
@@ -93,15 +93,15 @@ Pinned: `@tanstack/query-core` 5.107.1, `@tanstack/query-persist-client-core` 5.
 ## Decisions and measured facts
 
 1. **NSH has no `window`, so query-core treats it as a server.** Measured before the fix: default `retry` was 0 and
-   `refetchInterval` never fired. `src/nsh.ts` calls `environmentManager.setIsServer(() => false)`. T1 proves the default retry of 3 (4 attempts).
+   `refetchInterval` never fired. `tsx/nsh.ts` calls `environmentManager.setIsServer(() => false)`. T1 proves the default retry of 3 (4 attempts).
 2. **Focus follows NSH's lifecycle while a `QueryClientProvider` is shown.** `active`, and `inactive` (visible without the
    focus), count as focused. Only `background` does not. This matches query-core's own check, which treats only a hidden page as
    unfocused (`visibilityState !== "hidden"`). The effect is made inside the provider, so it ends with the provider (T18 proves it).
 3. **Settings are module-level, subscriptions are not.** `environmentManager` and `notifyManager`'s batch function are set
-   once in `src/nsh.ts`. They are configuration, not subscriptions, so they have no owner to end with.
+   once in `tsx/nsh.ts`. They are configuration, not subscriptions, so they have no owner to end with.
 4. **Notifications run in one NSH `batch`.** `notifyManager.setBatchNotifyFunction(batch)`: one change, one update.
 5. **`structuralSharing` is left at its default.** An unchanged `data` keeps its identity, so the per-field memos in T72 stop a binding from rerunning.
-6. **Result fields are getters over one memo per field** (`src/result.ts`). A binding on `data` reruns only when `data` changes.
+6. **Result fields are getters over one memo per field** (`tsx/result.ts`). A binding on `data` reruns only when `data` changes.
 7. **Suspense is not available.** See the suspense rows (`not applicable`).
 8. **The client is read once per component.** A different client passed later is not picked up.
 9. **Subscription waits for restore.** While `PersistQueryClientProvider` restores, no observer subscribes, because subscribing fetches on mount.
@@ -155,8 +155,8 @@ Changed to meet the standards, each with the test that fails if it regresses:
 |---|---|---|
 | `isServer` (the exported constant) reads `true`; the core's behaviour follows `environmentManager`, which says client | The constant reads `typeof window`, and NSH has no window. The package sets `environmentManager` so the core behaves as a client (decision 1). | T8 |
 | Focus counts `inactive` (visible without the focus) as focused | Matches query-core's own visibility check; NSH's docs say `inactive` is still visible (decision 2). | T69 |
-| Online is always true unless `onlineManager.setOnline(false)` is called | NSH 0.8.0 has a network status API (`network().online`) that this package does not read yet. | T71 |
-| Suspense hooks and `suspense: true` throw `ERR_NSH_QUERY_NO_SUSPENSE` | NSH 0.8.0 has no Suspense boundary (see the not applicable rows). | T25 |
+| Online is always true unless `onlineManager.setOnline(false)` is called | NSH 0.8.1 has a network status API (`network().online`) that this package does not read yet. | T71 |
+| Suspense hooks and `suspense: true` throw `ERR_NSH_QUERY_NO_SUSPENSE` | NSH 0.8.1 has no Suspense boundary (see the not applicable rows). | T25 |
 | `combine` presence is read once, when the hook is called | The list views are built for one shape. Changing it later would need a different component. | T36 |
 | The client is read once per component | The hooks read the client in the component body, as NSH expects; a new client needs a new component. | T40 |
 | Persistence is one JSON value, capped by NSH `Storage` at 5 MB | NSH `Storage` is key-value with a 5 MB limit; a larger save fails and `retry` decides. | T52 |
@@ -171,7 +171,7 @@ The value exports of `@tanstack/query-core` `src/index.ts`, from its explicit ex
 | Name | Status | Test | Note |
 |---|---|---|---|
 | `focusManager` | done | T70, T69 | Installed by `QueryClientProvider` through `setEventListener`, driven by `lifecycle()`. |
-| `environmentManager` | done | T68, T1 | `src/nsh.ts` sets `setIsServer(() => false)`; decision 1. |
+| `environmentManager` | done | T68, T1 | `tsx/nsh.ts` sets `setIsServer(() => false)`; decision 1. |
 | `defaultShouldDehydrateMutation` | done | T53 | Default filter of `dehydrate` in the persistence save. |
 | `defaultShouldDehydrateQuery` | done | T53 | Default filter of `dehydrate` in the persistence save. |
 | `dehydrate` | done | T53, T31 | Used by the save, and by the hydration boundary's test state. |
@@ -181,7 +181,7 @@ The value exports of `@tanstack/query-core` `src/index.ts`, from its explicit ex
 | `MutationCache` | done | T33, T4 | `useMutationState` and `useIsMutating` subscribe to it. |
 | `MutationObserver` | done | T41, T11 | The observer behind `useMutation`. |
 | `defaultScheduler` | done | T56, T58 | Kept. Every timer test runs through it on the manual clock. |
-| `notifyManager` | done | T56 | `setBatchNotifyFunction(batch)` in `src/nsh.ts`; decision 4. |
+| `notifyManager` | done | T56 | `setBatchNotifyFunction(batch)` in `tsx/nsh.ts`; decision 4. |
 | `onlineManager` | done | T71 | `setOnline(false)` pauses; `setOnline(true)` resumes. |
 | `QueriesObserver` | done | T33, T36 | The observer behind `useQueries`. |
 | `QueryCache` | done | T33, T35 | `useIsFetching` subscribes; `findAll` runs the filters. |
@@ -356,9 +356,9 @@ Types are compiled by `nsh check`, which type-checks the package and its tests. 
 | `usePrefetchQuery` | done | T30 | Starts `prefetchQuery` while shown. |
 | `usePrefetchInfiniteQuery` | done | T30 | Starts `prefetchInfiniteQuery` while shown. |
 | `HydrationBoundary` | done | T31 | Hydrates before the children render. |
-| `useSuspenseQuery` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.0 does not have (its installed types export none; `resource()` is NSH's async value). Calling it throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
-| `useSuspenseInfiniteQuery` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.0 does not have. Throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
-| `useSuspenseQueries` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.0 does not have. Throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
+| `useSuspenseQuery` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.1 does not have (its installed types export none; `resource()` is NSH's async value). Calling it throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
+| `useSuspenseInfiniteQuery` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.1 does not have. Throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
+| `useSuspenseQueries` | not applicable | T26 | Depends on a Suspense boundary, which NSH 0.8.1 does not have. Throws `ERR_NSH_QUERY_NO_SUSPENSE`. |
 | `useQueryDiagnostics` | done | T17 | Snapshot of queries and mutations; wakes only on change. |
 | `NshQueryError` | done | T9, T25 | Error with a stable `code`. |
 | `errorCodes` | done | T9, T25 | The codes `NshQueryError` carries. |
@@ -689,7 +689,7 @@ that exists only because of Rust is `not applicable`, and says what it depends o
 
 ## Verification log
 
-Run in `packages/nsh-query`, on the final code, with `nsh` 0.6.0 and `bun` 1.4.4. Re-run on 2026-11-19 after the move to NSH 0.6.0; `nsh.json` grants `statusBar` and `application` so the harness prints no capability warnings. The one `warn` left in `nsh test` output is the deliberate restore-failure test (T3).
+Historical record: this run happened in the pre-unification `packages/nsh-query` on NSH 0.6.0 with `bun` 1.4.4, before the suite moved to `examples/tsx-app` and NSH 0.8.1. The numbers below are that run's output. CI re-runs the suite in `examples/tsx-app` on 0.8.1; see [goals.md](goals.md) for the current gates. `nsh.json` grants `statusBar` and `application` so the harness prints no capability warnings. The one `warn` left in `nsh test` output is the deliberate restore-failure test (T3).
 
 | Gate | Result |
 |---|---|
@@ -709,15 +709,15 @@ and the file was restored to the checksum it had before the break:
 
 | Group | Break | Result |
 |---|---|---|
-| Fine-grained `useQueries` | `src/useQueries.ts`: the field getter reads the result, not its memo | `✗ PersistQueryClientProvider's onError runs when restoring throws`; 64 tests, 63 passed |
-| Error boundary | `src/useBaseQuery.ts`: the reset check removed | `✗ after a reset, a query that fails again ...`; 65 tests, 64 passed |
-| Persister | `src/persist.ts`: the caller's `key` ignored | `✗ createStoragePersister key ...`; 65 tests, 64 passed |
-| Diagnostics | `src/useQueryDiagnostics.ts`: the snapshot is always replaced | `✗ useQueryDiagnostics reports ...`; 65 tests, 64 passed |
+| Fine-grained `useQueries` | `tsx/useQueries.ts`: the field getter reads the result, not its memo | `✗ PersistQueryClientProvider's onError runs when restoring throws`; 64 tests, 63 passed |
+| Error boundary | `tsx/useBaseQuery.ts`: the reset check removed | `✗ after a reset, a query that fails again ...`; 65 tests, 64 passed |
+| Persister | `tsx/persist.ts`: the caller's `key` ignored | `✗ createStoragePersister key ...`; 65 tests, 64 passed |
+| Diagnostics | `tsx/useQueryDiagnostics.ts`: the snapshot is always replaced | `✗ useQueryDiagnostics reports ...`; 65 tests, 64 passed |
 
 A break of the persister throttle (forcing `throttleTime: 0`) hung `nsh test` for more than 15 minutes and was stopped; it is
 not a recorded break. The `key` break was used instead.
 
-Source checks at the end: no `BREAK`, `console.log` or `DBG` marker in `src`, `App.tsx` or `tests`.
+Source checks at the end: no `BREAK`, `console.log` or `DBG` marker in `tsx`, `examples/tsx-app/App.tsx` or `examples/tsx-app/tests`.
 
 Not verified: a visual check of any screen on macOS; the owner's `nsh-form` TypeScript fine-grained test (its package is not in this worktree).
 

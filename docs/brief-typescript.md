@@ -1,5 +1,8 @@
 # Brief: nsh-query TypeScript on @tanstack/query-core
 
+> Historical: this brief was written for the pre-unification worktree layout. Current paths are `src/`, `tsx/`, `tests/`, and `examples/tsx-app/`; see [brief.md](brief.md).
+
+
 Read `docs/brief-common.md` in this worktree first.
 
 ## Goal

@@ -1,4 +1,4 @@
-# nsh-query
+# nsh-query TypeScript
 
 This is TanStack Query on Native Shell. It runs the unmodified `@tanstack/query-core` 5.107.1 under NSH's
 QuickJS, and adds a thin adapter: reactive result objects, NSH's lifecycle for focus, NSH's batch for
@@ -7,16 +7,17 @@ TanStack's. For the API, read the TanStack Query documentation: <https://tanstac
 
 ## Install
 
-The package is not published yet. Put it in your app's `node_modules` by linking the folder, then install its
-dependencies once:
+The package is not published yet. Add a checkout's `tsx/` directory as a path dependency in the app's `nsh.json`:
 
-```sh
-mkdir -p node_modules
-ln -s /path/to/nsh-query/packages/nsh-query node_modules/nsh-query
-(cd /path/to/nsh-query/packages/nsh-query && bun install --ignore-scripts)
+```json
+{
+  "dependencies": {
+    "nsh-query": { "path": "path/to/query/tsx" }
+  }
+}
 ```
 
-Import from `nsh-query`:
+Then import from `nsh-query`. Its three `@tanstack` dependencies are installed by running `bun install` once in the query checkout. The path points at `tsx/` because `nsh add` rejects a Cargo crate root without a `#[native_module]`, and this crate has no Rust-to-TSX bridge.
 
 ```tsx
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
@@ -117,12 +118,12 @@ mount(() => (
 ## What differs from TanStack Query on the web
 
 - **Server detection.** NSH has no `window`, so the package tells query-core that it runs on a client
-  (`src/nsh.ts`). Retries, garbage collection and refetch timers then behave as they do in a browser.
+  (`tsx/nsh.ts`). Retries, garbage collection and refetch timers then behave as they do in a browser.
 - **Focus** follows NSH's lifecycle. `refetchOnWindowFocus` means "visible again". `inactive` (visible without
   input) counts as focused and `background` does not, matching core's own visibility check.
-- **Online** is always true unless the app calls `onlineManager.setOnline(false)`. NSH 0.8.0 has a network
+- **Online** is always true unless the app calls `onlineManager.setOnline(false)`. NSH 0.8.1 has a network
   status API, which this package does not read yet.
-- **Suspense** is not available. NSH 0.8.0 has no Suspense boundary, so `suspense: true` and the
+- **Suspense** is not available. NSH 0.8.1 has no Suspense boundary, so `suspense: true` and the
   `useSuspense*` hooks throw `NshQueryError` with the code `ERR_NSH_QUERY_NO_SUSPENSE`. Read `isPending` instead.
 - **Errors the adapter raises** are `NshQueryError` objects with a stable `code`, such as
   `ERR_NSH_QUERY_NO_CLIENT`. Match on `code`, not on the message.
@@ -158,6 +159,8 @@ function Debug() {
 ```
 
 ## Tests
+
+From `examples/tsx-app`, with the repository's dependencies installed by `bun install` at the root:
 
 ```sh
 nsh check      # types

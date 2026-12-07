@@ -2,14 +2,23 @@
 
 Async state for [Native Shell](https://nsh.dev) apps, based on [TanStack Query](https://tanstack.com/query/latest) v5: caching, deduplication, retries, invalidation, mutations and infinite lists. If you know TanStack Query, you already know the names and how they behave, so its documentation is the main reference.
 
+What it does:
+
+- Queries, mutations, infinite lists, parallel queries and invalidation, with TanStack Query's option and result names.
+- Fine-grained reactivity: a binding reruns only when the value it reads changes.
+- Persistence over NSH's async `Storage`, hydration and a persister for debug panels.
+- The same concepts in Rust and TSX, so a screen can move between them.
+
 There are two versions:
 
 | Version | Path | What it is | For |
 |---|---|---|---|
-| TypeScript package | `packages/nsh-query` | `@tanstack/query-core` 5.107.1, unchanged, with a thin NSH adapter | TSX apps, signed packages, anything with no Rust crate |
-| Rust crate | `crates/nsh-query` | A hand-written port of TanStack Query's behavior, in snake_case | Rust and Rust-with-TSX apps |
+| TypeScript | `tsx/` | `@tanstack/query-core` 5.107.1, unchanged, with a thin NSH adapter | TSX apps, signed packages, anything with no Rust crate |
+| Rust | `src/` | A hand-written port of TanStack Query's behavior, in snake_case | Rust and Rust-with-TSX apps |
 
 ## Install
+
+Needs NSH 0.8.1 or later.
 
 For Rust apps:
 
@@ -17,22 +26,70 @@ For Rust apps:
 cargo add nsh-query
 ```
 
-The TypeScript package is not on npm. Link it as shown under [TypeScript](#typescript).
+The TypeScript package is not on npm. From a local checkout, add its `tsx/` directory as a path dependency:
 
-## Why two versions
-
-TSX runs on NSH's prebuilt runtime in QuickJS, and TanStack's JavaScript core runs there unmodified. The TypeScript package adds only what NSH needs: result objects that read as signals, NSH's lifecycle for focus, its batching for notifications, and its async `Storage` for persistence.
-
-A Rust app cannot run that core, so the crate ports its behavior. It builds on [`gpui-query`](https://github.com/freeoxide/gpui-query)'s `core` feature, a state machine with no GPUI dependency (`QueryResource`, `MutationResource`, `InfiniteQueryResource`, `CachePolicy`, `RetryPolicy`, `QueryKey`), and replaces its GPUI layers with NSH signals, tasks and timers.
-
-Requires NSH 0.8.0.
-
-## TypeScript
-
-```sh
-mkdir -p node_modules && ln -s /path/to/nsh-query/packages/nsh-query node_modules/nsh-query
-(cd /path/to/nsh-query/packages/nsh-query && bun install --ignore-scripts)
+```json
+{
+  "dependencies": {
+    "nsh-query": { "path": "path/to/query/tsx" }
+  }
+}
 ```
+
+Then run `bun install` once in the query checkout, which installs its three `@tanstack` dependencies. The TypeScript import is `nsh-query`.
+
+The path points at `tsx/` because `nsh add` treats a path whose root is a Cargo crate as an NSH module and requires a `#[native_module]`. This crate is a plain library with no Rust-to-TSX bridge; the root `nsh.json` stays as crate metadata.
+
+## Try the demo
+
+The demo in `examples/demo` is a task board: it loads a list through a query, adds and updates tasks through mutations, invalidates the list, filters by state, and has an offline switch that shows the error state and a retry. Open it on the web at https://supernsh.github.io/query/, or download a build of the latest `master`:
+
+| Platform | Download |
+|---|---|
+| macOS (Apple silicon) | [query-demo-macos-arm64.zip](https://github.com/SuperNSH/query/releases/latest/download/query-demo-macos-arm64.zip) |
+| macOS (Intel) | [query-demo-macos-x86_64.zip](https://github.com/SuperNSH/query/releases/latest/download/query-demo-macos-x86_64.zip) |
+| Linux x86_64 | [query-demo-linux-x86_64.tar.gz](https://github.com/SuperNSH/query/releases/latest/download/query-demo-linux-x86_64.tar.gz) |
+| Linux arm64 | [query-demo-linux-arm64.tar.gz](https://github.com/SuperNSH/query/releases/latest/download/query-demo-linux-arm64.tar.gz) |
+| Windows x86_64 | [query-demo-windows-x86_64.zip](https://github.com/SuperNSH/query/releases/latest/download/query-demo-windows-x86_64.zip) |
+| Windows arm64 | [query-demo-windows-arm64.zip](https://github.com/SuperNSH/query/releases/latest/download/query-demo-windows-arm64.zip) |
+| iOS simulator | [query-demo-ios-simulator.zip](https://github.com/SuperNSH/query/releases/latest/download/query-demo-ios-simulator.zip) |
+| Android (arm64) | [query-demo-android.apk](https://github.com/SuperNSH/query/releases/latest/download/query-demo-android.apk) |
+| Web (static site) | [query-demo-web.tar.gz](https://github.com/SuperNSH/query/releases/latest/download/query-demo-web.tar.gz) |
+
+- **macOS:** the app is signed ad hoc, not notarized, and needs macOS 14 or later. macOS quarantines what a browser downloads, so clear that before opening it: `xattr -dr com.apple.quarantine <the unzipped .app>`.
+- **iOS simulator:** an arm64 simulator build, so it needs Xcode with an iOS simulator runtime on an Apple silicon Mac. Unzip it and install it on a booted simulator with `xcrun simctl install booted <the unzipped .app>`, or drag the `.app` onto the simulator window.
+
+## Rust
+
+```toml
+[dependencies]
+nsh-query = "0.1"
+```
+
+```rust
+use std::time::Duration;
+
+use nsh_core::prelude::*;
+use nsh_query::{MutationOptions, QueryOptions, use_mutation_with, use_query_with};
+
+#[component]
+pub fn Todos() -> impl IntoElement {
+    let todos = use_query_with::<Vec<String>, String, _, _>(
+        "todos",
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
+        |_| async { api::todos().await },
+    );
+    let add = use_mutation_with::<String, (), String, _, _>(
+        MutationOptions::new().invalidates("todos"),
+        |title, _| async move { api::add(title).await },
+    );
+    view()
+        .child(text(move || format!("{} todos", todos.with(|t| t.map_or(0, Vec::len)))))
+        .child(text("Add").on_press(move || add.mutate("Walk".to_owned())))
+}
+```
+
+## TSX
 
 ```tsx
 import { mount, Text, View } from "nsh";
@@ -70,37 +127,7 @@ mount(() => (
 ));
 ```
 
-[`packages/nsh-query/README.md`](packages/nsh-query/README.md) covers infinite lists and persistence.
-
-## Rust
-
-```toml
-[dependencies]
-nsh-query = "0.1"
-```
-
-```rust
-use std::time::Duration;
-
-use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, QueryOptions, use_mutation_with, use_query_with};
-
-#[component]
-pub fn Todos() -> impl IntoElement {
-    let todos = use_query_with::<Vec<String>, String, _, _>(
-        "todos",
-        QueryOptions::new().stale_time(Duration::from_secs(30)),
-        |_| async { api::todos().await },
-    );
-    let add = use_mutation_with::<String, (), String, _, _>(
-        MutationOptions::new().invalidates("todos"),
-        |title, _| async move { api::add(title).await },
-    );
-    view()
-        .child(text(move || format!("{} todos", todos.with(|t| t.map_or(0, Vec::len)))))
-        .child(text("Add").on_press(move || add.mutate("Walk".to_owned())))
-}
-```
+[`docs/typescript.md`](docs/typescript.md) covers infinite lists, persistence, diagnostics and the rest.
 
 ## The same concepts in both
 
@@ -122,15 +149,25 @@ pub fn Todos() -> impl IntoElement {
 | `usePrefetchQuery`, `usePrefetchInfiniteQuery` | `use_prefetch_query`, `use_prefetch_infinite_query` | The same names |
 | Data for a debug panel (from `gpui-query`) | `diagnostics()`, `use_diagnostics()` | `useQueryDiagnostics()` |
 
-Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.8.0 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
+Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.8.1 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
+
+## Platforms
+
+This library is query state, with no platform calls and no native module. It runs wherever NSH runs.
+
+| Platform | Status |
+|---|---|
+| macOS, Linux, Windows | Rust and TSX build and test in CI |
+| iOS, Android | Rust cross-checks and the TSX app builds in the demo matrix |
+| Web | The TSX demo builds and runs on the web; the Rust crate cross-checks for wasm |
 
 ## State
 
-Both versions follow NSH's rule that only the bindings that read a changed value run again. A binding on `data` does not rerun when a fetch starts, or when a different query changes. Tests with run counters prove this: `crates/nsh-query/tests/fine_grained.rs` for Rust, and `packages/nsh-query/tests/` for TypeScript.
+Both versions follow NSH's rule that only the bindings that read a changed value run again. A binding on `data` does not rerun when a fetch starts, or when a different query changes. Tests with run counters prove this: `tests/fine_grained.rs` for Rust, and `examples/tsx-app/tests/fine.test.tsx` for TypeScript.
 
 ## Where it differs from TanStack
 
-**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.8.0 has no Suspense boundary. `packages/nsh-query/README.md` lists the rest.
+**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.8.1 has no Suspense boundary. [`docs/typescript.md`](docs/typescript.md) lists the rest.
 
 **Rust:** these are deliberate:
 
@@ -150,11 +187,27 @@ Following TanStack changed these for code written against earlier versions of th
 
 `docs/parity-typescript.md` and `docs/parity-rust.md` list every TanStack and `gpui-query` name, with its status and the test that covers it. Rows marked `not applicable` say why.
 
-## Test
+## Docs
 
-```sh
-cargo test --all-features
-cd packages/nsh-query && nsh check && nsh build && nsh test
-```
+- [`docs/brief.md`](docs/brief.md) — what the library is and the two-language architecture.
+- [`docs/decisions.md`](docs/decisions.md) — why the TypeScript package reuses TanStack, why the Rust crate ports it, and the layout choice.
+- [`docs/goals.md`](docs/goals.md) — the acceptance gates CI enforces.
+- [`docs/parity.md`](docs/parity.md) — the parity index, with links to the detailed Rust and TypeScript tables.
+- [`docs/typescript.md`](docs/typescript.md) — the TypeScript guide: infinite lists, persistence, diagnostics and the rest.
 
-The tests drive real UIs through the headless engine on a manual clock.
+## Development
+
+Nothing builds on a developer's machine. Compile, test and package in CI, and read the results with `gh run`. `cargo fmt` is the only local command the repo expects.
+
+CI runs:
+
+- `cargo fmt --all -- --check`, Clippy with `-D warnings` over all targets and features, and the test suite on Linux, macOS and Windows.
+- The Rust example's Clippy and headless test.
+- `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged TSX nshm into a fresh app, checks it with `nsh check`, builds it, and proves a misspelled import fails.
+- Clippy for iOS, the iOS simulator, Android and wasm.
+- `nsh check`, `nsh build` with no warnings and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
+- The demo packaged for nine targets on `master`, the `latest` release replaced, and the web build deployed to Pages.
+
+## License
+
+MIT, as in `LICENSE`.

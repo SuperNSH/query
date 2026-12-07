@@ -1,5 +1,8 @@
 # Finish brief: rules for all four agents
 
+> Historical: this brief was written for the pre-unification worktree layout. Current paths are `src/`, `tsx/`, `tests/`, and `examples/tsx-app/`; see [brief.md](brief.md).
+
+
 The owner's instruction: "Please finish every one of them. These are from TanStack's own code. We want all the features for NSH, same as we use in our gpui-query. Make sure to utilize the NSH skills so we build them on the standards of NSH state management."
 
 `docs/brief-common.md` still applies: same paths, no git, no pushing, no questions, nothing weakened or skipped, and paste real output. This brief adds to it.
