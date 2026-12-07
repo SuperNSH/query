@@ -1,5 +1,8 @@
 # Rules for every agent on the TanStack work
 
+> Historical: this brief was written for the pre-unification worktree layout. Current paths are `src/`, `tsx/`, `tests/`, and `examples/tsx-app/`; see [brief.md](brief.md).
+
+
 Read this completely before your own brief. It applies to all four agents working on `nsh-query` and `nsh-form`.
 
 ## Where you may work

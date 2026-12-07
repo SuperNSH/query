@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import * as nshQuery from "../src";
+import * as nshQuery from "nsh-query";
 
 const coreValueExports = [
   "focusManager", "environmentManager", "dehydrate", "dehydrateQuery", "hydrate",

@@ -35,7 +35,7 @@ import {
   useMutationState,
   useQueries,
   useQueryClient,
-} from "./src";
+} from "nsh-query";
 
 const API = "https://api.example.com";
 

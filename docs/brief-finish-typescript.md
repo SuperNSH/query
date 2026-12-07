@@ -1,5 +1,8 @@
 # Finish brief: nsh-query TypeScript
 
+> Historical: this brief was written for the pre-unification worktree layout. Current paths are `src/`, `tsx/`, `tests/`, and `examples/tsx-app/`; see [brief.md](brief.md).
+
+
 Read `docs/brief-finish-common.md` first. You own `packages/nsh-query/**` and `docs/parity-typescript.md`. Another agent owns `crates/`. Keep building on TanStack's own code, and write no caching, retry or persistence logic of your own.
 
 ## 1. Close the open rows

@@ -8,7 +8,7 @@ import {
   QueryClient,
   removeOldestQuery,
   useQueryClient,
-} from "../src";
+} from "nsh-query";
 
 test("cache helpers: empty, contains, all_queries, all_mutations and all_infinite_queries read the caches", async () => {
   const client = new QueryClient();

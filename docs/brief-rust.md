@@ -1,5 +1,8 @@
 # Brief: nsh-query Rust to TanStack Query parity
 
+> Historical: this brief was written for the pre-unification worktree layout. Current paths are `src/`, `tsx/`, `tests/`, and `examples/tsx-app/`; see [brief.md](brief.md).
+
+
 Read `docs/brief-common.md` in this worktree first.
 
 ## Goal

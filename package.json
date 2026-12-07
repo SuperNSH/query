@@ -4,13 +4,13 @@
   "description": "TanStack Query on Native Shell: @tanstack/query-core with an NSH adapter",
   "license": "MIT",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./tsx/index.ts",
+  "types": "./tsx/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./tsx/index.ts"
   },
   "files": [
-    "src"
+    "tsx"
   ],
   "repository": "https://github.com/SuperNSH/query",
   "dependencies": {
