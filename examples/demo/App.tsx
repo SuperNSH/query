@@ -6,7 +6,7 @@ type Task = { id: number; title: string; done: boolean };
 type Filter = "all" | "open" | "done";
 
 let nextId = 4;
-let online = true;
+const online = signal(true);
 let tasks: Task[] = [
   { id: 1, title: "Read the TanStack Query guide", done: true },
   { id: 2, title: "Move a screen to nsh-query", done: false },
@@ -17,13 +17,13 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(() => re
 
 async function listTasks(): Promise<Task[]> {
   await pause(350);
-  if (!online) throw new Error("the demo server is offline");
+  if (!online()) throw new Error("the demo server is offline");
   return tasks.map((task) => ({ ...task }));
 }
 
 async function addTask(title: string): Promise<Task> {
   await pause(250);
-  if (!online) throw new Error("the demo server is offline");
+  if (!online()) throw new Error("the demo server is offline");
   const task = { id: nextId++, title, done: false };
   tasks = [task, ...tasks];
   return task;
@@ -31,26 +31,26 @@ async function addTask(title: string): Promise<Task> {
 
 async function toggleTask(id: number): Promise<void> {
   await pause(180);
-  if (!online) throw new Error("the demo server is offline");
+  if (!online()) throw new Error("the demo server is offline");
   tasks = tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task));
 }
 
 async function removeTask(id: number): Promise<void> {
   await pause(180);
-  if (!online) throw new Error("the demo server is offline");
+  if (!online()) throw new Error("the demo server is offline");
   tasks = tasks.filter((task) => task.id !== id);
 }
 
 function TaskRow(props: { task: Task }) {
   const client = useQueryClient();
-  const toggle = createMutation({
+  const toggle = createMutation(() => ({
     mutationFn: () => toggleTask(props.task.id),
     onSuccess: () => client.invalidateQueries({ queryKey: ["tasks"] }),
-  });
-  const remove = createMutation({
+  }));
+  const remove = createMutation(() => ({
     mutationFn: () => removeTask(props.task.id),
     onSuccess: () => client.invalidateQueries({ queryKey: ["tasks"] }),
-  });
+  }));
   return (
     <View class="flex-row items-center gap-3 rounded-(--radius) border border-border px-3 py-2">
       <Text role="button" testID={`toggle-${props.task.id}`} onPress={() => toggle.mutate()} class="text-foreground">
@@ -141,12 +141,12 @@ function Board() {
           role="button"
           testID="offline"
           onPress={() => {
-            online = !online;
+            online.set(!online());
             void tasks.refetch();
           }}
           class="text-muted"
         >
-          {online ? "Take the server offline" : "Bring the server back"}
+          {online() ? "Take the server offline" : "Bring the server back"}
         </Text>
       </View>
       <Text class="text-muted">{add.isPending ? "Saving…" : "Ready"}</Text>

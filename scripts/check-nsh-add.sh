@@ -15,26 +15,19 @@ cd "$app"
 echo '{ "name": "consumer", "id": "dev.supernsh.consumer", "entry": "App.tsx" }' > nsh.json
 cat > App.tsx <<'TSX'
 import { mount, Text, View } from "nsh";
-import { createMutation, createQuery, QueryClient, QueryClientProvider, useQuery } from "nsh-query";
+import { createQuery, QueryClient, QueryClientProvider, useQueryClient } from "nsh-query";
 
 const client = new QueryClient();
 
 function Consumer() {
+  const queryClient = useQueryClient();
   const count = createQuery<number>(() => ({
     queryKey: ["count"],
     queryFn: async () => 1,
   }));
-  const label = useQuery<number>(() => ({
-    queryKey: ["label"],
-    queryFn: async () => 2,
-  }));
-  const save = createMutation<number, Error, number>(() => ({
-    mutationFn: async (value: number) => value,
-  }));
   return (
     <View class="gap-2 p-4">
-      <Text>{`count ${count.data ?? 0} label ${label.data ?? 0}`}</Text>
-      <Text role="button" onPress={() => save.mutate(1)}>Save</Text>
+      <Text>{`${typeof queryClient.invalidateQueries}:${count.data ?? "pending"}`}</Text>
     </View>
   );
 }
@@ -45,10 +38,11 @@ mount(() => (
   </QueryClientProvider>
 ));
 TSX
+# The crate root has no #[native_module], so the TSX nshm is the tsx/ directory.
 nsh init .
 nsh add --path "$package/tsx"
 nsh check
 nsh build
-sed -i.bak 's/createMutation/createMutationn/g' App.tsx
+sed -i.bak 's/createQuery/createQueryy/g' App.tsx
 if nsh check > check.log 2>&1; then echo "nsh check accepted a misspelled import" >&2; exit 1; fi
-grep -q "createMutationn" check.log
+grep -q "createQueryy" check.log

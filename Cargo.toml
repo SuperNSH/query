@@ -8,7 +8,7 @@ repository = "https://github.com/SuperNSH/query"
 authors = ["hmziqrs"]
 readme = "README.md"
 keywords = ["nsh", "nshm", "query", "async", "cache"]
-include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/src/**", "/tsx/**"]
+include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/package.json", "/bun.lock", "/src/**", "/tsx/**"]
 
 [workspace]
 exclude = ["examples"]
