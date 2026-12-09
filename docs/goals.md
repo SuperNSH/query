@@ -20,7 +20,7 @@ Three layers carry the behavior:
 
 - **Format**: `cargo fmt --all -- --check` and `cargo fmt --check` in `examples/rust-app`.
 - **Rust** on Linux, macOS and Windows: `cargo clippy -p nsh-query --all-targets --all-features -- -D warnings`, `cargo test -p nsh-query --all-features --no-fail-fast`, and Clippy plus tests in `examples/rust-app`.
-- **Package**: `scripts/publish-crates.sh verify`, then `scripts/check-nsh-add.sh`: install NSH 0.8.1, install the root Bun dependencies, add the packaged crate's `tsx/` nshm to a fresh app, run `nsh check` and `nsh build`, and prove a misspelled import fails.
+- **Package**: `scripts/publish-crates.sh verify`, then `scripts/check-nsh-add.sh`: install NSH 0.9.0, install the root Bun dependencies, add the packaged crate's `tsx/` nshm to a fresh app, run `nsh check` and `nsh build`, and prove a misspelled import fails.
 - **Cross-check** for `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android` and `wasm32-unknown-unknown`: Clippy with all features.
 - **TypeScript**: `bun install --frozen-lockfile --ignore-scripts` at the repository root, then `nsh check`, `nsh build` with no warnings and `nsh test` in `examples/tsx-app`; `nsh check` in `examples/demo`.
 - **Demo** on `master` and on a manual dispatch: package `examples/demo` for macOS, Linux, Windows, the iOS simulator, Android and the web (nine builds), replace the `latest` release and deploy the web build to Pages.

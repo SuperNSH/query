@@ -28,9 +28,9 @@ It is consumed as a TSX nshm from a checkout. The repository root has the three 
 
 `nsh add` reads any path whose root has a `Cargo.toml` as an NSH module and requires a `#[native_module]` at the crate root. `nsh-query` is a plain Rust library with no Rust-to-TSX bridge, so the crate root cannot also be the TSX package. The TSX package is therefore its own nshm at `tsx/nsh.json`; the root `nsh.json` remains the crate's package metadata, exporting `tsx/index.ts`. This is a deliberate deviation from the spec's single-root-manifest layout, required by the crate's shape.
 
-### NSH 0.8.1 is the pin
+### NSH 0.9.0 is the pin
 
-The crate and its examples use the NSH 0.8.1 runtime and platform crates. The TSX package's `nsh.json` requires 0.8.1. CI installs 0.8.1 with the official installer. This keeps the Rust and TypeScript versions on one runtime and one set of generated declarations.
+The crate and its examples use the NSH 0.9.0 runtime and platform crates. The TSX package's `nsh.json` requires 0.9.0. CI installs 0.9.0 with the official installer. This keeps the Rust and TypeScript versions on one runtime and one set of generated declarations.
 
 ### No native module, no platform code
 

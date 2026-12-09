@@ -26,7 +26,7 @@ The Rust crate is a plain library, not an NSH native module. `nsh add` treats a 
 
 ## Versions
 
-NSH 0.8.1 or later. The TypeScript package pins `@tanstack/query-core`, `@tanstack/query-persist-client-core` and `@tanstack/query-async-storage-persister` at 5.107.1. The Rust crate builds on `gpui-query` 0.3.1.
+NSH 0.9.0 or later. The TypeScript package pins `@tanstack/query-core`, `@tanstack/query-persist-client-core` and `@tanstack/query-async-storage-persister` at 5.107.1. The Rust crate builds on `gpui-query` 0.3.1.
 
 ## Status
 
