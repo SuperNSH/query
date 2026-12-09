@@ -24,12 +24,12 @@ http-cache = ["dep:gpui-query-http"]
 
 [dependencies]
 gpui-query = { version = "0.3.1", default-features = false, features = ["core"] }
-nsh-core = "0.8.1"
+nsh-core = "0.9.0"
 serde = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
 gpui-query-http = { version = "0.1", optional = true }
 
 [dev-dependencies]
 bytes = "1"
-nsh-engine = { version = "0.8.1", default-features = false }
-nsh-testing = { version = "0.8.1", default-features = false }
+nsh-engine = { version = "0.9.0", default-features = false }
+nsh-testing = { version = "0.9.0", default-features = false }
