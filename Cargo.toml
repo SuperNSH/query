@@ -1,7 +1,7 @@
 [package]
 name = "nsh-query"
 description = "TanStack Query-style async state for Native Shell Rust and TSX apps"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/SuperNSH/query"

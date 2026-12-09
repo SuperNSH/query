@@ -63,7 +63,7 @@ The demo in `examples/demo` is a task board: it loads a list through a query, ad
 
 ```toml
 [dependencies]
-nsh-query = "0.1"
+nsh-query = "0.2"
 ```
 
 ```rust

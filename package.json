@@ -1,6 +1,6 @@
 {
   "name": "nsh-query",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TanStack Query on Native Shell: @tanstack/query-core with an NSH adapter",
   "license": "MIT",
   "type": "module",
