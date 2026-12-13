@@ -4,7 +4,7 @@ import {
   type MutationState,
   type QueryClient,
   replaceEqualDeep,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 

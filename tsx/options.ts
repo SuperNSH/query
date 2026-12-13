@@ -5,7 +5,7 @@ import type {
   NonUndefinedGuard,
   QueryKey,
   QueryKeyWithDataTag,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import type { DefinedInitialDataOptions, UndefinedInitialDataOptions, UseInfiniteQueryOptions, UseMutationOptions, UseQueryOptions } from "./types";
 
 export function queryOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(

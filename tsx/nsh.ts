@@ -1,4 +1,4 @@
-import { environmentManager, notifyManager } from "@tanstack/query-core";
+import { environmentManager, notifyManager } from "./vendor/query-core/index.js";
 import { batch } from "nsh";
 
 environmentManager.setIsServer(() => false);

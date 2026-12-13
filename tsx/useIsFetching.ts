@@ -1,4 +1,4 @@
-import type { QueryClient, QueryFilters } from "@tanstack/query-core";
+import type { QueryClient, QueryFilters } from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 

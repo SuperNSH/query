@@ -1,4 +1,4 @@
-import { type DefaultError, type QueryClient, type QueryKey, QueryObserver, type QueryObserverResult, type DefinedQueryObserverResult } from "@tanstack/query-core";
+import { type DefaultError, type QueryClient, type QueryKey, QueryObserver, type QueryObserverResult, type DefinedQueryObserverResult } from "./vendor/query-core/index.js";
 import type { Accessor } from "nsh";
 import { useBaseQuery } from "./useBaseQuery";
 import type { DefinedInitialDataOptions, UndefinedInitialDataOptions, UseQueryOptions } from "./types";

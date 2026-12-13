@@ -1,8 +1,8 @@
 import "./nsh";
 
-export * from "@tanstack/query-core";
-export * from "@tanstack/query-persist-client-core";
-export { createAsyncStoragePersister, type AsyncPersistRetryer } from "@tanstack/query-async-storage-persister";
+export * from "./vendor/query-core/index.js";
+export * from "./vendor/query-persist-client-core/index.js";
+export { createAsyncStoragePersister, type AsyncPersistRetryer } from "./vendor/query-async-storage-persister/index.js";
 
 export { useQuery, createQuery } from "./useQuery";
 export { useInfiniteQuery, createInfiniteQuery } from "./useInfiniteQuery";

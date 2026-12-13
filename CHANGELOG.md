@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] - 2026-12-13
+
+- The repository root is a TSX-only nshm for NSH 0.9.0, so `nsh add github:SuperNSH/query` works in TSX and mixed apps.
+- TanStack Query is vendored in `tsx/vendor/` by `scripts/vendor.mjs`, so consumers need no `node_modules`. `package.json` no longer lists dependencies and `bun.lock` is gone.
+
 ## [0.2.0] - 2026-12-09
 
 - The Rust crate and TSX package share the repository root. The TSX package is consumed from `tsx/` and requires NSH 0.9.0.

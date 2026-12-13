@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { QueryClient } from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, context, type JSX } from "nsh";
 import { NshQueryError, errorCodes } from "./errors";
 import { followLifecycle, releaseLifecycle } from "./focus";

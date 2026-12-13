@@ -22,11 +22,15 @@ TanStack's default is 0. The Rust crate shipped with 60 seconds before it follow
 
 ### The TypeScript package is not on npm
 
-It is consumed as a TSX nshm from a checkout. The repository root has the three `@tanstack` dependencies and `bun.lock` so CI and local development can install them once. A consumer adds a path dependency to the checkout's `tsx/` directory; see the README.
+It is consumed as a TSX nshm straight from the repository: `nsh add github:SuperNSH/query`, or `nsh add --path` on a checkout.
 
-### The TSX package is a TSX-only nshm in `tsx/`
+### TanStack is vendored in `tsx/vendor/`
 
-`nsh add` reads any path whose root has a `Cargo.toml` as an NSH module and requires a `#[native_module]` at the crate root. `nsh-query` is a plain Rust library with no Rust-to-TSX bridge, so the crate root cannot also be the TSX package. The TSX package is therefore its own nshm at `tsx/nsh.json`; the root `nsh.json` remains the crate's package metadata, exporting `tsx/index.ts`. This is a deliberate deviation from the spec's single-root-manifest layout, required by the crate's shape.
+NSH resolves an nshm's imports inside the nshm and has no `node_modules`, so a bare `@tanstack/...` import fails in a consumer's `nsh check` and `nsh build`. `scripts/vendor.mjs` copies the published ESM builds (`.js` and `.d.ts`) of `@tanstack/query-core`, `@tanstack/query-persist-client-core` and `@tanstack/query-async-storage-persister` 5.107.1 into `tsx/vendor/`, rewrites their `@tanstack` imports to relative paths and writes `versions.json`. The adapter imports `./vendor/<package>/index.js`. The published builds are used instead of the sources because the sources do not type check under NSH's strict, DOM-free settings; the `.d.ts` files are skipped by `skipLibCheck`. To upgrade, change the pinned versions in the script, rerun it and commit the result.
+
+### The repository root is the TSX nshm
+
+The crate root has no `#[native_module]`, so NSH 0.9 reads the root `nsh.json` as a TSX-only nshm whose export is `tsx/index.ts`. A TSX or mixed app that adds it never compiles the Rust crate. Adding a `#[native_module]` would make every consumer build `nsh-query` and its Rust dependencies for nothing.
 
 ### NSH 0.9.0 is the pin
 

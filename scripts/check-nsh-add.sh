@@ -38,9 +38,8 @@ mount(() => (
   </QueryClientProvider>
 ));
 TSX
-# The crate root has no #[native_module], so the TSX nshm is the tsx/ directory.
 nsh init .
-nsh add --path "$package/tsx"
+nsh add --path "$package"
 nsh check
 nsh build
 sed -i.bak 's/createQuery/createQueryy/g' App.tsx

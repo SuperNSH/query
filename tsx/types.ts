@@ -10,7 +10,7 @@ import type {
   NonUndefinedGuard,
   QueryKey,
   QueryObserverOptions,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 
 export type UseQueryOptions<
   TQueryFnData = unknown,

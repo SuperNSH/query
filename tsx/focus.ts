@@ -1,4 +1,4 @@
-import { focusManager } from "@tanstack/query-core";
+import { focusManager } from "./vendor/query-core/index.js";
 import { effect, lifecycle, untracked } from "nsh";
 
 export function followLifecycle(): void {

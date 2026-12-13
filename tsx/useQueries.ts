@@ -4,7 +4,7 @@ import {
   type QueryObserverOptions,
   type QueryObserverResult,
   QueriesObserver,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import { type Accessor, batch, cleanup, computed, effect, signal, untracked } from "nsh";
 import { useIsRestoring } from "./isRestoring";
 import { resolveQueryClient } from "./QueryClientProvider";

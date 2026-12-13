@@ -6,7 +6,7 @@ import {
   shouldThrowError,
   type MutateFunctionRest,
   type MutationObserverResult,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { reactiveResult } from "./result";
 import { resolveQueryClient } from "./QueryClientProvider";

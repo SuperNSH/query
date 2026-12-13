@@ -1,10 +1,10 @@
-import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
+import { createAsyncStoragePersister } from "./vendor/query-async-storage-persister/index.js";
 import {
   type PersistQueryClientOptions,
   persistQueryClientRestore,
   persistQueryClientSubscribe,
-} from "@tanstack/query-persist-client-core";
-import type { QueryClient } from "@tanstack/query-core";
+} from "./vendor/query-persist-client-core/index.js";
+import type { QueryClient } from "./vendor/query-core/index.js";
 import { type JSX, Storage, cleanup, signal } from "nsh";
 import { IsRestoringProvider } from "./isRestoring";
 import { QueryClientProvider } from "./QueryClientProvider";

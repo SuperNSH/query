@@ -5,7 +5,7 @@ import {
   type InfiniteQueryObserverResult,
   type QueryClient,
   type QueryKey,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import type { Accessor } from "nsh";
 import { useBaseQuery } from "./useBaseQuery";
 import type { UseInfiniteQueryOptions } from "./types";

@@ -6,7 +6,7 @@ import {
   type QueryObserverOptions,
   type QueryObserverResult,
   shouldThrowError,
-} from "@tanstack/query-core";
+} from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { NshQueryError, errorCodes } from "./errors";
 import { useIsRestoring } from "./isRestoring";

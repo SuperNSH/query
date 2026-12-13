@@ -1,5 +1,5 @@
-import type { Mutation, Query, QueryClient } from "@tanstack/query-core";
-import { replaceEqualDeep } from "@tanstack/query-core";
+import type { Mutation, Query, QueryClient } from "./vendor/query-core/index.js";
+import { replaceEqualDeep } from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 

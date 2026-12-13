@@ -96,9 +96,6 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      - name: Install the package's dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
       - run: scripts/check-nsh-add.sh
 
   cross-check:
@@ -160,9 +157,6 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      - name: Install the package's dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
       - name: Check, build and test the TSX example
         working-directory: examples/tsx-app
         run: |
@@ -227,10 +221,6 @@ jobs:
         run: |
           irm https://nsh.dev/install.ps1 | iex
           "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      - name: Install the package's dependencies
-        shell: bash
-        run: bun install --frozen-lockfile --ignore-scripts
       - name: Package
         shell: bash
         working-directory: examples/demo

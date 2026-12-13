@@ -1,4 +1,4 @@
-import { type DehydratedState, type HydrateOptions, hydrate } from "@tanstack/query-core";
+import { type DehydratedState, type HydrateOptions, hydrate } from "./vendor/query-core/index.js";
 import { type JSX, effect, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 

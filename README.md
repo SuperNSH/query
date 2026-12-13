@@ -26,19 +26,13 @@ For Rust apps:
 cargo add nsh-query
 ```
 
-The TypeScript package is not on npm. From a local checkout, add its `tsx/` directory as a path dependency:
+For TSX apps, including mixed TSX and Rust apps:
 
-```json
-{
-  "dependencies": {
-    "nsh-query": { "path": "path/to/query/tsx" }
-  }
-}
+```sh
+nsh add github:SuperNSH/query
 ```
 
-Then run `bun install` once in the query checkout, which installs its three `@tanstack` dependencies. The TypeScript import is `nsh-query`.
-
-The path points at `tsx/` because `nsh add` treats a path whose root is a Cargo crate as an NSH module and requires a `#[native_module]`. This crate is a plain library with no Rust-to-TSX bridge; the root `nsh.json` stays as crate metadata.
+The TypeScript import is `nsh-query`. TanStack Query's published builds are vendored in `tsx/vendor/`, so the app needs no `node_modules` and no package manager. From a local checkout, `nsh add --path path/to/query` does the same.
 
 ## Try the demo
 

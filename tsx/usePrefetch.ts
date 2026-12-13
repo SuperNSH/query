@@ -1,4 +1,4 @@
-import type { DefaultError, InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
+import type { DefaultError, InfiniteData, QueryClient, QueryKey } from "./vendor/query-core/index.js";
 import { type Accessor, effect, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseInfiniteQueryOptions, UseQueryOptions } from "./types";
