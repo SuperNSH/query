@@ -18,7 +18,7 @@ There are two versions:
 
 ## Install
 
-Needs NSH 0.9.0 or later.
+Needs NSH 0.10.0 or later.
 
 For Rust apps:
 
