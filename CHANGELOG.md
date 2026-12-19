@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0] - 2026-12-18
+
+- Require NSH 0.10.1.
+
 ## [0.2.1] - 2026-12-13
 
 - The repository root is a TSX-only nshm for NSH 0.9.0, so `nsh add github:SuperNSH/query` works in TSX and mixed apps.
