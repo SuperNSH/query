@@ -1,6 +1,6 @@
 {
   "name": "nsh-query",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "nsh": ">=0.11.0",
   "exports": {
     "nsh-query": "index.ts"
