@@ -1,0 +1,72 @@
+{
+  "$schema": "https://supernsh.dev/schemas/site-docs.v1.json",
+  "slug": "query",
+  "name": "nsh-query",
+  "shortName": "Query",
+  "tagline": "TanStack Query-style async caching, retries, mutations, and persistence for Native Shell Rust and TSX apps.",
+  "surface": "Rust + TSX",
+  "install": {
+    "tsx": "nsh add github:SuperNSH/query",
+    "rust": "cargo add nsh-query"
+  },
+  "targets": ["macOS", "iOS", "Android", "Windows", "Linux", "Web"],
+  "features": [
+    {
+      "title": "Shared Rust & TSX mental model",
+      "body": "The Rust crate wraps gpui-query while TSX wraps @tanstack/query-core 5.107.1—same keys, stale-while-revalidate lifecycle, and invalidation."
+    },
+    {
+      "title": "Fine-grained reactivity & zero node_modules",
+      "body": "Vendored query-core in TSX and native signals in Rust keep bundle weight tiny across iOS, Android, desktop, and web."
+    },
+    {
+      "title": "Built-in persistence & HTTP caching",
+      "body": "Enable the persist or http-cache features in Rust, or wire createStoragePersister in TSX for instant offline hydration."
+    }
+  ],
+  "examples": [
+    {
+      "label": "TSX",
+      "file": "snippets/hero.tsx",
+      "displayFile": "src/screens/todos.tsx",
+      "lang": "typescript"
+    },
+    {
+      "label": "Rust",
+      "file": "snippets/hero.rs",
+      "displayFile": "src/data/todos.rs",
+      "lang": "rust"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "items": [
+        { "slug": "overview", "file": "overview.md", "title": "Overview & Installation", "lang": "both" }
+      ]
+    },
+    {
+      "label": "Guides",
+      "tab": "guides",
+      "items": [
+        { "slug": "guides/queries-and-mutations", "file": "guides/queries-and-mutations.md", "title": "Queries & Mutations", "lang": "both" },
+        { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Persistence & Offline", "lang": "both" }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "items": [
+        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Basic Todo List", "lang": "tsx" }
+      ]
+    },
+    {
+      "label": "API Reference",
+      "tab": "api",
+      "items": [
+        { "slug": "api/rust-and-tsx", "file": "api/rust-and-tsx.md", "title": "Rust & TSX API", "lang": "both" }
+      ]
+    }
+  ]
+}
