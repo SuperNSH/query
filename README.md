@@ -198,7 +198,7 @@ CI runs:
 - `cargo fmt --all -- --check`, Clippy with `-D warnings` over all targets and features, and the test suite on Linux, macOS and Windows.
 - The Rust example's Clippy and headless test.
 - `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged TSX nshm into a fresh app, checks it with `nsh check`, builds it, and proves a misspelled import fails.
-- Clippy for iOS, the iOS simulator, Android and wasm.
+- Clippy for iOS and the iOS simulator (in the macOS test job), Android and wasm.
 - `nsh check`, `nsh build` with no warnings and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
 - The demo packaged for nine targets on `master`, the `latest` release replaced, and the web build deployed to Pages.
 
