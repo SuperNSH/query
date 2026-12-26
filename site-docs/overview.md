@@ -13,7 +13,7 @@ summary: TanStack Query-style async state, caching, retries, and mutations for N
 
 ## Installation
 
-Add the crate to your Rust workspace or install the TSX binding with the NSH CLI. Requires NSH `>= 0.11.0`.
+Add the crate to your Rust workspace or install the TSX binding with the NSH CLI. Requires NSH `>= 0.11.1`.
 
 ```bash
 # TSX + Rust workspace
