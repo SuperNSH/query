@@ -1141,6 +1141,72 @@ function Diagnostics() {
   );
 }
 
+const firstFocusClient = new QueryClient();
+const secondFocusClient = new QueryClient();
+
+function TwoProviders() {
+  const showSecond = signal(true);
+  const observer = new QueryObserver(firstFocusClient, {
+    queryKey: ["two-providers"],
+    queryFn: ({ signal }) => getJson("/two-providers", signal),
+    staleTime: 0,
+  });
+  cleanup(observer.subscribe(() => undefined));
+  return (
+    <View>
+      <Text role="button" testID="unmount-second" onPress={() => showSecond.set(false)}>unmount second</Text>
+      <QueryClientProvider client={firstFocusClient}>
+        <Text>first mounted</Text>
+      </QueryClientProvider>
+      <If when={showSecond()}>
+        <QueryClientProvider client={secondFocusClient}>
+          <Text>second mounted</Text>
+        </QueryClientProvider>
+      </If>
+    </View>
+  );
+}
+
+function ReactiveSuspense() {
+  const suspense = signal(false);
+  const q = createQuery<number>(() => ({
+    queryKey: ["reactive-suspense"],
+    queryFn: () => 1,
+    suspense: suspense(),
+  }));
+  return (
+    <View>
+      <Text>{`reactive ${q.data ?? "none"}`}</Text>
+      <Text role="button" testID="enable-suspense" onPress={() => suspense.set(true)}>enable suspense</Text>
+    </View>
+  );
+}
+
+function QueriesSuspense() {
+  useQueries(() => ({
+    queries: [
+      { queryKey: ["qs-a"], queryFn: () => 1 },
+      { queryKey: ["qs-b"], queryFn: () => 2, suspense: true },
+    ],
+  }));
+  return <Text>never</Text>;
+}
+
+function QueriesThrow() {
+  const results = useQueries(() => ({
+    queries: [
+      { queryKey: ["qt-a"], queryFn: () => 1 },
+      {
+        queryKey: ["qt-b"],
+        queryFn: () => getJson<number>("/queries-throw"),
+        retry: false,
+        throwOnError: true,
+      },
+    ],
+  }));
+  return <Text>{`queries ${results.length}`}</Text>;
+}
+
 const screens: Record<string, () => JSX.Element> = {
   smoke: () => <QueryClientProvider client={client}><Smoke /></QueryClientProvider>,
   shared: () => (
@@ -1289,6 +1355,37 @@ const screens: Record<string, () => JSX.Element> = {
   "fine-infinite": () => <QueryClientProvider client={client}><FineInfinite /></QueryClientProvider>,
   "fine-queries": () => <QueryClientProvider client={client}><FineQueries /></QueryClientProvider>,
   diagnostics: () => <QueryClientProvider client={client}><Diagnostics /></QueryClientProvider>,
+  "two-providers": () => <TwoProviders />,
+  "reactive-suspense": () => (
+    <QueryClientProvider client={client}>
+      <ErrorBoundary fallback={(error: unknown) => <Text>{`reactive suspense ${codeOf(error)}`}</Text>}>
+        <ReactiveSuspense />
+      </ErrorBoundary>
+    </QueryClientProvider>
+  ),
+  "queries-suspense": () => (
+    <QueryClientProvider client={client}>
+      <ErrorBoundary fallback={(error: unknown) => <Text>{`queries suspense ${codeOf(error)}`}</Text>}>
+        <QueriesSuspense />
+      </ErrorBoundary>
+    </QueryClientProvider>
+  ),
+  "queries-throw": () => (
+    <QueryClientProvider client={client}>
+      <ErrorBoundary fallback={(error: unknown) => <Text>{`queries boundary ${(error as Error).message}`}</Text>}>
+        <QueriesThrow />
+      </ErrorBoundary>
+    </QueryClientProvider>
+  ),
+  "persist-fail-error": () => (
+    <PersistQueryClientProvider
+      client={persistedClient}
+      persistOptions={{ persister: failingPersister }}
+      onError={(error) => log(`restore error ${(error as Error).message}`)}
+    >
+      <Saved />
+    </PersistQueryClientProvider>
+  ),
 };
 
 function Invalidating() {

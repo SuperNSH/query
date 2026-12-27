@@ -15,7 +15,7 @@ export function resolveQueryClient(queryClient?: QueryClient | Accessor<QueryCli
   return provided();
 }
 
-export function useQueryClient(queryClient?: QueryClient): QueryClient {
+export function useQueryClient(queryClient?: QueryClient | Accessor<QueryClient | undefined>): QueryClient {
   return resolveQueryClient(queryClient);
 }
 
