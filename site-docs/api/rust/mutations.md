@@ -15,7 +15,7 @@ Covers `src/mutation.rs` and `MutationDefaults` from `src/options.rs`.
 
 The `mutator` signature is `Fn(V, QuerySignal) -> Fut` returning `Result<T, E>`.
 
-If `mutation_key` matches a prefix registered via `QueryClient::set_mutation_defaults`, defaults apply for `retry` (when equal to `no_retries()`), `network_mode` (when equal to `Online`), and `gc_time` (overwrites unconditionally when `Some`).
+If `mutation_key` matches a prefix registered via `QueryClient::set_mutation_defaults`, defaults apply for `retry`, `network_mode`, and `gc_time` only when the corresponding builder was not explicitly called on `MutationOptions`.
 
 ## `MutationOptions`
 

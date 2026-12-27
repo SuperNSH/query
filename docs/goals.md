@@ -10,8 +10,8 @@ Three layers carry the behavior:
 
 ## Acceptance criteria
 
-- **TanStack semantics.** A name in the TanStack API either behaves as TanStack documents it or is a recorded difference with a reason. The detailed tables are `docs/parity-rust.md` and `docs/parity-typescript.md`.
-- **Both languages tested.** Every `done` parity row names a test. The Rust suite runs headless on a manual clock; the TypeScript suite opens the screens in `examples/tsx-app/App.tsx`.
+- **TanStack semantics.** A name in the TanStack API either behaves as TanStack documents it or is a recorded difference with a reason. Differences are recorded in `site-docs/get-started/rust-and-tsx-differences.md`, and `scripts/check-docs-exports.mjs` verifies that every export is documented in `site-docs/api/`.
+- **Both languages tested.** Behavior changes land in both languages with tests. The Rust suite runs headless on a manual clock; the TypeScript suite opens the screens in `examples/tsx-app/App.tsx`.
 - **Only what changed reruns.** A binding wakes for the value it read, not for a shared version counter. The fine-grained tests are `tests/fine_grained.rs` and `examples/tsx-app/tests/fine.test.tsx`.
 - **No real time, no real network.** Tests use NSH's manual clock and scripted handlers.
 - **Packaging works.** The crate packages, a consumer app installs the TSX nshm with `nsh add --path`, type-checks, builds, and rejects a misspelled import.

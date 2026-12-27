@@ -30,6 +30,4 @@ NSH 0.11.1 or later. The TypeScript package pins `@tanstack/query-core`, `@tanst
 
 ## Status
 
-`docs/parity-rust.md` and `docs/parity-typescript.md` list every TanStack name and the test that covers it. `docs/parity.md` is the index. `docs/decisions.md` records the choices, and `docs/goals.md` the acceptance gates.
-
-The older implementation briefs (`brief-common.md`, `brief-rust.md`, `brief-typescript.md`, the `brief-finish-*` files) are preserved as research records. They describe the worktree layout from before the unified root move; the current paths are the ones above.
+`site-docs/` holds the user documentation and API reference. `scripts/check-docs-exports.mjs` verifies that every Rust and TSX export is documented in `site-docs/api/`. `docs/decisions.md` records the choices, and `docs/goals.md` the acceptance gates.

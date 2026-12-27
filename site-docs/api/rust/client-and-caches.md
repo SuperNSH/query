@@ -27,7 +27,7 @@ Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `Q
 | `reset_queries` | `fn reset_queries(&self, filters: impl Into<QueryFilters>)` | Resets matching entries to initial state and force-fetches observed ones |
 | `remove` | `fn remove(&self, prefix: impl Into<QueryKey>)` | Prefix shorthand for `remove_queries` |
 | `remove_queries` | `fn remove_queries(&self, filters: impl Into<QueryFilters>)` | Removes matching entries from cache; disposes entries with no observers/holders and emits `CacheEvent::Removed` |
-| `clear` | `fn clear(&self)` | Removes all queries and clears `store.mutations` directly (drops in-flight mutations too and does not emit `MutationCacheEvent::Removed`) |
+| `clear` | `fn clear(&self)` | Removes all queries and clears `store.mutations` (drops in-flight mutations too and emits `MutationCacheEvent::Removed` for each removed mutation) |
 
 ### Imperative queries and prefetching
 
@@ -41,7 +41,7 @@ Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `Q
 | `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key, options: QueryOptions, fetcher)` | Starts a non-observed fetch; entry starts its `gc_time` timer immediately |
 | `prefetch_infinite_query` | `fn prefetch_infinite_query<P: Clone, T, E, F, Fut>(&self, key, options: InfiniteQueryOptions<P, T>, fetch_page)` | Prefetches the first page if `page_count() == 0` |
 | `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Returns cached pages if non-empty, else loads page 1 |
-| `fetch_infinite_query` | `async fn fetch_infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Always reloads all pages. If previous pages exist and the refetch fails, old pages stay intact and this returns `Ok(old_pages)` instead of `Err(...)` |
+| `fetch_infinite_query` | `async fn fetch_infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Always reloads all pages. If a refetch fails, previously loaded pages stay intact and this returns `Err(...)` |
 | `infinite_query` | `async fn infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Alias of `fetch_infinite_query` |
 
 ### Reading and writing cache data
@@ -127,7 +127,7 @@ Implements `Clone`, `Default`, and `From<QueryKey>`.
 
 - `match_query(filters: &QueryFilters, state: &QueryState) -> bool`
 - `match_mutation(filters: &MutationFilters, state: &MutationState) -> bool`
-- `hash_key(key: &QueryKey) -> String`: formats key parts as a bracketed string array such as `["a","b"]`, escaping only `"` and `\` (not control characters such as `\n`, `\r`, or `\t`).
+- `hash_key(key: &QueryKey) -> String`: formats key parts as a JSON-style bracketed string array such as `["a","b"]`, escaping `"`, `\`, and control characters (such as `\n`, `\r`, `\t`, and `\u00XX`).
 
 ## `QueryCache` and `MutationCache`
 

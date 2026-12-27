@@ -9,10 +9,10 @@ Covers adapter components, helpers, errors, and types exported from `tsx/index.t
 
 - `QueryClientProvider(props: QueryClientProviderProps)`
   - Props: `{ client: QueryClient; children?: JSX.Element }`.
-  - Calls `props.client.mount()`, installs the global `focusManager` lifecycle listener (`followLifecycle`), and unmounts/releases on cleanup.
+  - Calls `props.client.mount()`, reference-counts the global `focusManager` lifecycle listener (`followLifecycle`), and unmounts/releases on cleanup (stopping focus tracking only when the last provider unmounts).
 - `PersistQueryClientProvider(props: PersistQueryClientProviderProps)`
-  - Props: `{ client: QueryClient; persistOptions: Omit<PersistQueryClientOptions, "queryClient">; onSuccess?: () => unknown; onError?: () => unknown; children?: JSX.Element }`.
-  - Wraps `QueryClientProvider` (so it installs and releases the global `focusManager` lifecycle listener) and `IsRestoringProvider`. Restores before subscribing queries; `onError` receives no error argument. In `.finally()`, it sets `restoring` to `false` and subscribes via `persistQueryClientSubscribe` even if restore failed.
+  - Props: `{ client: QueryClient; persistOptions: Omit<PersistQueryClientOptions, "queryClient">; onSuccess?: () => unknown; onError?: (error: unknown) => unknown; children?: JSX.Element }`.
+  - Wraps `QueryClientProvider` (so it installs and releases the reference-counted global `focusManager` lifecycle listener) and `IsRestoringProvider`. Restores before subscribing queries and passes the caught `error` to `onError`. In `.finally()`, it sets `restoring` to `false` and subscribes via `persistQueryClientSubscribe` even if restore failed.
 - `HydrationBoundary(props: HydrationBoundaryProps)`
   - Props: `{ state?: DehydratedState | null; options?: HydrateOptions; children?: JSX.Element }`.
   - Hydrates synchronously before rendering children and re-hydrates when `props.state` changes identity.

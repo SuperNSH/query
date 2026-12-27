@@ -96,11 +96,11 @@ A query has two separate state values:
 | `isRefetching` (`isFetching && !isPending`) | Keep cached data visible; show subtle refresh indicator |
 | `isRefetchError` (`isError && hasData`) | Keep cached data visible; show non-blocking warning banner |
 
-## Rust caveat: `status()` vs `status_v5()` and `is_pending()`
+## Rust caveat: `status()` vs `status_v5()`
 
-In Rust, `Query::status()` still returns `gpui-query`'s `QueryStatus` for backward compatibility, and `Query::is_pending()` reads `gpui-query`'s `core_pending` memo (`resource.is_pending()`). Use `query.status_v5()` when you want exact TanStack v5 semantics (`Status::Pending`, `Status::Success`, `Status::Error`).
+In Rust, `Query::status()` still returns `gpui-query`'s `QueryStatus` for backward compatibility. Use `query.status_v5()` when you want exact TanStack v5 semantics (`Status::Pending`, `Status::Success`, `Status::Error`).
 
-Note that `Query::is_success()`, `Query::is_error()`, `Query::is_failure()`, `Query::is_loading()`, `Query::is_loading_error()`, `Query::is_refetch_error()`, and `Query::is_refetching()` all read `status_v5()`.
+`Query::is_pending()`, `Query::is_success()`, `Query::is_error()`, `Query::is_failure()`, `Query::is_loading()`, `Query::is_loading_error()`, `Query::is_refetch_error()`, and `Query::is_refetching()` all read `status_v5()`.
 
 ## Next steps
 

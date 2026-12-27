@@ -31,7 +31,7 @@ Untyped options struct (`Clone`, `Default`, `new()`).
 | `meta` (private field `Option<JsonValue>`) | builder takes `JsonValue` | `None` |
 | `enabled` | `Fn() -> bool` | `None` (treated as `true`) |
 
-Note: `QueryOptions::over` merges against client/prefix defaults by comparing each field to `QueryOptions::default()`. Explicitly passing a built-in default value cannot override a non-default client default, and `keep_previous_data` / `refetch_interval_in_background` cannot be turned back to `false` once enabled by a default.
+Note: `QueryOptions::over` tracks fields set explicitly on the overriding options, so explicit built-in defaults override non-default client and prefix defaults.
 
 ## `QueryConfig`
 

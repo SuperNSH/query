@@ -121,7 +121,7 @@ mount(() => (
 ));
 ```
 
-[`docs/typescript.md`](docs/typescript.md) covers infinite lists, persistence, diagnostics and the rest.
+[The documentation](https://supernsh.dev/query/latest/docs/overview/) (source in `site-docs/`) covers infinite lists, persistence, diagnostics and the rest.
 
 ## The same concepts in both
 
@@ -143,7 +143,7 @@ mount(() => (
 | `usePrefetchQuery`, `usePrefetchInfiniteQuery` | `use_prefetch_query`, `use_prefetch_infinite_query` | The same names |
 | Data for a debug panel (from `gpui-query`) | `diagnostics()`, `use_diagnostics()` | `useQueryDiagnostics()` |
 
-Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.8.1 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
+Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.11.1 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
 
 ## Platforms
 
@@ -161,7 +161,7 @@ Both versions follow NSH's rule that only the bindings that read a changed value
 
 ## Where it differs from TanStack
 
-**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.8.1 has no Suspense boundary. [`docs/typescript.md`](docs/typescript.md) lists the rest.
+**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.11.1 has no Suspense boundary. See [Coming from TanStack Query](https://supernsh.dev/query/latest/docs/get-started/from-tanstack-query/) (in `site-docs/`) for the rest.
 
 **Rust:** these are deliberate:
 
@@ -179,15 +179,15 @@ Following TanStack changed these for code written against earlier versions of th
 - `is_pending()`, `is_success()` and `is_failure()` follow TanStack's status, so `is_success()` stays true during a refetch.
 - Entries made by `set_data`, `prefetch` or `fetch_query` leave the cache after `gc_time` if nothing observes them.
 
-`docs/parity-typescript.md` and `docs/parity-rust.md` list every TanStack and `gpui-query` name, with its status and the test that covers it. Rows marked `not applicable` say why.
+See [Rust and TSX differences](https://supernsh.dev/query/latest/docs/get-started/rust-and-tsx-differences/) and the [API reference](https://supernsh.dev/query/latest/docs/api/rust-and-tsx/) (in `site-docs/`) for every TanStack and `gpui-query` export.
 
 ## Docs
+
+Full guides and API reference are published at https://supernsh.dev/query/latest/docs/overview/ (source in `site-docs/`).
 
 - [`docs/brief.md`](docs/brief.md) — what the library is and the two-language architecture.
 - [`docs/decisions.md`](docs/decisions.md) — why the TypeScript package reuses TanStack, why the Rust crate ports it, and the layout choice.
 - [`docs/goals.md`](docs/goals.md) — the acceptance gates CI enforces.
-- [`docs/parity.md`](docs/parity.md) — the parity index, with links to the detailed Rust and TypeScript tables.
-- [`docs/typescript.md`](docs/typescript.md) — the TypeScript guide: infinite lists, persistence, diagnostics and the rest.
 
 ## Development
 

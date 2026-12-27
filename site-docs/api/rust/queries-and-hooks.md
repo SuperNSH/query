@@ -26,9 +26,9 @@ All query hooks return `Query<T, E>` (with `E = QueryError` default type paramet
 
 `Query<T, E = QueryError>` is `Clone + Copy`. Every read subscribes to its own memo.
 
-- **Data / errors**: `with(&self, f: FnOnce(Option<&T>) -> R) -> R`, `data(&self) -> Option<T>` (`T: Clone`), `error(&self) -> Option<E>` (`E: Clone`; does not panic with `throw_on_error`), `select<U: PartialEq>(&self, f: Fn(&T) -> U) -> Memo<Option<U>>`.
+- **Data / errors**: `with(&self, f: FnOnce(Option<&T>) -> R) -> R`, `data(&self) -> Option<T>` (`T: Clone`), `error(&self) -> Option<E>` (`E: Clone`; panics with `throw_on_error` when `status_v5() == Error && !fetching`), `select<U: PartialEq>(&self, f: Fn(&T) -> U) -> Memo<Option<U>>`.
 - **Status**: `status(&self) -> QueryStatus` (`gpui-query`), `status_v5(&self) -> Status` (TanStack v5; returns `Success` when placeholder data is active), `fetch_status(&self) -> FetchStatus`.
-- **Boolean flags**: `is_pending()` (reads `core_pending`, not `status_v5()`), `is_fetching()`, `is_success()`, `is_failure()`, `is_error()`, `is_fetched()`, `is_fetched_after_mount()` (same as `is_fetched()`), `is_loading()`, `is_initial_loading()` (same as `is_loading()`), `is_loading_error()`, `is_refetch_error()`, `is_refetching()`, `is_paused()`, `is_placeholder_data()`, `is_stale()`, `is_enabled()`.
+- **Boolean flags**: `is_pending()` (`status_v5() == Status::Pending`), `is_fetching()`, `is_success()`, `is_failure()`, `is_error()`, `is_fetched()`, `is_fetched_after_mount()` (same as `is_fetched()`), `is_loading()`, `is_initial_loading()` (same as `is_loading()`), `is_loading_error()`, `is_refetch_error()`, `is_refetching()`, `is_paused()`, `is_placeholder_data()`, `is_stale()`, `is_enabled()`.
 - **Metadata**: `key() -> QueryKey`, `retry_count() -> u32`, `last_updated_at_ms() -> Option<u64>`, `data_updated_at() -> u64`, `error_updated_at() -> u64`, `failure_count() -> u32`, `failure_reason() -> Option<E>` (`E: Clone`), `error_update_count() -> u32`.
 - **Actions**: `refetch(&self)` (forced load), `set_data(&self, data: T)`, `rollback(&self) -> bool`.
 

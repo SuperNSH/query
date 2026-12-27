@@ -107,15 +107,14 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 - Wrap the subtree in `<QueryErrorResetBoundary>` outside NSH's `<ErrorBoundary>`.
 - In the fallback's retry handler, call `boundary.reset()` **and** the boundary's `reset()`. Without `boundary.reset()`, the query's throw effect may immediately re-throw the previous error before a new fetch succeeds.
 - In `useBaseQuery`, if `errorReset.isReset()` is `true`, the throw effect does not re-throw.
-- Note: `useMutation` does not check `useQueryErrorResetBoundary()`, and `useQueries` does not implement `throwOnError` or the `suspense` check.
+- Note: `useMutation` does not check `useQueryErrorResetBoundary()`. `useQueries` checks both `suspense` and `throwOnError`.
 
 ## Rust
 
 - Call `.throw_on_error()` on `QueryConfig<T, E>` (requires `E: Debug`) or `MutationOptions<V, T, E, C>` (requires `E: Debug`).
 - Wrap the view reading the query or mutation in NSH's `catch_error(...)`.
-- **Important asymmetry**:
-  - For queries, `Query::with()`, `Query::data()`, and `Query::select()` panic with `format!("{error:?}")` when `status_v5() == Error && !fetching`. Calling `Query::error()` directly does **not** panic.
-  - For mutations, `Mutation::error()` panics with `format!("{error:?}")` when an error is stored.
+- For queries, `Query::with()`, `Query::data()`, `Query::select()`, and `Query::error()` panic with `format!("{error:?}")` when `status_v5() == Error && !fetching`.
+- For mutations, `Mutation::error()` panics with `format!("{error:?}")` when an error is stored.
 - Calling `use_query_error_reset_boundary().reset()` refetches every query currently in `Status::Error`. Call it before `reset.reset()` in `catch_error`'s fallback handler.
 
 ## Next steps
