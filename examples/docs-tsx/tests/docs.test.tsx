@@ -97,15 +97,14 @@ test("offline notes persist queued mutation across restart", async () => {
 
   const restarted = await open("../App.tsx", { clock: {}, storage: stored, network });
   await restarted.press("id:open-offline-notes");
-  await restarted.waitUntil(() =>
-    restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
-  );
-  await restarted.waitUntil(
-    () =>
-      restarted
-        .requests()
-        .filter((req) => req.method === "GET" && req.url === `${API}/notes`).length >= 2,
-  );
+  await restarted.waitUntil(() => {
+    const reqs = restarted.requests();
+    const postIndex = reqs.findIndex((req) => req.method === "POST" && req.url === `${API}/notes`);
+    return (
+      postIndex !== -1 &&
+      reqs.slice(postIndex + 1).some((req) => req.method === "GET" && req.url === `${API}/notes`)
+    );
+  });
   await restarted.waitFor("text:Saved offline");
   expect(
     restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
