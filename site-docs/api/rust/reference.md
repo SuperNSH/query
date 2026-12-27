@@ -434,32 +434,14 @@ These types come directly from `gpui-query` and are re-exported at the root of `
 | `Fetched` | `Fetched::new(data)`, `Fetched::with_policy(data, cache_policy)` (its `meta` field is not read by `nsh-query`) |
 | `MutationStatus` | `Idle`, `Loading`, `Success`, `Failure` |
 | `NetworkMode` | `Online` (default), `OfflineFirst`, `Always` |
-| `QueryError` | Default error type `E` on `Query`, `QueryConfig`, `Mutation`, `MutationOptions`, and `InfiniteQuery`, and the error type of `QueryClient::data_of` / `set_data_of`. See [QueryError](#queryerror). |
+| `QueryError` | Default error type `E`. Build with `transport`, `response`, `cancelled`, or `unknown`; read with `kind()` and `message()`; `sanitized()` redacts secrets before logging |
 | `QueryErrorKind` | `Cancelled`, `Response`, `Transport`, `Unknown` |
 | `QueryKey` | `QueryKey::new(...)`, `From<&str>`, `From<[&str; N]>`, `From<String>`, `From<Vec<&str>>`, `From<Vec<String>>`, `parts()`, `starts_with()`, `to_path()` |
 | `QuerySignal` | Cancellation handle passed via `QueryContext::signal` and mutation closure (`is_cancelled()`) |
 | `QueryStatus` | Returned by `Query::status()`, `InfiniteQuery::status()`, and `QueryDiagnostic::status` (`Idle`, `LoadingEmpty`, `Success`, etc.) |
 | `RefetchTrigger` | `IfStale`, `Always` (the type's `Default`), `Never` |
 | `RequestPolicy` | `IgnoreWhileLoading`, `LatestWins` (the type's `Default`) |
-| `RetryPolicy` | See [RetryPolicy](#retrypolicy). |
-
-### `QueryError`
-
-A ready-made error type. `nsh-query` never creates one for you. Your fetcher returns it, or your own error type.
-
-- Build it with `QueryError::transport(message)`, `response(message)`, `cancelled(message)`, `unknown(message)`, or `new(kind, message)`. `From<String>` and `From<&str>` give `Unknown`.
-- `kind()` and `message()` read it. It prints as `response error: not found`.
-- Messages are kept as written. `sanitized()` returns a copy with connection strings, bearer tokens, file paths, emails, and long hex runs redacted, and long messages cut. Use it before you log or show a server's text.
-
-### `RetryPolicy`
-
-| Value | Retries | Delay |
-|---|---|---|
-| `RetryPolicy::default()` | 3 | 1 s, doubling, at most 30 s |
-| `RetryPolicy::new(n)` | `n` | 1 s each |
-| `RetryPolicy::no_retries()` | 0 | none |
-
-`with_delay(ms)`, `with_exponential_backoff()`, and `with_max_delay(ms)` change the delay. The maximum applies only with exponential backoff.
+| `RetryPolicy` | `default()` (3 retries after 1, 2, 4 s), `new(n)` (`n` retries, 1 s apart), `no_retries()`, `with_delay(ms)` |
 
 ---
 

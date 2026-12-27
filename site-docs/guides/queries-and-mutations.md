@@ -949,14 +949,9 @@ When a next-page or previous-page load fails, already loaded pages stay on scree
 - `isFetchNextPageError` / `is_fetch_next_page_error()` is `true` only when the next-page fetch failed.
 - `isFetchPreviousPageError` / `is_fetch_previous_page_error()` is `true` only when the previous-page fetch failed.
 
-### Automatic refresh and offline (Rust)
-
-When pages are older than `stale_time` (default 60 seconds), a Rust infinite query reloads them when it mounts again, when the app returns from the background, and when the network returns. Set `.stale_time(...)`, `.refetch_on_mount(...)`, `.refetch_on_window_focus(...)`, or `.refetch_on_reconnect(...)` to change this.
-
-With the default `NetworkMode::Online`, page loads pause while offline. `is_paused()` is `true` until the network returns. `.network_mode(...)` changes this.
-
 ### Rust-specific limits on infinite queries
 
+- Stale pages (older than `stale_time`, 60 seconds) reload on remount, on return from the background and on reconnect. Page loads pause while offline.
 - `InfiniteQueryOptions` has no `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
 - Infinite entries are cached in the client with a fixed `gc` of 300 seconds.
 - Infinite queries are never persisted by `persist_to_storage` in Rust.

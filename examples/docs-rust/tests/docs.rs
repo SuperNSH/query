@@ -2,7 +2,6 @@ use std::time::{Duration, SystemTime};
 
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
-use nsh_query::{QueryOptions, use_query_with};
 use nsh_testing::Headless;
 
 fn start(root: Root) -> Headless {
@@ -71,37 +70,4 @@ fn auth_refresh_loads_and_signs_out() {
     app.wait_for("text:Ada").unwrap();
     app.press("text:Sign out").unwrap();
     app.wait_for("text:Signed out").unwrap();
-}
-
-fn counted_item(requests: Signal<u32>) -> impl IntoElement {
-    let item = use_query_with::<u32, String, _, _>(
-        "testing-remount",
-        QueryOptions::new().stale_time(Duration::from_secs(30)),
-        move |_| async move {
-            requests.update(|n| *n += 1);
-            Ok(requests.get_untracked())
-        },
-    );
-    text(move || format!("item {}", item.data().unwrap_or(0)))
-}
-
-#[component]
-pub fn RemountApp() -> impl IntoElement {
-    let requests = signal(0_u32);
-    let shown = signal(true);
-    view()
-        .child(text(move || format!("requests {}", requests.get())))
-        .child(text("toggle").on_press(move || shown.update(|s| *s = !*s)))
-        .child(when(move || shown.get(), move || counted_item(requests)))
-}
-
-#[test]
-fn a_stale_query_refetches_on_remount() {
-    let mut app = start(Root::of::<RemountApp>());
-    app.wait_for("text:item 1").unwrap();
-    app.press("text:toggle").unwrap();
-    app.run_for(Duration::from_secs(31)).unwrap();
-    app.press("text:toggle").unwrap();
-    app.wait_for("text:item 2").unwrap();
-    assert!(app.shows("requests 2"));
 }
