@@ -1,12 +1,21 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(import.meta.dir, "..");
 
-function parseRustExports() {
-  const source = fs.readFileSync(path.join(root, "src/lib.rs"), "utf8");
-  const names = new Set();
+interface DocFile {
+  file: string;
+  content: string;
+}
+
+interface CheckResult {
+  missing: string[];
+  locations: Record<string, string[]>;
+}
+
+function parseRustExports(): string[] {
+  const source = readFileSync(join(root, "src/lib.rs"), "utf8");
+  const names = new Set<string>();
   for (const match of source.matchAll(/pub\s+use\s+[^;]*?\{([\s\S]*?)\}\s*;/g)) {
     for (const raw of match[1].split(",")) {
       const part = raw.trim();
@@ -19,12 +28,12 @@ function parseRustExports() {
   return [...names].sort();
 }
 
-function parseDtsExports(relPath) {
-  const source = fs.readFileSync(path.join(root, relPath), "utf8");
-  const names = new Set();
+function parseDtsExports(relPath: string): string[] {
+  const source = readFileSync(join(root, relPath), "utf8");
+  const names = new Set<string>();
   for (const match of source.matchAll(/export\s*\{([\s\S]*?)\}\s*;/g)) {
     for (const raw of match[1].split(",")) {
-      let part = raw.trim().replace(/^type\s+/, "");
+      const part = raw.trim().replace(/^type\s+/, "");
       if (!part) continue;
       const aliased = part.split(/\s+as\s+/);
       const name = (aliased[1] ?? aliased[0]).trim();
@@ -34,14 +43,10 @@ function parseDtsExports(relPath) {
   return [...names].sort();
 }
 
-function parseTsxAdapterExports() {
-  const index = fs.readFileSync(path.join(root, "tsx/index.ts"), "utf8");
-  const adapter = new Set();
-  const vendor = {
-    queryCore: [],
-    persistCore: [],
-    asyncStoragePersister: [],
-  };
+function parseTsxExports() {
+  const index = readFileSync(join(root, "tsx/index.ts"), "utf8");
+  const adapter = new Set<string>();
+  const asyncStoragePersister: string[] = [];
 
   for (const match of index.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*"([^"]+)"\s*;/g)) {
     const from = match[2];
@@ -52,50 +57,47 @@ function parseTsxAdapterExports() {
       const name = (aliased[1] ?? aliased[0]).trim();
       if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) continue;
       if (from.includes("vendor/query-async-storage-persister")) {
-        vendor.asyncStoragePersister.push(name);
+        asyncStoragePersister.push(name);
       } else {
         adapter.add(name);
       }
     }
   }
 
-  const typesSource = fs.readFileSync(path.join(root, "tsx/types.ts"), "utf8");
+  const typesSource = readFileSync(join(root, "tsx/types.ts"), "utf8");
   for (const match of typesSource.matchAll(/export\s+(?:type|interface|class|const|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
     adapter.add(match[1]);
   }
 
-  vendor.queryCore = parseDtsExports("tsx/vendor/query-core/index.d.ts");
-  vendor.persistCore = parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts");
-
   return {
     adapter: [...adapter].sort(),
-    queryCore: vendor.queryCore,
-    persistCore: [...new Set(vendor.persistCore)].sort(),
-    asyncStoragePersister: [...new Set(vendor.asyncStoragePersister)].sort(),
+    queryCore: parseDtsExports("tsx/vendor/query-core/index.d.ts"),
+    persistCore: [...new Set(parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts"))].sort(),
+    asyncStoragePersister: [...new Set(asyncStoragePersister)].sort(),
   };
 }
 
-function readMarkdownDir(relDir) {
-  const dir = path.join(root, relDir);
-  if (!fs.existsSync(dir)) return [];
-  const files = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
+function readMarkdownDir(relDir: string): DocFile[] {
+  const dir = join(root, relDir);
+  if (!existsSync(dir)) return [];
+  const files: DocFile[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      files.push(...readMarkdownDir(path.relative(root, full)));
+      files.push(...readMarkdownDir(relative(root, full)));
     } else if (entry.name.endsWith(".md")) {
       files.push({
-        file: path.relative(root, full),
-        content: fs.readFileSync(full, "utf8"),
+        file: relative(root, full),
+        content: readFileSync(full, "utf8"),
       });
     }
   }
   return files;
 }
 
-function findDocumented(names, docs) {
-  const missing = [];
-  const locations = {};
+function findDocumented(names: string[], docs: DocFile[]): CheckResult {
+  const missing: string[] = [];
+  const locations: Record<string, string[]> = {};
   for (const name of names) {
     const pattern = new RegExp(`\`(?:type\\s+)?${name.replace(/\$/g, "\\$")}(?:\\b|[^A-Za-z0-9_$])`);
     const found = docs.filter((doc) => pattern.test(doc.content)).map((doc) => doc.file);
@@ -109,24 +111,30 @@ function findDocumented(names, docs) {
 }
 
 const rustExports = parseRustExports();
-const tsxExports = parseTsxAdapterExports();
-
-if (process.argv.includes("--json")) {
-  const rustDocs = readMarkdownDir("site-docs/api/rust");
-  const tsxDocs = readMarkdownDir("site-docs/api/tsx");
-  const rust = findDocumented(rustExports, rustDocs);
-  const tsxAdapter = findDocumented(tsxExports.adapter, tsxDocs);
-  const tsxCore = findDocumented(tsxExports.queryCore, tsxDocs);
-  const tsxPersist = findDocumented(tsxExports.persistCore, tsxDocs);
-  const tsxAsync = findDocumented(tsxExports.asyncStoragePersister, tsxDocs);
-  console.log(JSON.stringify({ rustExports, tsxExports, rust, tsxAdapter, tsxCore, tsxPersist, tsxAsync }, null, 2));
-  process.exit(0);
-}
-
+const tsxExports = parseTsxExports();
 const rustDocs = readMarkdownDir("site-docs/api/rust");
 const tsxDocs = readMarkdownDir("site-docs/api/tsx");
 
-const checks = [
+if (process.argv.includes("--json")) {
+  console.log(
+    JSON.stringify(
+      {
+        rustExports,
+        tsxExports,
+        rust: findDocumented(rustExports, rustDocs),
+        tsxAdapter: findDocumented(tsxExports.adapter, tsxDocs),
+        tsxCore: findDocumented(tsxExports.queryCore, tsxDocs),
+        tsxPersist: findDocumented(tsxExports.persistCore, tsxDocs),
+        tsxAsync: findDocumented(tsxExports.asyncStoragePersister, tsxDocs),
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(0);
+}
+
+const checks: Array<[string, CheckResult, number]> = [
   ["Rust (src/lib.rs)", findDocumented(rustExports, rustDocs), rustExports.length],
   ["TSX adapter (tsx/)", findDocumented(tsxExports.adapter, tsxDocs), tsxExports.adapter.length],
   ["TSX vendored @tanstack/query-core", findDocumented(tsxExports.queryCore, tsxDocs), tsxExports.queryCore.length],

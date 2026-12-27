@@ -1,33 +1,32 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const docsRoot = path.join(root, "site-docs");
+const root = resolve(import.meta.dir, "..");
+const docsRoot = join(root, "site-docs");
 const CODE_LANGS = new Set(["tsx", "ts", "typescript", "rust", "rs"]);
 
-function listMarkdown(dir) {
-  const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
+function listMarkdown(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...listMarkdown(full));
     else if (entry.name.endsWith(".md")) out.push(full);
   }
   return out.sort();
 }
 
-function normalize(text) {
+function normalize(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/\n+$/, "");
 }
 
-function readSource(spec, errors, where) {
+function readSource(spec: string, errors: string[], where: string): string | null {
   const [relPath, region] = spec.split("#");
-  const full = path.join(root, relPath.trim());
-  if (!fs.existsSync(full)) {
+  const full = join(root, relPath.trim());
+  if (!existsSync(full)) {
     errors.push(`${where}: missing source file "${relPath.trim()}"`);
     return null;
   }
-  const raw = fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+  const raw = readFileSync(full, "utf8").replace(/\r\n/g, "\n");
   if (!region) return normalize(raw);
   const startRe = new RegExp(`^\\s*//\\s*#region\\s+${region}\\s*$`, "m");
   const endRe = new RegExp(`^\\s*//\\s*#endregion\\s+${region}\\s*$`, "m");
@@ -41,13 +40,13 @@ function readSource(spec, errors, where) {
   return normalize(raw.slice(afterStart, end));
 }
 
-const errors = [];
+const errors: string[] = [];
 let checkedBlocks = 0;
 
 for (const file of listMarkdown(docsRoot)) {
-  const rel = path.relative(root, file);
-  const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
-  let expectedQueue = [];
+  const rel = relative(root, file);
+  const lines = readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
+  let expectedQueue: string[] = [];
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -65,7 +64,7 @@ for (const file of listMarkdown(docsRoot)) {
     if (fenceMatch) {
       const lang = fenceMatch[1].toLowerCase();
       const startLine = i + 1;
-      const bodyLines = [];
+      const bodyLines: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i].startsWith("```")) {
         bodyLines.push(lines[i]);
@@ -76,7 +75,7 @@ for (const file of listMarkdown(docsRoot)) {
         errors.push(`${rel}:${startLine}: ${lang} code block has no <!-- sample: ... --> or <!-- sample-pair: ... --> marker`);
         continue;
       }
-      const spec = expectedQueue.shift();
+      const spec = expectedQueue.shift()!;
       const expected = readSource(spec, errors, `${rel}:${startLine}`);
       if (expected === null) continue;
       const actual = normalize(bodyLines.join("\n"));
@@ -96,20 +95,20 @@ for (const file of listMarkdown(docsRoot)) {
   }
 }
 
-const snippets = [
+const snippets: Array<[string, string]> = [
   ["site-docs/snippets/hero.tsx", "examples/docs-tsx/src/hero.tsx"],
   ["site-docs/snippets/hero.rs", "examples/docs-rust/src/hero.rs"],
 ];
 for (const [docSnippet, sourceFile] of snippets) {
-  const fullDoc = path.join(root, docSnippet);
-  const fullSrc = path.join(root, sourceFile);
-  if (!fs.existsSync(fullSrc)) {
+  const fullDoc = join(root, docSnippet);
+  const fullSrc = join(root, sourceFile);
+  if (!existsSync(fullSrc)) {
     errors.push(`${docSnippet}: missing source file "${sourceFile}"`);
-  } else if (!fs.existsSync(fullDoc)) {
+  } else if (!existsSync(fullDoc)) {
     errors.push(`missing snippet "${docSnippet}"`);
   } else {
-    const a = normalize(fs.readFileSync(fullDoc, "utf8"));
-    const b = normalize(fs.readFileSync(fullSrc, "utf8"));
+    const a = normalize(readFileSync(fullDoc, "utf8"));
+    const b = normalize(readFileSync(fullSrc, "utf8"));
     checkedBlocks += 1;
     if (a !== b) errors.push(`${docSnippet}: differs from "${sourceFile}"`);
   }
