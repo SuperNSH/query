@@ -434,6 +434,6 @@ pub fn TodoApp() -> impl IntoElement {
 
 ## Next steps
 
-- [Optimistic updates with rollback](/query/latest/docs/guides/optimistic-updates/)
-- [Invalidation and updating the cache](/query/latest/docs/guides/invalidation-and-updates/)
-- [Mutations](/query/latest/docs/guides/mutations/)
+- [Optimistic updates with rollback](/query/latest/docs/guides/queries-and-mutations/)
+- [Invalidation and updating the cache](/query/latest/docs/guides/queries-and-mutations/)
+- [Mutations](/query/latest/docs/guides/queries-and-mutations/)
