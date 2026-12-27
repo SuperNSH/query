@@ -49,8 +49,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: node scripts/check-docs-exports.mjs
-      - run: node scripts/check-docs-samples.mjs
+      - uses: oven-sh/setup-bun@v2
+      - run: bun scripts/gen-api-docs.ts --check
+      - run: bun scripts/check-docs-exports.ts
+      - run: bun scripts/check-docs-samples.ts
+      - run: bun scripts/check-docs-freshness.ts
 
   docs-rust:
     runs-on: ubuntu-latest
