@@ -358,10 +358,8 @@ impl QueryClient {
     }
 
     pub fn remove_queries(&self, filters: impl Into<QueryFilters>) {
-        let matched = self.matching(&filters.into());
-        if matched.is_empty() {
-            return;
-        }
+        let filters = filters.into();
+        let matched = self.matching(&filters);
         let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
         let keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
         self.0.with_untracked(|store| {
@@ -369,7 +367,27 @@ impl QueryClient {
                 .entries
                 .borrow_mut()
                 .retain(|_, e| !uids.contains(&e.uid()));
+            store.hydrated.borrow_mut().retain(|(key, _, _)| {
+                let state = QueryState {
+                    key: key.clone(),
+                    status: crate::status::Status::Success,
+                    fetch_status: FetchStatus::Idle,
+                    data_updated_at: 0,
+                    error_updated_at: 0,
+                    data_update_count: 0,
+                    error_update_count: 0,
+                    failure_count: 0,
+                    is_invalidated: false,
+                    is_stale: false,
+                    observers: 0,
+                    has_data: true,
+                };
+                !filters.matches_state(&state)
+            });
         });
+        if matched.is_empty() {
+            return;
+        }
         for entry in matched {
             if !entry.is_held() {
                 entry.dispose();
@@ -384,6 +402,7 @@ impl QueryClient {
     pub fn clear(&self) {
         self.remove_queries(QueryFilters::default());
         let removed: Vec<MutationState> = self.0.with_untracked(|store| {
+            store.hydrated.borrow_mut().clear();
             store
                 .mutations
                 .borrow_mut()

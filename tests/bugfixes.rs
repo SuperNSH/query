@@ -4,13 +4,13 @@ use std::time::{Duration, SystemTime};
 use nsh_core::platform::Lifecycle;
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
+#[cfg(feature = "persist")]
+use nsh_query::{DehydratedQuery, DehydratedState, dehydrate, hydrate};
 use nsh_query::{
     FetchQueryError, InfiniteQueryOptions, MutationCacheEvent, MutationDefaults, MutationOptions,
     QueryConfig, QueryKey, QueryOptions, RefetchTrigger, RetryPolicy, hash_key, online_manager,
     query_client, use_infinite_query, use_mutation_with, use_query_config, use_query_with,
 };
-#[cfg(feature = "persist")]
-use nsh_query::{DehydratedQuery, DehydratedState, dehydrate, hydrate};
 use nsh_testing::Headless;
 
 fn start(root: Root) -> Headless {
@@ -490,9 +490,11 @@ pub fn PreservePersistAndGcApp() -> impl IntoElement {
         .child(text(move || format!("present {}", present.get())))
         .child(text("mutate").on_press(move || {
             client.set_data::<String, String>("persist-a11", "two".to_owned());
-            client.prefetch::<String, String, _, _>("persist-a11", QueryOptions::new(), |_| async {
-                Ok("three".to_owned())
-            });
+            client.prefetch::<String, String, _, _>(
+                "persist-a11",
+                QueryOptions::new(),
+                |_| async { Ok("three".to_owned()) },
+            );
             let found = dehydrate(&client)
                 .queries
                 .iter()
@@ -560,6 +562,82 @@ pub fn DehydrateUnopenedApp() -> impl IntoElement {
 #[test]
 fn dehydrate_preserves_unopened_hydrated_queries() {
     let mut app = start(Root::of::<DehydrateUnopenedApp>());
+    app.wait_for("text:run").unwrap();
     app.press("text:run").unwrap();
     app.wait_for("text:res ok \"saved\" 42").unwrap();
+}
+
+#[cfg(feature = "persist")]
+#[component]
+pub fn ClearHydratedApp() -> impl IntoElement {
+    let client = query_client();
+    let res = signal(String::new());
+    view()
+        .child(text(move || format!("res {}", res.get())))
+        .child(text("run").on_press(move || {
+            hydrate(
+                &client,
+                DehydratedState {
+                    queries: vec![
+                        DehydratedQuery {
+                            key: QueryKey::from("drop-remove"),
+                            value: serde_json::json!("a"),
+                            updated_at: 1,
+                        },
+                        DehydratedQuery {
+                            key: QueryKey::from("drop-clear"),
+                            value: serde_json::json!("b"),
+                            updated_at: 2,
+                        },
+                    ],
+                    mutations: Vec::new(),
+                },
+            );
+            client.remove("drop-remove");
+            let after_remove: Vec<String> = dehydrate(&client)
+                .queries
+                .into_iter()
+                .map(|q| q.key.to_path())
+                .collect();
+            client.clear();
+            let after_clear = dehydrate(&client).queries.len();
+            res.set(format!("{}|{}", after_remove.join(","), after_clear));
+        }))
+}
+
+#[cfg(feature = "persist")]
+#[test]
+fn clear_and_remove_drop_unopened_hydrated_queries() {
+    let mut app = start(Root::of::<ClearHydratedApp>());
+    app.wait_for("text:run").unwrap();
+    app.press("text:run").unwrap();
+    app.wait_for("text:res drop-clear|0").unwrap();
+}
+
+static SHARED_ENABLED_FETCHES: AtomicUsize = AtomicUsize::new(0);
+
+#[component]
+pub fn SharedEnabledApp() -> impl IntoElement {
+    let a = use_query_with::<usize, String, _, _>(
+        "shared-enabled",
+        QueryOptions::new().enabled(|| true),
+        |_| async { Ok(SHARED_ENABLED_FETCHES.fetch_add(1, Ordering::SeqCst) + 1) },
+    );
+    let _b = use_query_with::<usize, String, _, _>(
+        "shared-enabled",
+        QueryOptions::new().enabled(|| false),
+        |_| async { Ok(SHARED_ENABLED_FETCHES.fetch_add(1, Ordering::SeqCst) + 1) },
+    );
+    view()
+        .child(text(move || format!("val {}", a.data().unwrap_or(0))))
+        .child(text("invalidate").on_press(move || query_client().invalidate("shared-enabled")))
+}
+
+#[test]
+fn disabled_observer_does_not_suppress_enabled_sibling() {
+    SHARED_ENABLED_FETCHES.store(0, Ordering::SeqCst);
+    let mut app = start(Root::of::<SharedEnabledApp>());
+    app.wait_for("text:val 1").unwrap();
+    app.press("text:invalidate").unwrap();
+    app.wait_for("text:val 2").unwrap();
 }

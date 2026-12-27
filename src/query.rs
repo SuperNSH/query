@@ -98,7 +98,7 @@ struct Shared<T: 'static, E: 'static> {
     meta: Option<JsonValue>,
     observers: usize,
     holders: usize,
-    enabled: bool,
+    enabled_observers: usize,
     gc_timer: Option<Spawned<()>>,
     running: Option<Spawned<()>>,
     waiters: Vec<std::task::Waker>,
@@ -119,7 +119,7 @@ impl<T: 'static, E: 'static> Shared<T, E> {
             meta: config.options.meta.clone(),
             observers: 0,
             holders: 0,
-            enabled: true,
+            enabled_observers: 0,
             gc_timer: None,
             running: None,
             waiters: Vec::new(),
@@ -401,12 +401,20 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.shared.with(|s| s.fetcher = Some(fetcher));
     }
 
-    pub(crate) fn set_enabled(&self, on: bool) {
-        self.shared.with(|s| s.enabled = on);
+    pub(crate) fn update_enabled(&self, prev: Option<bool>, next: Option<bool>) {
+        self.shared.with(|s| {
+            if prev == Some(true) {
+                s.enabled_observers = s.enabled_observers.saturating_sub(1);
+            }
+            if next == Some(true) {
+                s.enabled_observers += 1;
+            }
+        });
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
-        self.shared.with(|s| s.enabled)
+        self.shared
+            .with(|s| s.observers == 0 || s.enabled_observers > 0)
     }
 
     pub(crate) fn data_untracked(&self) -> Option<T>
@@ -1307,8 +1315,11 @@ where
     first.observe();
     let current = signal_with(first, SignalEquals::Never);
     let first_on = untracked(|| enabled_now(&first_config));
-    first.set_enabled(first_on);
+    first.update_enabled(None, Some(first_on));
     let enabled = signal(first_on);
+    let obs_enabled = Rc::new(Cell::new(first_on));
+    let obs_enabled_effect = obs_enabled.clone();
+    let obs_enabled_cleanup = obs_enabled.clone();
     let keep_previous = first_config.options.keep_previous_data;
     let placeholder = Tracked::new(None::<T>);
     let previous = Tracked::new(None::<Entry<T, E>>);
@@ -1334,11 +1345,16 @@ where
             let shown = current.get_untracked();
             enabled.set(on);
             let entry = if shown.key() == next_key {
+                let prev = obs_enabled_effect.replace(on);
+                shown.update_enabled(Some(prev), Some(on));
                 shown
             } else {
+                let prev = obs_enabled_effect.replace(on);
+                shown.update_enabled(Some(prev), None);
                 let next = Entry::<T, E>::get_or_create(&client, &next_key, &next_config);
                 next.set_fetcher(fetcher.clone());
                 next.observe();
+                next.update_enabled(None, Some(on));
                 if next.resource.with_untracked(|r| r.data().is_none()) {
                     let value = shown
                         .resource
@@ -1353,7 +1369,6 @@ where
                 shown.release();
                 next
             };
-            entry.set_enabled(on);
             if !on {
                 return;
             }
@@ -1379,7 +1394,11 @@ where
         });
     });
 
-    cleanup(move || released.get().release());
+    cleanup(move || {
+        let entry = released.get();
+        entry.update_enabled(Some(obs_enabled_cleanup.get()), None);
+        entry.release();
+    });
 
     let in_background = first_config.options.refetch_interval_in_background;
     if let Some(every) = first_config.options.refetch_interval {

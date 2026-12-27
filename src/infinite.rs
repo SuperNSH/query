@@ -88,6 +88,7 @@ struct Pages<P> {
     next: Option<P>,
     previous: Option<P>,
     params: Vec<P>,
+    fetching_side: Option<Side>,
     error_next: bool,
     error_previous: bool,
     epoch: u64,
@@ -119,8 +120,12 @@ impl IFields {
             params_epoch: computed(move || pages.with(|p| p.epoch)),
             has_next: computed(move || resource.with(|r| r.has_next_page())),
             has_previous: computed(move || resource.with(|r| r.has_previous_page())),
-            fetching_next: computed(move || resource.with(|r| r.is_fetching_next_page())),
-            fetching_previous: computed(move || resource.with(|r| r.is_fetching_previous_page())),
+            fetching_next: computed(move || {
+                meta.with(|m| m.fetching) && pages.with(|p| p.fetching_side == Some(Side::Next))
+            }),
+            fetching_previous: computed(move || {
+                meta.with(|m| m.fetching) && pages.with(|p| p.fetching_side == Some(Side::Previous))
+            }),
             core_status: computed(move || resource.with(|r| r.status())),
             error_key: computed(move || {
                 (
@@ -143,6 +148,7 @@ struct Shared<P: 'static, T: 'static, E: 'static> {
     observers: usize,
     gc_timer: Option<Spawned<()>>,
     running: Option<Spawned<()>>,
+    refetch_gen: u64,
     waiters: Vec<Waker>,
 }
 
@@ -292,6 +298,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
                 next: Some(options.initial.clone()),
                 previous: None,
                 params: Vec::new(),
+                fetching_side: None,
                 error_next: false,
                 error_previous: false,
                 epoch: 0,
@@ -312,6 +319,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
                     observers: 0,
                     gc_timer: None,
                     running: None,
+                    refetch_gen: 0,
                     waiters: Vec::new(),
                 }),
                 owner: Owner::current(),
@@ -420,7 +428,10 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
     }
 
     fn cancel_running(&self) {
-        let running = self.shared.with(|s| s.running.take());
+        let running = self.shared.with(|s| {
+            s.refetch_gen = s.refetch_gen.wrapping_add(1);
+            s.running.take()
+        });
         if let Some(task) = running {
             task.cancel();
         }
@@ -430,8 +441,10 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             }
             if let Some(id) = r.active_request_id() {
                 let _ = r.accept_current_request(id);
+                r.mark_ignored_result();
             }
         });
+        self.pages.update(|p| p.fetching_side = None);
         self.meta.update(|m| {
             m.fetching = false;
             m.paused = false;
@@ -447,6 +460,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             p.next = Some(p.initial.clone());
             p.previous = None;
             p.params.clear();
+            p.fetching_side = None;
             p.error_next = false;
             p.error_previous = false;
         });
@@ -487,6 +501,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
     }
 
     fn start(&self, request_id: RequestId, param: P, side: Side) {
+        self.pages.update(|p| p.fetching_side = Some(side));
         self.meta.update(|m| {
             m.fetching = true;
             m.failure_count = 0;
@@ -609,6 +624,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
 
     fn finish(&self, outcome: Outcome) {
         let now = now_ms();
+        self.pages.update(|p| p.fetching_side = None);
         self.meta.update(|m| {
             m.fetching = false;
             m.outcome = outcome;
@@ -642,19 +658,23 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             r.set_has_next_page(true);
             began = r.begin_fetch_next_with_id(None, now);
         });
-        let Some(request_id) = began else { return };
+        let generation = self.shared.with(|s| {
+            s.refetch_gen = s.refetch_gen.wrapping_add(1);
+            s.refetch_gen
+        });
+        self.pages.update(|p| p.fetching_side = None);
         self.meta.update(|m| m.fetching = true);
         query_client().touch();
         let entry = *self;
         let task = self.owner.run(|| {
             spawn(async move {
-                entry.refetch_pages(request_id, params).await;
+                entry.refetch_pages(generation, began, params).await;
             })
         });
         self.shared.with(|s| s.running = Some(task));
     }
 
-    async fn refetch_pages(self, request_id: RequestId, params: Vec<P>) {
+    async fn refetch_pages(self, generation: u64, request_id: Option<RequestId>, params: Vec<P>) {
         let Some(fetcher) = self.shared.with(|s| s.fetcher.clone()) else {
             return;
         };
@@ -663,9 +683,14 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             .with(|s| (s.get_next.clone(), s.get_previous.clone()));
         let mut loaded: Vec<(P, T)> = Vec::with_capacity(params.len());
         for param in params {
-            let (key, signal) = self
-                .resource
-                .with_untracked(|r| (r.key().clone(), r.signal().cloned().unwrap_or_default()));
+            let (key, signal) = self.resource.with_untracked(|r| {
+                let signal = if request_id.is_some() {
+                    r.signal().cloned().unwrap_or_default()
+                } else {
+                    Default::default()
+                };
+                (r.key().clone(), signal)
+            });
             let result = fetcher(
                 param.clone(),
                 QueryContext {
@@ -677,7 +702,9 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
                 },
             )
             .await;
-            if !self.is_current(request_id) {
+            let active = self.shared.with(|s| s.refetch_gen == generation)
+                && request_id.is_none_or(|id| self.is_current(id));
+            if !active {
                 self.resource
                     .update(InfiniteQueryResource::mark_ignored_result);
                 return;
@@ -685,9 +712,11 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             match result {
                 Ok(page) => loaded.push((param, page)),
                 Err(error) => {
-                    self.resource.update(|r| {
-                        r.complete_page_failure(request_id, error);
-                    });
+                    if let Some(id) = request_id {
+                        self.resource.update(|r| {
+                            r.complete_page_failure(id, error);
+                        });
+                    }
                     self.finish(Outcome::Error);
                     return;
                 }
