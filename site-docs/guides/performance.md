@@ -23,7 +23,7 @@ const todos = createQuery(() => ({ ... }));
 
 ## 3. Enable structural sharing in Rust when `T: PartialEq`
 
-TSX enables `replaceEqualDeep` by default. Rust does not assume `PartialEq`, so refetches returning equal data still bump `data_version`. Add `QueryConfig::structural_sharing(|a, b| a == b)` on frequently refetched Rust queries.
+TSX enables `replaceEqualDeep` by default. Rust does not assume `PartialEq`, so refetches returning equal data still notify data readers. Add `QueryConfig::structural_sharing(|a, b| a == b)` on frequently refetched Rust queries.
 
 ## 4. Borrow without cloning in Rust
 

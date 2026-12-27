@@ -97,7 +97,7 @@ For `QueryClient` imperative calls in Rust, `client.query_selected(key, config, 
 ## Structural sharing
 
 - **TSX**: `@tanstack/query-core` runs `replaceEqualDeep` by default so unchanged objects keep their identity across refetches.
-- **Rust**: structural sharing is off by default because `T` is not required to implement `PartialEq`. Opt in via `QueryConfig::structural_sharing(|old: &T, new: &T| old == new)`. When equal, `data_version` does not increment and `data()` bindings stay asleep.
+- **Rust**: structural sharing is off by default because `T` is not required to implement `PartialEq`. Opt in via `QueryConfig::structural_sharing(|old: &T, new: &T| old == new)`. When equal, `data()` bindings stay asleep.
 
 ## Reading non-`Clone` values in Rust
 
