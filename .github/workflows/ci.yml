@@ -41,6 +41,42 @@ jobs:
       - run: cargo fmt --all -- --check
       - working-directory: examples/rust-app
         run: cargo fmt --check
+      - working-directory: examples/docs-rust
+        run: cargo fmt --check
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: node scripts/check-docs-exports.mjs
+      - run: node scripts/check-docs-samples.mjs
+
+  docs-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          components: clippy
+      - name: Install Linux packages
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: docs-rust
+          cache-key-prefix: kache-docs-rust
+          max-size: 4GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - name: Check and test docs Rust examples
+        working-directory: examples/docs-rust
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test
 
   rust:
     name: rust (${{ matrix.os }})
@@ -169,6 +205,13 @@ jobs:
       - name: Check the demo
         working-directory: examples/demo
         run: nsh check
+      - name: Check, build and test the docs TSX examples
+        working-directory: examples/docs-tsx
+        run: |
+          nsh check
+          nsh build 2>&1 | tee build.log
+          ! grep -i warn build.log | grep -v 'without a doc comment'
+          nsh test
 
   demo:
     name: demo (${{ matrix.name }})
