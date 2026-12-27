@@ -1,4 +1,5 @@
 use std::time::Duration;
+
 use nsh_query::{QueryOptions, use_query_with};
 
 pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {

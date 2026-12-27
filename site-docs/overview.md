@@ -1,32 +1,13 @@
 ---
-title: Overview & Installation
-summary: TanStack Query-style async state, caching, retries, and mutations for Native Shell Rust and TSX apps.
+title: Overview
+summary: What nsh-query is, when to use it, and how the Rust and TSX packages fit together.
 ---
 
-## Why nsh-query
+After this page, you can decide whether `nsh-query` fits your screen and pick the right setup path.
 
-`nsh-query` gives Native Shell applications predictable server-state caching across both Rust and TSX without pulling in a heavy JavaScript bundler tree.
+`nsh-query` manages async server state for Native Shell (NSH) apps in both Rust and TypeScript. It caches responses by key, deduplicates concurrent fetches, retries failures, runs mutations, paginates infinite lists, and optionally persists cached data to NSH `Storage`.
 
-- **Rust crate (`nsh-query`)**: ergonomic hooks (`use_query`, `use_infinite_query`, `use_mutation`) built on top of `gpui-query` with optional `persist` and `http-cache` features.
-- **TSX package (`nsh-query`)**: wraps a vendored `@tanstack/query-core` runtime with fine-grained NSH signals (`createQuery` / `useQuery`, `createMutation` / `useMutation`).
-- **Six targets**: macOS, iOS, Android, Windows, Linux, and web, with no native module.
-
-## Installation
-
-Add the crate to your Rust workspace or install the TSX binding with the NSH CLI. The NSH version it needs is listed in the repository's `nsh.json`.
-
-```bash
-# TSX
-nsh add github:SuperNSH/query
-
-# Rust only (optional features: persist, http-cache)
-cargo add nsh-query --features persist
-```
-
-## Quick Start
-
-Define a keyed query and let `nsh-query` handle deduplication, background refetching, retries, and garbage collection. TSX uses `createQuery` and Rust uses `use_query_with`, with the same key and stale time. An NSH component runs once, so read query fields inside JSX.
-
+<!-- sample-pair: examples/docs-tsx/src/hero.tsx | examples/docs-rust/src/hero.rs -->
 ```tsx
 import { Text, View } from "nsh";
 import { QueryClient, QueryClientProvider, createQuery } from "nsh-query";
@@ -36,25 +17,18 @@ const client = new QueryClient();
 function Todos() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/todos", { signal }).then((r) => r.json()),
+    queryFn: async () => ["Ship multi-repo docs"],
     staleTime: 30_000,
   }));
 
   return (
     <View>
-      <Text>
-        {todos.isPending
-          ? "Loading..."
-          : todos.isError
-            ? "Failed to load todos."
-            : `${todos.data.length} items`}
-      </Text>
+      <Text>{`${todos.data?.length ?? 0} todos`}</Text>
     </View>
   );
 }
 
-export function App() {
+export function TodosScreen() {
   return (
     <QueryClientProvider client={client}>
       <Todos />
@@ -64,19 +38,49 @@ export function App() {
 ```
 ```rust
 use std::time::Duration;
+
 use nsh_query::{QueryOptions, use_query_with};
 
-pub fn load_todos() -> nsh_query::Query<Vec<String>, String> {
+pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
     use_query_with(
         "todos",
         QueryOptions::default().stale_time(Duration::from_secs(30)),
-        |_ctx| async { Ok(vec!["Ship unified docs".to_string()]) },
+        |_ctx| async { Ok(vec!["Ship multi-repo docs".to_string()]) },
     )
 }
 ```
 
-## Deliberate Rust vs. TanStack Web Differences
+## Two implementations, one mental model
 
-- Default `stale_time` in Rust is **60 seconds** (TanStack Web defaults to `0`).
-- `Query::status()` returns the `gpui-query` status; call `status_v5()` and `fetch_status()` when you want exact TanStack v5 parity.
-- Value-typed options (`retry_if`, `initial_data`, `placeholder_data`) live on `QueryConfig<T, E>` via `use_query_config`.
+- **TSX (`tsx/`)**: runs unmodified `@tanstack/query-core` 5.107.1, `@tanstack/query-persist-client-core` 5.107.1, and `@tanstack/query-async-storage-persister` 5.107.1 vendored in `tsx/vendor/`, with a thin NSH adapter for signals, lifecycle focus, batching, and `Storage`.
+- **Rust (`src/`)**: a hand-written snake_case port of TanStack Query behavior built on `gpui-query` 0.3.1's `core` state machines and NSH signals, tasks, and timers.
+
+The repository root has no `#[native_module]`, so TSX apps that run `nsh add github:SuperNSH/query` never compile the Rust crate.
+
+## When to use it
+
+- Data comes from a server, database, or async API and can go stale.
+- Multiple components read the same resource and should share one request.
+- You need retries, background refresh, pagination, optimistic updates, or offline pausing.
+
+## When not to use it
+
+- Local UI state (selected tab, open modal, draft text). Use NSH `signal()`.
+- Derived synchronous values. Use NSH `computed()`.
+- One-off static config read once at startup.
+- Apps that require React Suspense boundaries. NSH has no Suspense boundary, so the `useSuspense*` hooks and `suspense: true` throw `ERR_NSH_QUERY_NO_SUSPENSE`.
+
+## Supported targets
+
+Because `nsh-query` is pure Rust and TypeScript with no native module, it runs on macOS, iOS, Android, Windows, Linux, and Web.
+
+- CI tests Rust on macOS, Linux, and Windows, and tests TSX on Linux (`ubuntu-latest`).
+- CI cross-checks Rust for `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android`, and `wasm32-unknown-unknown`.
+- CI packages the TSX demo for macOS, Linux, Windows, iOS simulator, Android, and Web on `master`.
+
+## Next steps
+
+- [Installation](/query/latest/docs/get-started/installation/)
+- [Quick start](/query/latest/docs/get-started/quick-start/)
+- [Coming from TanStack Query](/query/latest/docs/get-started/from-tanstack-query/)
+- [Rust and TSX differences](/query/latest/docs/get-started/rust-and-tsx-differences/)
