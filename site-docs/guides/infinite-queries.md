@@ -3,8 +3,6 @@ title: Pagination and Infinite Queries
 summary: Load cursor or page-based lists in both directions, cap memory with maxPages, and handle refetches.
 ---
 
-After this page, you can build forward and bidirectional infinite feeds that survive screen remounts and handle per-page errors cleanly.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_infinite.tsx | examples/docs-rust/src/guide_infinite.rs -->
 ```tsx
 import { Text, View } from "nsh";
@@ -110,7 +108,7 @@ To cap memory on long feeds, set `maxPages` (TSX) or `.max_pages(n)` (Rust). Add
 
 ## Refetch vs reset (Rust)
 
-- `feed.refetch()` reloads every currently loaded page in order, using each page's stored param from `page_params()`, keeping existing pages on screen until the new pages finish.
+- `feed.refetch()` reloads every currently loaded page in order, using each page's stored param from `page_params()`, keeping existing pages on screen until the new pages finish. Once `max_pages` trims page 1, `refetch()` reloads only the remaining stored `page_params()` and will **not** bring back the newest posts.
 - `feed.reset()` drops all loaded pages and starts over from `initial`.
 
 ## Error flags
@@ -123,8 +121,9 @@ When a next-page or previous-page load fails, already loaded pages stay on scree
 ## Rust-specific limits on infinite queries
 
 - `InfiniteQueryOptions` has no `stale_time`, `gc_time`, `enabled`, `refetch_on_mount`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
+- Rust infinite queries do not refresh on focus, reconnect, or remount when pages already exist, and they do not pause offline.
 - Infinite entries are cached in the client with a fixed `gc` of 300 seconds and `CachePolicy::NoCache`.
-- `InfEntry::dehydrate` always returns `None`, so infinite queries are not persisted by `persist_to_storage` in Rust.
+- Infinite queries are never persisted by `persist_to_storage` in Rust.
 - `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages. Use `QueryClient::ensure_infinite_query_data` to reuse cached pages when present.
 
 ## Next steps

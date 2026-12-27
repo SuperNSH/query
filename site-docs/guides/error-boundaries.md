@@ -3,8 +3,6 @@ title: Error Boundaries and Resetting Errors
 summary: Propagate query and mutation errors to NSH error boundaries and recover cleanly on retry.
 ---
 
-After this page, you can route unrecoverable query errors to `ErrorBoundary` (TSX) or `catch_error` (Rust) and retry failed queries without re-throwing stale errors.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_error_boundary.tsx | examples/docs-rust/src/guide_error_boundary.rs -->
 ```tsx
 import { ErrorBoundary, Text, View } from "nsh";
@@ -26,7 +24,16 @@ function UserPanel() {
     throwOnError: true,
   }));
 
-  return <Text>{user.data?.name ?? "Loading..."}</Text>;
+  return user.isError ? (
+    <View class="gap-2">
+      <Text>{user.error.message}</Text>
+      <Text role="button" onPress={() => void user.refetch()}>
+        Retry
+      </Text>
+    </View>
+  ) : (
+    <Text>{user.data?.name ?? "Loading..."}</Text>
+  );
 }
 
 function RetryButton(props: { reset: () => void }) {
@@ -106,10 +113,13 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 - Set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`. For predicates, `createQuery` / `createInfiniteQuery` pass `(error, query)`, while `createMutation` passes `(error)` only.
 - Wrap the subtree in `<QueryErrorResetBoundary>` outside NSH's `<ErrorBoundary>`.
 - In the fallback's retry handler, call `boundary.reset()` **and** the boundary's `reset()`. Without `boundary.reset()`, the query's throw effect may immediately re-throw the previous error before a new fetch succeeds.
-- In `useBaseQuery`, if `errorReset.isReset()` is `true`, the throw effect does not re-throw.
+- In `useBaseQuery`, if `errorReset.isReset()` is `true`, the throw effect does not re-throw. After calling `boundary.reset()`, a second failure will surface as query error state (`isError === true`) instead of throwing to `<ErrorBoundary>` again unless you also call `boundary.clearReset()`.
 - Note: `useMutation` does not check `useQueryErrorResetBoundary()`. `useQueries` checks both `suspense` and `throwOnError`.
 
 ## Rust
+
+> [!WARNING]
+> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"` (such as typical web/WASM release builds), throwing a query or mutation error aborts the app instead of triggering `catch_error`.
 
 - Call `.throw_on_error()` on `QueryConfig<T, E>` (requires `E: Debug`) or `MutationOptions<V, T, E, C>` (requires `E: Debug`).
 - Wrap the view reading the query or mutation in NSH's `catch_error(...)`.

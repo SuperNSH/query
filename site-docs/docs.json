@@ -12,15 +12,15 @@
   "targets": ["macOS", "iOS", "Android", "Windows", "Linux", "Web"],
   "features": [
     {
-      "title": "Shared Rust & TSX mental model",
+      "title": "Shared mental model",
       "body": "The Rust crate wraps gpui-query while TSX wraps @tanstack/query-core, with the same keys, stale-while-revalidate lifecycle, and invalidation."
     },
     {
-      "title": "Fine-grained reactivity & zero node_modules",
+      "title": "Fine-grained reactivity",
       "body": "Vendored query-core in TSX and native signals in Rust keep bundle weight tiny across iOS, Android, desktop, and web."
     },
     {
-      "title": "Built-in persistence & HTTP caching",
+      "title": "Built-in persistence",
       "body": "Enable the persist or http-cache features in Rust, or wire createStoragePersister in TSX for instant offline hydration."
     }
   ],
@@ -46,8 +46,8 @@
         { "slug": "overview", "file": "overview.md", "title": "Overview", "lang": "both" },
         { "slug": "get-started/installation", "file": "get-started/installation.md", "title": "Installation", "lang": "both" },
         { "slug": "get-started/quick-start", "file": "get-started/quick-start.md", "title": "Quick Start", "lang": "both" },
-        { "slug": "get-started/from-tanstack-query", "file": "get-started/from-tanstack-query.md", "title": "Coming from TanStack Query", "lang": "both" },
-        { "slug": "get-started/rust-and-tsx-differences", "file": "get-started/rust-and-tsx-differences.md", "title": "Rust & TSX Differences", "lang": "both" }
+        { "slug": "get-started/from-tanstack-query", "file": "get-started/from-tanstack-query.md", "title": "From TanStack Query", "lang": "both" },
+        { "slug": "get-started/rust-and-tsx-differences", "file": "get-started/rust-and-tsx-differences.md", "title": "Rust vs TSX", "lang": "both" }
       ]
     },
     {
@@ -56,14 +56,14 @@
       "items": [
         { "slug": "guides/important-defaults", "file": "guides/important-defaults.md", "title": "Important Defaults", "lang": "both" },
         { "slug": "guides/query-keys", "file": "guides/query-keys.md", "title": "Query Keys", "lang": "both" },
-        { "slug": "guides/query-functions", "file": "guides/query-functions.md", "title": "Query Functions & Cancellation", "lang": "both" },
+        { "slug": "guides/query-functions", "file": "guides/query-functions.md", "title": "Query Functions", "lang": "both" },
         { "slug": "guides/status-and-fetch-status", "file": "guides/status-and-fetch-status.md", "title": "Status & Fetch Status", "lang": "both" },
-        { "slug": "guides/stale-gc-and-refetching", "file": "guides/stale-gc-and-refetching.md", "title": "Stale Time, GC & Refetching", "lang": "both" },
+        { "slug": "guides/stale-gc-and-refetching", "file": "guides/stale-gc-and-refetching.md", "title": "Stale, GC & Refetch", "lang": "both" },
         { "slug": "guides/retries-and-backoff", "file": "guides/retries-and-backoff.md", "title": "Retries & Backoff", "lang": "both" },
-        { "slug": "guides/dependent-and-parallel", "file": "guides/dependent-and-parallel.md", "title": "Dependent & Parallel Queries", "lang": "both" },
-        { "slug": "guides/select-and-fine-grained", "file": "guides/select-and-fine-grained.md", "title": "Select & Fine-Grained Updates", "lang": "both" },
-        { "slug": "guides/placeholder-and-initial-data", "file": "guides/placeholder-and-initial-data.md", "title": "Placeholder & Initial Data", "lang": "both" },
-        { "slug": "guides/infinite-queries", "file": "guides/infinite-queries.md", "title": "Pagination & Infinite Queries", "lang": "both" }
+        { "slug": "guides/dependent-and-parallel", "file": "guides/dependent-and-parallel.md", "title": "Dependent & Parallel", "lang": "both" },
+        { "slug": "guides/select-and-fine-grained", "file": "guides/select-and-fine-grained.md", "title": "Select & Fine-Grained", "lang": "both" },
+        { "slug": "guides/placeholder-and-initial-data", "file": "guides/placeholder-and-initial-data.md", "title": "Placeholder & Initial", "lang": "both" },
+        { "slug": "guides/infinite-queries", "file": "guides/infinite-queries.md", "title": "Infinite Queries", "lang": "both" }
       ]
     },
     {
@@ -71,18 +71,18 @@
       "tab": "guides",
       "items": [
         { "slug": "guides/mutations", "file": "guides/mutations.md", "title": "Mutations", "lang": "both" },
-        { "slug": "guides/invalidation-and-updates", "file": "guides/invalidation-and-updates.md", "title": "Invalidation & Cache Updates", "lang": "both" },
+        { "slug": "guides/invalidation-and-updates", "file": "guides/invalidation-and-updates.md", "title": "Invalidation & Cache", "lang": "both" },
         { "slug": "guides/optimistic-updates", "file": "guides/optimistic-updates.md", "title": "Optimistic Updates", "lang": "both" },
         { "slug": "guides/prefetching", "file": "guides/prefetching.md", "title": "Prefetching", "lang": "both" },
-        { "slug": "guides/queries-and-mutations", "file": "guides/queries-and-mutations.md", "title": "Queries & Mutations Overview", "lang": "both" }
+        { "slug": "guides/queries-and-mutations", "file": "guides/queries-and-mutations.md", "title": "Queries & Mutations", "lang": "both" }
       ]
     },
     {
       "label": "Offline, Caching & Storage",
       "tab": "guides",
       "items": [
-        { "slug": "guides/offline-and-network-mode", "file": "guides/offline-and-network-mode.md", "title": "Offline & Network Mode", "lang": "both" },
-        { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Persistence & Hydration", "lang": "both" },
+        { "slug": "guides/offline-and-network-mode", "file": "guides/offline-and-network-mode.md", "title": "Offline & Network", "lang": "both" },
+        { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Persistence", "lang": "both" },
         { "slug": "guides/http-caching", "file": "guides/http-caching.md", "title": "HTTP Caching", "lang": "rust" }
       ]
     },
@@ -91,8 +91,8 @@
       "tab": "guides",
       "items": [
         { "slug": "guides/error-boundaries", "file": "guides/error-boundaries.md", "title": "Error Boundaries", "lang": "both" },
-        { "slug": "guides/testing", "file": "guides/testing.md", "title": "Testing with a Manual Clock", "lang": "both" },
-        { "slug": "guides/diagnostics", "file": "guides/diagnostics.md", "title": "Diagnostics & Debugging", "lang": "both" },
+        { "slug": "guides/testing", "file": "guides/testing.md", "title": "Manual-Clock Testing", "lang": "both" },
+        { "slug": "guides/diagnostics", "file": "guides/diagnostics.md", "title": "Diagnostics", "lang": "both" },
         { "slug": "guides/performance", "file": "guides/performance.md", "title": "Performance", "lang": "both" },
         { "slug": "guides/troubleshooting", "file": "guides/troubleshooting.md", "title": "Troubleshooting", "lang": "both" }
       ]
@@ -101,11 +101,11 @@
       "label": "Complete Examples",
       "tab": "examples",
       "items": [
-        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo App (Optimistic CRUD)", "lang": "both" },
+        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo App (CRUD)", "lang": "both" },
         { "slug": "examples/infinite-feed", "file": "examples/infinite-feed.md", "title": "Infinite Feed", "lang": "both" },
         { "slug": "examples/debounced-search", "file": "examples/debounced-search.md", "title": "Debounced Search", "lang": "both" },
         { "slug": "examples/offline-notes", "file": "examples/offline-notes.md", "title": "Offline-First Notes", "lang": "both" },
-        { "slug": "examples/auth-token-refresh", "file": "examples/auth-token-refresh.md", "title": "Auth with Token Refresh", "lang": "both" }
+        { "slug": "examples/auth-token-refresh", "file": "examples/auth-token-refresh.md", "title": "Auth Token Refresh", "lang": "both" }
       ]
     },
     {
@@ -122,8 +122,8 @@
         { "slug": "api/rust/client-and-caches", "file": "api/rust/client-and-caches.md", "title": "Client & Caches", "lang": "rust" },
         { "slug": "api/rust/queries-and-hooks", "file": "api/rust/queries-and-hooks.md", "title": "Queries & Hooks", "lang": "rust" },
         { "slug": "api/rust/mutations", "file": "api/rust/mutations.md", "title": "Mutations", "lang": "rust" },
-        { "slug": "api/rust/options-and-types", "file": "api/rust/options-and-types.md", "title": "Options, Status & Types", "lang": "rust" },
-        { "slug": "api/rust/managers-persist-and-diagnostics", "file": "api/rust/managers-persist-and-diagnostics.md", "title": "Managers, Persist & Diagnostics", "lang": "rust" }
+        { "slug": "api/rust/options-and-types", "file": "api/rust/options-and-types.md", "title": "Options & Types", "lang": "rust" },
+        { "slug": "api/rust/managers-persist-and-diagnostics", "file": "api/rust/managers-persist-and-diagnostics.md", "title": "Managers & Persist", "lang": "rust" }
       ]
     },
     {
@@ -131,9 +131,9 @@
       "tab": "api",
       "items": [
         { "slug": "api/tsx/hooks", "file": "api/tsx/hooks.md", "title": "Hooks", "lang": "tsx" },
-        { "slug": "api/tsx/providers-options-and-errors", "file": "api/tsx/providers-options-and-errors.md", "title": "Providers, Options & Errors", "lang": "tsx" },
-        { "slug": "api/tsx/tanstack-core", "file": "api/tsx/tanstack-core.md", "title": "TanStack Query Core", "lang": "tsx" },
-        { "slug": "api/tsx/tanstack-persistence", "file": "api/tsx/tanstack-persistence.md", "title": "TanStack Persistence", "lang": "tsx" }
+        { "slug": "api/tsx/providers-options-and-errors", "file": "api/tsx/providers-options-and-errors.md", "title": "Providers & Errors", "lang": "tsx" },
+        { "slug": "api/tsx/tanstack-core", "file": "api/tsx/tanstack-core.md", "title": "TanStack Core", "lang": "tsx" },
+        { "slug": "api/tsx/tanstack-persistence", "file": "api/tsx/tanstack-persistence.md", "title": "TanStack Persist", "lang": "tsx" }
       ]
     }
   ]

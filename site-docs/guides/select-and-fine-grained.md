@@ -3,8 +3,6 @@ title: Select and Fine-Grained Updates
 summary: Keep UI bindings asleep when unrelated query fields or un-selected data change.
 ---
 
-After this page, you can transform cached data and ensure NSH bindings re-run only for the exact values they read.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_select_fine.tsx | examples/docs-rust/src/guide_select_fine.rs -->
 ```tsx
 import { Text, View } from "nsh";

@@ -3,13 +3,18 @@ title: Todo App with Optimistic Updates
 summary: Complete runnable todo app with create, edit, toggle, delete, optimistic updates, and rollback.
 ---
 
-After this page, you can wire full CRUD mutations with optimistic cache writes, error rollback, and invalidation in one screen.
+Replace `https://api.example.com` with your API base URL. The TSX screen expects these endpoints:
+
+- `GET /todos` → `Todo[]` (`[{ "id": "1", "title": "Read the docs", "done": false }]`)
+- `POST /todos` with `{ "title": string }` → `Todo`
+- `PATCH /todos/:id` with `{ "done": boolean }` or `{ "title": string }` → `200 OK`
+- `DELETE /todos/:id` → `200 OK`
 
 Source files: `examples/docs-tsx/src/todo_app.tsx` and `examples/docs-rust/src/todo_app.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/todo_app.tsx | examples/docs-rust/src/todo_app.rs -->
 ```tsx
-import { mount, signal, Text, View } from "nsh";
+import { List, mount, signal, type Signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   createMutation,
@@ -28,10 +33,12 @@ interface Todo {
 const API = "https://api.example.com";
 const queryClient = new QueryClient();
 
-function TodoRow(props: { todo: Todo }) {
+function TodoRow(props: {
+  todo: () => Todo;
+  editingId: Signal<string | null>;
+  editDraft: Signal<string>;
+}) {
   const client = useQueryClient();
-  const editing = signal(false);
-  const draft = signal(props.todo.title);
 
   const toggle = createMutation<void, Error, Todo, { previous?: Todo[] }>(() => ({
     mutationFn: async (todo) => {
@@ -56,29 +63,31 @@ function TodoRow(props: { todo: Todo }) {
     onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
   }));
 
-  const rename = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
-    mutationFn: async (title) => {
-      const res = await fetch(`${API}/todos/${props.todo.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    },
-    onMutate: async (title) => {
-      await client.cancelQueries({ queryKey: ["todos"] });
-      const previous = client.getQueryData<Todo[]>(["todos"]);
-      client.setQueryData<Todo[]>(["todos"], (old) =>
-        old?.map((item) => (item.id === props.todo.id ? { ...item, title } : item)),
-      );
-      editing.set(false);
-      return { previous };
-    },
-    onError: (_err, _title, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-  }));
+  const rename = createMutation<void, Error, { id: string; title: string }, { previous?: Todo[] }>(
+    () => ({
+      mutationFn: async ({ id, title }) => {
+        const res = await fetch(`${API}/todos/${id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      },
+      onMutate: async ({ id, title }) => {
+        await client.cancelQueries({ queryKey: ["todos"] });
+        const previous = client.getQueryData<Todo[]>(["todos"]);
+        client.setQueryData<Todo[]>(["todos"], (old) =>
+          old?.map((item) => (item.id === id ? { ...item, title } : item)),
+        );
+        if (props.editingId() === id) props.editingId.set(null);
+        return { previous };
+      },
+      onError: (_err, _variables, context) => {
+        if (context?.previous) client.setQueryData(["todos"], context.previous);
+      },
+      onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
+    }),
+  );
 
   const remove = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
     mutationFn: async (id) => {
@@ -89,6 +98,7 @@ function TodoRow(props: { todo: Todo }) {
       await client.cancelQueries({ queryKey: ["todos"] });
       const previous = client.getQueryData<Todo[]>(["todos"]);
       client.setQueryData<Todo[]>(["todos"], (old) => old?.filter((item) => item.id !== id));
+      if (props.editingId() === id) props.editingId.set(null);
       return { previous };
     },
     onError: (_err, _id, context) => {
@@ -99,22 +109,27 @@ function TodoRow(props: { todo: Todo }) {
 
   return (
     <View class="flex-row items-center gap-2 border border-border p-2">
-      <Text role="button" testID={`toggle-${props.todo.id}`} onPress={() => toggle.mutate(props.todo)}>
-        {props.todo.done ? "[x]" : "[ ]"}
+      <Text
+        role="button"
+        testID={`toggle-${props.todo().id}`}
+        onPress={() => toggle.mutate(props.todo())}
+      >
+        {props.todo().done ? "[x]" : "[ ]"}
       </Text>
-      {editing() ? (
+      {props.editingId() === props.todo().id ? (
         <View class="flex-1 flex-row gap-2">
           <Input
+            testID={`edit-input-${props.todo().id}`}
             accessibilityLabel="Edit todo"
-            value={draft()}
-            onChange={(event) => draft.set(event.value)}
+            value={props.editDraft()}
+            onChange={(event) => props.editDraft.set(event.value)}
           />
           <Text
             role="button"
-            testID={`save-${props.todo.id}`}
+            testID={`save-${props.todo().id}`}
             onPress={() => {
-              const title = draft().trim();
-              if (title) rename.mutate(title);
+              const title = props.editDraft().trim();
+              if (title) rename.mutate({ id: props.todo().id, title });
             }}
           >
             Save
@@ -123,17 +138,21 @@ function TodoRow(props: { todo: Todo }) {
       ) : (
         <Text
           role="button"
-          testID={`edit-${props.todo.id}`}
+          testID={`edit-${props.todo().id}`}
           onPress={() => {
-            draft.set(props.todo.title);
-            editing.set(true);
+            props.editDraft.set(props.todo().title);
+            props.editingId.set(props.todo().id);
           }}
           class="flex-1"
         >
-          {props.todo.title}
+          {props.todo().title}
         </Text>
       )}
-      <Text role="button" testID={`delete-${props.todo.id}`} onPress={() => remove.mutate(props.todo.id)}>
+      <Text
+        role="button"
+        testID={`delete-${props.todo().id}`}
+        onPress={() => remove.mutate(props.todo().id)}
+      >
         Delete
       </Text>
     </View>
@@ -143,6 +162,8 @@ function TodoRow(props: { todo: Todo }) {
 export function TodoApp() {
   const client = useQueryClient();
   const draft = signal("");
+  const editingId = signal<string | null>(null);
+  const editDraft = signal("");
 
   const todos = createQuery<Todo[], Error>(() => ({
     queryKey: ["todos"],
@@ -205,9 +226,9 @@ export function TodoApp() {
               ? "No todos yet."
               : `${todos.data.length} todos`}
       </Text>
-      {todos.data?.map((todo) => (
-        <TodoRow todo={todo} />
-      ))}
+      <List class="flex-1" each={todos.data ?? []} keyExtractor={(todo) => todo.id}>
+        {(todo) => <TodoRow todo={todo} editingId={editingId} editDraft={editDraft} />}
+      </List>
     </View>
   );
 }
@@ -265,6 +286,7 @@ pub fn TodoApp() -> impl IntoElement {
     let add = use_mutation_with::<String, Todo, String, _, _>(
         MutationOptions::new()
             .on_mutate(move |title: &String| {
+                query_client().cancel("todos");
                 let optimistic = Todo {
                     id: format!("temp-{title}"),
                     title: title.clone(),
@@ -279,7 +301,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _title: &String| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |title, _signal| {
             let store = add_store.clone();
             let id_counter = add_id.clone();
@@ -305,6 +327,7 @@ pub fn TodoApp() -> impl IntoElement {
     let edit = use_mutation_with::<TodoEdit, (), String, _, _>(
         MutationOptions::new()
             .on_mutate(move |change: &TodoEdit| {
+                query_client().cancel("todos");
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     let mut next = old.cloned()?;
                     match change {
@@ -325,7 +348,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _change: &TodoEdit| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |change, _signal| {
             let store = edit_store.clone();
             async move {
@@ -351,6 +374,7 @@ pub fn TodoApp() -> impl IntoElement {
     let remove = use_mutation_with::<String, (), String, _, _>(
         MutationOptions::new()
             .on_mutate(move |id: &String| {
+                query_client().cancel("todos");
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     Some(
                         old.cloned()
@@ -364,7 +388,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _id: &String| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |id, _signal| {
             let store = delete_store.clone();
             async move {
@@ -404,7 +428,8 @@ pub fn TodoApp() -> impl IntoElement {
 
 - **Create, edit, toggle, and delete** all follow the same optimistic cycle: write the predicted list immediately, roll back on failure, and invalidate `["todos"]` / `"todos"` when settled.
 - **TSX** snapshots `previous` inside `onMutate` and cancels in-flight reads first so stale responses do not overwrite the optimistic write.
-- **Rust** uses `todos.set_data(...)` / `client.update_query_data(...)` and calls `todos.rollback()` in `on_error`. For concurrent multi-step edits, serialize writes with `.scope("todos")` or snapshot your own `Vec<Todo>` in `on_mutate` with `use_mutation_with_context`.
+- **Rust** uses `todos.set_data(...)` / `client.update_query_data(...)` and calls `todos.rollback()` in `on_error`. Note that `.invalidates("todos")` runs only on `Ok` — use `.on_settled(...)` to invalidate on both success and failure. Also, a newer `mutate` supersedes the older call's callbacks and invalidation even with `.scope("todos")` (which only serializes execution).
+- **Row identity and edit state**: when rendering editable rows dynamically, use NSH's keyed `<List>` and lift edit state (for example, `editingId` and `draft` keyed by todo `id`) out of individual rows so editing one row survives additions, deletions, or reorders of other rows.
 - **Fine-grained UI**: reading `todos.isPending`, `todos.isError`, and `todos.data` inside bindings keeps unrelated nodes asleep.
 
 ## Next steps

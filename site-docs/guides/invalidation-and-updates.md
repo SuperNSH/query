@@ -3,8 +3,6 @@ title: Invalidation and Updating the Cache
 summary: Keep cached lists and detail screens synchronized after mutations succeed.
 ---
 
-After this page, you can either refetch stale queries via invalidation or patch cached data directly from a mutation response.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
 ```tsx
 import { Text } from "nsh";
@@ -87,7 +85,7 @@ Skip a round trip when the mutation response already contains the updated item:
 - **TSX**: `queryClient.setQueryData(key, updater)` (single entry) or `queryClient.setQueriesData(filters, updater)` (multiple entries). Returning `undefined` leaves the entry unchanged.
 - **Rust**: `client.set_query_data(key, value)` / `set_data(key, value)` (replaces), `client.update_query_data::<T, E>(key, |opt| Option<T>)` (returns `false` when missing or updater returns `None`), and `client.set_queries_data::<T, E>(filters, updater)`.
 
-Remember that in Rust, cache entries created by `set_data` / `set_query_data` with no observers start their `gc_time` timer immediately and are removed after 5 minutes unless observed.
+Remember that in Rust, cache entries created by `set_data` / `set_query_data` with no observers start their `gc_time` timer immediately and are removed after 5 minutes unless observed. Also, `set_data` skips reconfiguring existing entries, and subsequent configuration preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta` settings.
 
 ## Reading cache entries
 

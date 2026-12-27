@@ -3,8 +3,6 @@ title: Status and Fetch Status
 summary: Render loading, paused, error, empty, and background refresh states accurately in the UI.
 ---
 
-After this page, you can drive every UI state from `status` and `fetchStatus` without showing wrong spinners or losing cached data during refetches.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_status.tsx | examples/docs-rust/src/guide_status.rs -->
 ```tsx
 import { Text, View } from "nsh";

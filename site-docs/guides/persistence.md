@@ -3,8 +3,6 @@ title: Persistence and Hydration
 summary: Persist the query cache to NSH Storage, restore it on cold start, and hydrate snapshots.
 ---
 
-After this page, you can save query results across app restarts, expire stale caches with `maxAge` and `buster`, and hydrate dehydrated state.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_persistence.tsx | examples/docs-rust/src/guide_persistence.rs -->
 ```tsx
 import type { JSX } from "nsh";
@@ -85,12 +83,13 @@ pub fn save_cache() -> bool {
 - `createStoragePersister({ key, throttleTime, serialize, deserialize, retry })` wraps TanStack's `createAsyncStoragePersister` over NSH's async `Storage`. Default `key` is `"nsh-query-client"`; default `throttleTime` is `1000` ms.
 - `PersistQueryClientProvider` restores the cache first, keeps `useIsRestoring()` returning `true` during the restore, and delays observer subscriptions so queries do not fire redundant network requests before hydration finishes.
 - Once restore settles, `PersistQueryClientProvider` subscribes to both caches via `persistQueryClientSubscribe` and stops cleanly on unmount.
+- To resume paused mutations after an app restart, register each mutation's `mutationFn` via `client.setMutationDefaults(mutationKey, { mutationFn })` before mounting and pass `onSuccess={() => void client.resumePausedMutations()}` to `<PersistQueryClientProvider>`.
 - Lower-level helpers from `@tanstack/query-persist-client-core` are re-exported: `persistQueryClient`, `persistQueryClientRestore`, `persistQueryClientSave`, `persistQueryClientSubscribe`, `removeOldestQuery`, and `experimental_createQueryPersister`.
 - `HydrationBoundary` applies a `DehydratedState` before its children render and re-applies when `props.state` changes identity.
 
 Set `gcTime` on `QueryClient` to at least `maxAge` (default 24 hours), or queries will be garbage-collected before they are needed.
 
-Handle save errors through `retry` (for example `removeOldestQuery`) when persisting large caches to NSH `Storage` (which enforces a 5 MB limit).
+Handle save errors through `retry` (for example `removeOldestQuery`) when persisting large caches to NSH `Storage` (which enforces a 5 MB limit). Without `retry`, save errors are silently swallowed.
 
 ## Rust persistence (`persist` feature)
 
@@ -103,11 +102,12 @@ nsh-query = { version = "0.5", features = ["persist"] }
 
 Key differences from TSX:
 
-- **Opt-in per query**: only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`) are included in `dehydrate` / `persist_to_storage`.
+- **Opt-in per query**: only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`) are included in `dehydrate` / `persist_to_storage`. Note that `set_data` skips reconfiguring existing entries, and subsequent configuration preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta` settings.
+- **Unopened hydrated entries**: Rust persistence preserves hydrated entries that have not been opened yet, but omits entries that were garbage-collected or ended in `Error` on the next save.
 - **Synchronous storage**: `persist_to_storage` and `restore_from_storage` call NSH's `Storage::set_item` / `Storage::get_item` synchronously. `persist_to_storage` returns `Result<(), StorageFull>`; `restore_from_storage` returns `bool`.
 - **No automatic subscription**: call `persist_to_storage` / `persist_to_storage_with` when you want to save, and `restore_from_storage` / `restore_from_storage_with` before mounting queries.
-- **No infinite query persistence**: `InfEntry::dehydrate` returns `None`.
-- **Mutations are listed, not restored**: `dehydrate_with` includes matching mutations (default: `is_paused`) in `DehydratedState::mutations`, but `hydrate_with` ignores them.
+- **No infinite query persistence**: infinite queries are never persisted by `persist_to_storage`.
+- **Mutations are listed, not restored**: `dehydrate_with` includes matching mutations (default: `is_paused`) in `DehydratedState::mutations`, but `hydrate_with` ignores them. Unsent paused writes do **not** survive restarts in Rust.
 - **`use_is_restoring()` is always `false`**: because Rust restores are synchronous, there is no restoring window to observe.
 
 ## Expiring caches with `maxAge` and `buster`

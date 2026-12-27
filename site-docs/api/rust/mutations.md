@@ -1,5 +1,5 @@
 ---
-title: Rust API — Mutations
+title: Mutations
 summary: Mutation, MutationOptions, MutateOptions, MutationState, MutationDefaults, and mutation hooks.
 ---
 
@@ -31,7 +31,7 @@ If `mutation_key` matches a prefix registered via `QueryClient::set_mutation_def
 | `gc_time` | `Duration` | `Duration::from_secs(300)` |
 | `mutation_key` | `impl Into<QueryKey>` | `None` |
 | `scope` | `impl Into<String>` | `None` |
-| `invalidates` | `impl Into<QueryKey>` (repeatable) | empty |
+| `invalidates` | `impl Into<QueryKey>` (repeatable) | empty (runs only on `Ok`; use `on_settled` to invalidate on both success and failure) |
 | `on_success` / `on_success_ctx` | `Fn(&T, &V)` / `Fn(&T, &V, &C)` | `None` |
 | `on_error` / `on_error_ctx` | `Fn(&E, &V)` / `Fn(&E, &V, &C)` | `None` |
 | `on_settled` / `on_settled_ctx` | `Fn(&V)` / `Fn(&V, &C)` | `None` |
@@ -46,14 +46,14 @@ Call `on_mutate` before any `*_ctx` builder.
 - `on_error(Fn(&E, &V))`
 - `on_settled(Fn(&V))`
 
-Per-call callbacks run only for the latest call and only while the component is still mounted.
+Per-call callbacks run only for the latest call and only while the component is still mounted. Calling `mutate` / `mutate_with` / `mutate_async` again supersedes the older call's callbacks and `.invalidates(...)` (even when `.scope(...)` serializes execution).
 
 ## `Mutation`
 
 `Mutation<V, T, E = QueryError, C = ()>` is `Clone + Copy`. All methods require `V: Clone`.
 
 - Actions:
-  - `mutate(&self, variables: V)`
+  - `mutate(&self, variables: V)` (a newer call supersedes the older call's callbacks and `.invalidates(...)`, even with `.scope(...)`)
   - `mutate_by_ref(&self, variables: &V)` (clones once)
   - `mutate_arc(&self, variables: Arc<V>)` (avoids cloning if uniquely owned)
   - `mutate_with(&self, variables: V, options: MutateOptions<V, T, E>)`

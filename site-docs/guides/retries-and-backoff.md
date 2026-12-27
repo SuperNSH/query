@@ -3,8 +3,6 @@ title: Retries and Backoff
 summary: Control retry counts, error-specific retry predicates, and exponential backoff delays.
 ---
 
-After this page, you can stop retrying permanent errors (like 404 or permission denials) and tune backoff timing in both languages.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_retries.tsx | examples/docs-rust/src/guide_retries.rs -->
 ```tsx
 import { Text } from "nsh";
@@ -81,6 +79,9 @@ Both languages pass the **number of failures before this attempt** (`0` on the f
 - **Rust**: `QueryConfig::retry_if(|failure_count, error: &E| bool)`, or `QueryOptions::retry(RetryPolicy::no_retries())` / `RetryPolicy::new(n).with_delay(ms)`.
 
 In TSX, `retry` and `retryDelay` can live directly on `useQuery` options. In Rust, `retry_if` and `retry_delay` carry the error type `E`, so they live on `QueryConfig<T, E>` (passed to `use_query_config` or `use_query_by_config`).
+
+> [!WARNING]
+> In Rust, `retry_if` **replaces** the retry count limit completely — `RetryPolicy::new(3)` is ignored once a `retry_if` predicate is set. Always check `failure_count < max` inside the predicate, or transient errors will retry forever.
 
 ## Custom retry delay
 

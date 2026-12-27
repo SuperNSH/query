@@ -3,8 +3,6 @@ title: Installation
 summary: Install nsh-query in TSX or Rust apps, pick Cargo features, and verify the setup.
 ---
 
-After this page, you will have `nsh-query` installed in your NSH project and know which version and features you need.
-
 ## Requirements
 
 - **NSH**: `>=0.11.1` (pinned in `nsh.json`, `tsx/nsh.json`, and `Cargo.toml`).
@@ -26,6 +24,8 @@ nsh add --path path/to/query
 ```
 
 Import from `"nsh-query"`. Do not install `@tanstack/query-core` separately. Because the crate root has no `#[native_module]`, NSH treats the package as TSX-only and does not compile Rust.
+
+If your `nsh.json` defines a `capabilities` section, add every API host your queries call under `capabilities.network.hosts` (for example, `["api.example.com"]`) so runtime requests are permitted.
 
 ## Rust installation
 
@@ -57,6 +57,11 @@ Enable one or both:
 cargo add nsh-query --features persist
 cargo add nsh-query --features persist,http-cache
 ```
+
+Additional crates used by specific guides:
+
+- **Rust persistence**: add `serde = { version = "1", features = ["derive"] }` so cached types can derive `Serialize` and `Deserialize`.
+- **HTTP caching example**: add `bytes = "1"` and `gpui-query-http = "0.1"` when implementing `HttpBackend` (types such as `BackendResponse` and `Conditionals` are not re-exported by `nsh-query`).
 
 ## Verify the install
 

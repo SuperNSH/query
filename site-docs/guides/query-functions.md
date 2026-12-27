@@ -3,8 +3,6 @@ title: Query Functions, Errors, and Cancellation
 summary: Write fetchers that report errors properly and abort work when cancelled.
 ---
 
-After this page, you can write query functions that surface HTTP failures and respect cancellation signals in TSX and Rust.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_query_fn.tsx | examples/docs-rust/src/guide_query_fn.rs -->
 ```tsx
 import { Text, View } from "nsh";
@@ -90,7 +88,7 @@ Rust exposes `QueryOptions::request(RequestPolicy)`:
 ## Cancellation
 
 - **TSX**: pass `signal` directly to `fetch(..., { signal })`. Calling `client.cancelQueries({ queryKey })` aborts the signal and rejects the underlying retryer with `CancelledError`. Check `error instanceof CancelledError` or `isCancelledError(error)` if awaiting `fetchQuery`.
-- **Rust**: `ctx.signal` is a `QuerySignal` from `gpui-query`. Cancelling via `client.cancel_queries(filters)` cancels the running task, cancels `ctx.signal`, clears `fetch_status`, keeps existing cached data, and drops late responses. Calling `client.fetch_query(...)` on a cancelled load with no data returns `Err(FetchQueryError::Cancelled)`.
+- **Rust**: `ctx.signal` is a `QuerySignal` from `gpui-query`. Cancelling via `client.cancel_queries(filters)` cancels the running task, cancels `ctx.signal`, clears `fetch_status`, keeps existing cached data, and drops late responses. Calling `client.fetch_query(...)` on a cancelled load with no data returns `Err(FetchQueryError::Cancelled)`. Note that changing a reactive query key in Rust does **not** automatically abort the previous key's request — call `client.cancel_queries(old_key)` if needed.
 
 ## Passing `meta`
 

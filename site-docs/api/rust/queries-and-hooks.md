@@ -1,5 +1,5 @@
 ---
-title: Rust API — Queries, Infinite Queries & Hooks
+title: Queries, Infinite Queries & Hooks
 summary: Query, FetchQueryError, query hooks, parallel hooks, prefetch hooks, cache observer hooks, error reset boundary, and infinite queries.
 ---
 
@@ -28,7 +28,26 @@ All query hooks return `Query<T, E>` (with `E = QueryError` default type paramet
 
 - **Data / errors**: `with(&self, f: FnOnce(Option<&T>) -> R) -> R`, `data(&self) -> Option<T>` (`T: Clone`), `error(&self) -> Option<E>` (`E: Clone`; panics with `throw_on_error` when `status_v5() == Error && !fetching`), `select<U: PartialEq>(&self, f: Fn(&T) -> U) -> Memo<Option<U>>`.
 - **Status**: `status(&self) -> QueryStatus` (`gpui-query`), `status_v5(&self) -> Status` (TanStack v5; returns `Success` when placeholder data is active), `fetch_status(&self) -> FetchStatus`.
-- **Boolean flags**: `is_pending()` (`status_v5() == Status::Pending`), `is_fetching()`, `is_success()`, `is_failure()`, `is_error()`, `is_fetched()`, `is_fetched_after_mount()` (same as `is_fetched()`), `is_loading()`, `is_initial_loading()` (same as `is_loading()`), `is_loading_error()`, `is_refetch_error()`, `is_refetching()`, `is_paused()`, `is_placeholder_data()`, `is_stale()`, `is_enabled()`.
+- **Boolean flags**:
+
+| Method | Exact behavior |
+|---|---|
+| `is_pending(&self) -> bool` | `status_v5() == Status::Pending` (returns `false` when placeholder data is active) |
+| `is_fetching(&self) -> bool` | `fetch_status() == FetchStatus::Fetching` |
+| `is_success(&self) -> bool` | `status_v5() == Status::Success` (returns `true` when placeholder data is active) |
+| `is_failure(&self) -> bool` | `status_v5() == Status::Error` |
+| `is_error(&self) -> bool` | `status_v5() == Status::Error` (alias of `is_failure()`) |
+| `is_fetched(&self) -> bool` | `data_update_count + error_update_count > 0` |
+| `is_fetched_after_mount(&self) -> bool` | Same as `is_fetched()` |
+| `is_loading(&self) -> bool` | `is_fetching() && status_v5() == Status::Pending` |
+| `is_initial_loading(&self) -> bool` | Same as `is_loading()` |
+| `is_loading_error(&self) -> bool` | `is_error() && !has_data` |
+| `is_refetch_error(&self) -> bool` | `is_error() && has_data` |
+| `is_refetching(&self) -> bool` | `is_fetching() && status_v5() != Status::Pending` |
+| `is_paused(&self) -> bool` | `fetch_status() == FetchStatus::Paused` |
+| `is_placeholder_data(&self) -> bool` | `true` when placeholder or `keep_previous_data` value is currently displayed |
+| `is_stale(&self) -> bool` | `false` when disabled; otherwise `!is_cache_fresh(now_ms())` |
+| `is_enabled(&self) -> bool` | Reactive value of `QueryOptions::enabled` (`true` if unset) |
 - **Metadata**: `key() -> QueryKey`, `retry_count() -> u32`, `last_updated_at_ms() -> Option<u64>`, `data_updated_at() -> u64`, `error_updated_at() -> u64`, `failure_count() -> u32`, `failure_reason() -> Option<E>` (`E: Clone`), `error_update_count() -> u32`.
 - **Actions**: `refetch(&self)` (forced load), `set_data(&self, data: T)`, `rollback(&self) -> bool`.
 
@@ -75,6 +94,8 @@ pub fn use_infinite_query<P: Clone, T, E, F, Fut>(
 ```
 
 Starts fetching the first page immediately when `page_count() == 0`. Uses a fixed 300-second `gc` and `CachePolicy::NoCache`. Not persisted by `persist_to_storage`.
+
+Rust infinite queries do **not** automatically refresh on focus, reconnect, or remount when pages already exist, and do **not** pause while offline.
 
 ### `InfiniteQueryOptions`
 

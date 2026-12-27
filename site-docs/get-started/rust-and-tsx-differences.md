@@ -3,8 +3,6 @@ title: Rust and TSX Differences
 summary: Every behavioral and API difference between the Rust crate and the TSX package.
 ---
 
-After this page, you can port screens between Rust and TSX without hitting subtle default or semantic mismatches.
-
 ## Side-by-side differences
 
 | Behavior | TSX (`@tanstack/query-core`) | Rust (`src/`) |
@@ -12,7 +10,7 @@ After this page, you can port screens between Rust and TSX without hitting subtl
 | Default `staleTime` / `stale_time` | `0` (immediately stale) | **60 seconds** (kept from pre-TanStack `gpui-query` default). Pass `stale_time(Duration::ZERO)` for TanStack behavior. |
 | Default `retry` (queries) | `3` (4 attempts total) | `RetryPolicy::default()` from `gpui-query` |
 | Default `retry` (`client.query`) | `false` (0 retries) | `RetryPolicy::no_retries()` when `options.retry == RetryPolicy::default()` (checked before resolving client/prefix defaults) |
-| Query client ownership | `QueryClientProvider` (or explicit `client` arg) | Global `query_client()` singleton |
+| Query client ownership | `QueryClientProvider` (or explicit `client` arg) | Per-surface `query_client()` (one per NSH surface, not per OS process) |
 | `Query::status()` | TanStack `status` (`"pending" \| "error" \| "success"`) | `gpui-query`'s `QueryStatus`. Use `status_v5()` for TanStack's `Status::Pending \| Error \| Success`. |
 | `fetch_query` / `ensure_query_data` error | Throws error or `CancelledError` | Returns `Result<T, FetchQueryError<E>>` (`Failed(E)` or `Cancelled`) |
 | `mutate_async` return | `Promise<TData>` (rejects on error) | `Option<Result<T, E>>` (always `Some(...)`, kept for older callers) |
@@ -25,11 +23,12 @@ After this page, you can port screens between Rust and TSX without hitting subtl
 | `is_failure()` / `is_error()` on `Mutation` | `isError` | `is_failure()` (there is no `is_error()` on `Mutation`) |
 | `use_queries` fetcher | Separate `queryFn` per entry | Single shared fetcher across `Vec<(K, QueryOptions)>` |
 | Infinite query options | Full `QueryObserverOptions` (`staleTime`, `gcTime`, `enabled`, etc.) | Only `meta`, `get_previous`, `max_pages`, `unbounded_pages`, `retry`; `gc` is hardcoded to 300 seconds |
-| Infinite persistence | Dehydrated like any query | `InfEntry::dehydrate` returns `None` (never persisted) |
+| Infinite persistence | Dehydrated like any query | Never persisted by `persist_to_storage` |
 | Persistence API | Async `PersistQueryClientProvider` + `createStoragePersister` (throttled at 1000 ms) | Synchronous `persist_to_storage` / `restore_from_storage` behind `persist` feature; only queries with `QueryConfig::persist()` are saved |
 | `hydrate` mutations | Restores paused mutations as state | `hydrate_with` ignores `state.mutations` |
 | `use_is_restoring()` | `true` while async restore runs; queries wait before subscribing | Always `false` in practice because Rust restores are synchronous |
 | `QueryErrorResetBoundary` | Context provider tracking a reset boolean | `use_query_error_reset_boundary().reset()` refetches every query in `Status::Error` |
+| Resetting boolean options | Pass `false` / `undefined` | `refetch_interval_in_background` can be reset to `false`; `keep_previous_data()` takes no argument so it cannot be turned back off on an existing options value |
 | `Mutation::mutate_with` callbacks | Run while observer has a listener | Run only for the latest generation and only while the component is still mounted |
 | `Query::rollback()` | Manual via `onMutate` context + `setQueryData` | Built-in `query.rollback()` helper restores the previous value stored by `gpui-query` |
 | `fetch_query` / `use_query_with_policy` `Fetched` | Not applicable | `Fetched::with_policy` replaces the entry's `CachePolicy` on success; `Fetched::meta` is not read |

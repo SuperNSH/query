@@ -1,5 +1,5 @@
 ---
-title: TSX API — Vendored TanStack Persistence
+title: Vendored TanStack Persistence
 summary: Every export re-exported unchanged from @tanstack/query-persist-client-core and @tanstack/query-async-storage-persister 5.107.1.
 ---
 

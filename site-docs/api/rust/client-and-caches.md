@@ -1,5 +1,5 @@
 ---
-title: Rust API — Client & Caches
+title: Client & Caches
 summary: QueryClient, query_client, QueryFilters, MutationFilters, QueryCache, MutationCache, events, callbacks, and matching helpers.
 ---
 
@@ -11,7 +11,7 @@ Covers `src/client.rs` and `src/cache.rs`.
 pub fn query_client() -> QueryClient
 ```
 
-Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `QueryClient` is `Clone + Copy`.
+Returns the `QueryClient` singleton for the current NSH surface, backed by NSH `global::<Store>()` (not shared across separate surfaces or the OS process). `QueryClient` is `Clone + Copy`.
 
 ## `QueryClient`
 
@@ -40,8 +40,8 @@ Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `Q
 | `ensure_query_data` | `async fn ensure_query_data<T: Clone, E: Clone, F, Fut>(&self, key, options, fetcher) -> Result<T, FetchQueryError<E>>` | Returns cached data immediately if present (even if stale), else calls `fetch_query` |
 | `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key, options: QueryOptions, fetcher)` | Starts a non-observed fetch; entry starts its `gc_time` timer immediately |
 | `prefetch_infinite_query` | `fn prefetch_infinite_query<P: Clone, T, E, F, Fut>(&self, key, options: InfiniteQueryOptions<P, T>, fetch_page)` | Prefetches the first page if `page_count() == 0` |
-| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Returns cached pages if non-empty and not in `Error` outcome; else loads page 1 or returns `Err(...)` |
-| `fetch_infinite_query` | `async fn fetch_infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Always reloads all pages. If a refetch fails, previously loaded pages stay intact and this returns `Err(...)` |
+| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Returns cached pages if non-empty and not in `Error` outcome; if cached pages exist and `outcome == Outcome::Error`, returns `Err(FetchQueryError::Failed(error))` (or `Cancelled` if no error is stored); otherwise fetches page 1 |
+| `fetch_infinite_query` | `async fn fetch_infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Always reloads all pages. If a refetch fails, previously loaded pages stay intact and this returns `Err(FetchQueryError::Failed(error))` (or `Cancelled` if no error is stored) |
 | `infinite_query` | `async fn infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Alias of `fetch_infinite_query` |
 
 ### Reading and writing cache data
@@ -53,7 +53,7 @@ Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `Q
 | `get_query_data` | `fn get_query_data<T: Clone, E>(&self, key) -> Option<T>` | Alias of `data` |
 | `get_queries_data` | `fn get_queries_data<T: Clone, E>(&self, filters) -> Vec<(QueryKey, T)>` | Returns all matching entries of type `(T, E)` with data |
 | `with_query_data` | `fn with_query_data<T, E, R>(&self, key, f: impl FnOnce(&T) -> R) -> Option<R>` | Tracked borrow without `Clone` |
-| `set_data` | `fn set_data<T, E>(&self, key, data: T)` | Writes data with `Outcome::Success` at `now_ms()` without changing the entry's `CachePolicy` (fresh unless the existing policy is `NoCache` or `Ttl { ttl_ms: 0 }`) |
+| `set_data` | `fn set_data<T, E>(&self, key, data: T)` | Writes data with `Outcome::Success` at `now_ms()` without changing the entry's `CachePolicy` (fresh unless the existing policy is `NoCache` or `Ttl { ttl_ms: 0 }`). Skips reconfiguring existing entries; re-registering via `configure` preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta`. |
 | `set_data_of` | `fn set_data_of<T>(&self, key, data: T)` | Shorthand for `set_data::<T, QueryError>(key, data)` |
 | `set_query_data` | `fn set_query_data<T, E>(&self, key, data: T)` | Alias of `set_data` |
 | `update_query_data` | `fn update_query_data<T: Clone, E>(&self, key, updater: impl FnOnce(Option<&T>) -> Option<T>) -> bool` | Updates existing entry if present and updater returns `Some`; returns `false` otherwise |

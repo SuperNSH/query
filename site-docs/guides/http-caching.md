@@ -3,8 +3,6 @@ title: HTTP Caching (Rust)
 summary: Use the optional http-cache Cargo feature to feed HTTP cache semantics into Rust queries.
 ---
 
-After this page, you can enable the `http-cache` Cargo feature and wrap an HTTP backend in `HttpCache` inside a Rust query fetcher.
-
 This feature is Rust-only. TSX apps rely on `QueryClient` caching and HTTP client headers directly.
 
 ## Enable the feature
@@ -81,7 +79,7 @@ pub fn HttpCachedText() -> impl IntoElement {
 - `HttpCache::fetch(url)` returns `Result<(Bytes, CachePolicy, ...), E>` (see `tests/http_cache.rs`).
 - `nsh-query` does not bundle an HTTP transport client; implement `HttpBackend` for your app's HTTP client or a fake backend in tests.
 - You can pass the returned `CachePolicy` into `Fetched::with_policy(value, policy)` with `use_query_with_policy` or `QueryClient::fetch_query_with_policy` to let server cache headers drive query freshness.
-- Note: `gpui-query-http` types such as `Conditionals` and `BackendResponse` are not re-exported by `nsh-query`; depend on `gpui-query-http = "0.1"` directly when implementing `HttpBackend`.
+- Note: `gpui-query-http` types such as `Conditionals` and `BackendResponse` are not re-exported by `nsh-query`; add `bytes = "1"` and `gpui-query-http = "0.1"` directly when implementing `HttpBackend`.
 
 ## Next steps
 

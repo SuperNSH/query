@@ -3,8 +3,6 @@ title: Optimistic Updates with Rollback
 summary: Update the UI immediately on mutation and restore the previous cache value if the server fails.
 ---
 
-After this page, you can implement instant UI feedback for toggles, edits, creates, and deletes with reliable rollback on failure.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_optimistic.tsx | examples/docs-rust/src/guide_optimistic.rs -->
 ```tsx
 import { Text } from "nsh";
@@ -51,7 +49,7 @@ export function ToggleTodo(props: { todo: Todo }) {
 ```
 ```rust
 use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, use_mutation_with, use_query};
+use nsh_query::{MutationOptions, query_client, use_mutation_with, use_query};
 
 #[component]
 pub fn LikeButton() -> impl IntoElement {
@@ -59,11 +57,14 @@ pub fn LikeButton() -> impl IntoElement {
 
     let toggle = use_mutation_with::<bool, bool, String, _, _>(
         MutationOptions::new()
-            .on_mutate(move |next: &bool| liked.set_data(*next))
+            .on_mutate(move |next: &bool| {
+                query_client().cancel("liked");
+                liked.set_data(*next);
+            })
             .on_error(move |_err: &String, _next: &bool| {
                 liked.rollback();
             })
-            .invalidates("liked"),
+            .on_settled(|_| query_client().invalidate("liked")),
         |_next, _signal| async { Err("offline".to_owned()) },
     );
 
@@ -80,14 +81,14 @@ pub fn LikeButton() -> impl IntoElement {
 
 ## The four-step pattern
 
-1. **Cancel in-flight reads** (TSX: `await client.cancelQueries({ queryKey })`) so a slow background response does not overwrite the optimistic value.
+1. **Cancel in-flight reads** (TSX: `await client.cancelQueries({ queryKey })`; Rust: `client.cancel_queries(key)`) so a slow background response does not overwrite the optimistic value.
 2. **Snapshot and write**: save the previous value in `onMutate` context (TSX) or write via `query.set_data(...)` / `client.update_query_data(...)` (Rust, where `gpui-query` retains the previous value internally).
 3. **Roll back on error**: restore `context.previous` in TSX `onError`, or call `query.rollback()` in Rust `on_error` (runs after the last retry fails).
-4. **Re-sync in `onSettled` / `.invalidates(...)`**: refetch so the cache converges with server truth regardless of whether the request succeeded or failed.
+4. **Re-sync when settled**: use `onSettled` in TSX. In Rust, `.invalidates(...)` runs only on `Ok` — use `.on_settled(...)` to invalidate on both success and failure.
 
 ## Rust note on `rollback()`
 
-`Query::rollback()` restores the single previous value saved by `gpui-query`'s `QueryResource::set_data`. If you need multi-step rollback across concurrent mutations, snapshot your own previous value in `MutationOptions::on_mutate` and pass it through `use_mutation_with_context` with `on_error_ctx` and `on_settled_ctx`, or serialize writes with `.scope(...)`.
+`Query::rollback()` restores the single previous value saved by `gpui-query`'s `QueryResource::set_data`. If you need multi-step rollback across concurrent mutations, snapshot your own previous value in `MutationOptions::on_mutate` and pass it through `use_mutation_with_context` with `on_error_ctx` and `on_settled_ctx`, or serialize writes with `.scope(...)`. Note that even with `.scope(...)` (which only serializes execution), a newer `mutate` call supersedes an older call's callbacks and invalidation.
 
 ## Next steps
 

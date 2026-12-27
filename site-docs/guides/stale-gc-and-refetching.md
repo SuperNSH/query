@@ -3,8 +3,6 @@ title: Stale Time, Garbage Collection, and Refetching
 summary: Control freshness windows, cache retention, focus refetches, reconnect refetches, and polling.
 ---
 
-After this page, you can tune how long data stays fresh, when unused cache entries are deleted, and which events trigger background refreshes.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_stale_refetch.tsx | examples/docs-rust/src/guide_stale_refetch.rs -->
 ```tsx
 import { Text } from "nsh";
@@ -54,7 +52,7 @@ pub fn LiveMetrics() -> impl IntoElement {
 
 ## Stale time vs GC time
 
-- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs.
+- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs. In Rust, the first user of a key fixes its `stale_time` unless overridden later by another options value.
 - **`gcTime` / `gc_time`** controls **retention**: while at least one observer is mounted, the entry stays in memory forever. When the last observer unmounts (or for unobserved `set_data`, `prefetch`, `fetch_query`, or infinite entries immediately upon creation), a timer removes it after `gcTime` (default 5 minutes).
 
 ## Focus refetching
@@ -66,7 +64,7 @@ Both TSX (`QueryClientProvider`) and Rust (`focus_manager()`) follow NSH's `life
 
 When the app returns from `Background`, queries refetch according to `refetchOnWindowFocus` (TSX) or `refetch_on_foreground` / alias `refetch_on_window_focus` (Rust: `RefetchTrigger::IfStale`, `Always`, or `Never`).
 
-In TSX, the focus listener is registered on the global `focusManager` inside `QueryClientProvider`. If you mount two providers and unmount one, focus tracking stops for the other.
+In TSX, focus tracking on the global `focusManager` is reference-counted across mounted `QueryClientProvider` instances, so unmounting one provider leaves focus tracking active while another remains mounted.
 
 ## Mount and reconnect refetching
 

@@ -3,7 +3,9 @@ title: Search with Debounce and Cancellation
 summary: Complete runnable search screen with debounced input, conditional fetching, previous results, and cancellation.
 ---
 
-After this page, you can debounce user typing into a reactive query key, skip empty queries, keep previous results on screen while loading, and abort stale requests.
+Replace `https://api.example.com` with your API base URL. The TSX screen expects:
+
+- `GET /search?q=<term>` → `SearchResult[]` (`[{ "id": "1", "title": "Result" }]`)
 
 Source files: `examples/docs-tsx/src/debounced_search.tsx` and `examples/docs-rust/src/debounced_search.rs`.
 
@@ -145,7 +147,7 @@ pub fn debounced_search(input: Signal<String>) -> impl IntoElement {
 - **Clean up pending timers**: TSX clears its timeout inside `cleanup(...)`; Rust stores the previous `Spawned<()>` handle and cancels it on every new keystroke.
 - **Skip empty searches**: TSX uses `skipToken`; Rust uses `.enabled(move || !debounced.get().is_empty())`.
 - **Smooth transitions**: `placeholderData: keepPreviousData` (TSX) and `.keep_previous_data()` (Rust) display the previous search results with `isPlaceholderData` / `is_placeholder_data()` set to `true` while the new query loads.
-- **Cancellation**: TSX passes `signal` to `fetch`; Rust checks `ctx.signal.is_cancelled()` in its fetcher.
+- **Cancellation**: TSX passes `signal` to `fetch`, and switching query keys aborts the previous query once unobserved. In Rust, changing the key does **not** abort the old request automatically — check `ctx.signal.is_cancelled()` in the fetcher and call `client.cancel_queries(old_key)` if you want to cancel superseded searches explicitly.
 
 ## Next steps
 

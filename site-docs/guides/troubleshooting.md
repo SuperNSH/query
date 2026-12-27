@@ -3,13 +3,11 @@ title: Troubleshooting
 summary: Real symptoms, their exact causes in the codebase, and how to fix them.
 ---
 
-After this page, you can quickly diagnose the most common `nsh-query` errors and surprising behaviors.
-
 ## `NshQueryError: ERR_NSH_QUERY_NO_CLIENT`
 
 - **Symptom**: `"No QueryClient set, use QueryClientProvider to set one"` thrown on mount in TSX.
 - **Cause**: a hook ran without an ancestor `<QueryClientProvider>` and without an explicit `client` second argument.
-- **Fix**: wrap your app root in `<QueryClientProvider client={client}>`, or pass `client` as the second argument to the hook.
+- **Fix**: wrap your app root in `<QueryClientProvider client={client}>`, or pass `client` as the second argument to the hook. Note that an explicit `client` argument does **not** mount the client — call `client.mount()` on startup and `client.unmount()` on teardown if you need focus or reconnect refetches without a provider.
 
 ## `NshQueryError: ERR_NSH_QUERY_NO_SUSPENSE`
 
@@ -26,7 +24,7 @@ After this page, you can quickly diagnose the most common `nsh-query` errors and
 ## Rust query is not persisted by `persist_to_storage`
 
 - **Symptom**: `dehydrate(&client)` returns empty or omits a query that already succeeded.
-- **Cause**: either the query was not built with `QueryConfig::persist()` (only opted-in queries serialize), its status is not `Status::Success`, or it is an infinite query (`InfEntry::dehydrate` always returns `None`).
+- **Cause**: either the query was not built with `QueryConfig::persist()` (only opted-in queries serialize), its status is not `Status::Success`, or it is an infinite query (infinite queries are never persisted).
 - **Fix**: build the query with `use_query_config` and `QueryConfig::from(...).persist()`.
 
 ## Rust `use_is_restoring()` is always `false`

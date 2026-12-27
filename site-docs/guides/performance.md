@@ -3,8 +3,6 @@ title: Performance
 summary: Keep bindings narrow, avoid unnecessary cloning or refetching, and cap infinite query memory.
 ---
 
-After this page, you can avoid common re-render and memory pitfalls in NSH `nsh-query` screens.
-
 ## 1. Never destructure query results (TSX)
 
 `reactiveResult` creates one `computed()` memo per field. Destructuring at the top of a component reads every value once and breaks fine-grained reactivity:

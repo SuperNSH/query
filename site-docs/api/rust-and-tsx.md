@@ -3,8 +3,6 @@ title: API Reference
 summary: Index of every public export in nsh-query for Rust and TSX, including vendored TanStack re-exports.
 ---
 
-After this page, you can jump directly to the exact Rust or TSX API reference page for any export.
-
 Every export listed in `src/lib.rs` (93 Rust items) and `tsx/index.ts` (49 adapter items plus re-exports from `@tanstack/query-core`, `@tanstack/query-persist-client-core`, and `@tanstack/query-async-storage-persister` 5.107.1) is documented below and checked in CI by `scripts/check-docs-exports.mjs`.
 
 ## Rust API (`nsh_query`)

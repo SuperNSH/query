@@ -3,8 +3,6 @@ title: Testing with a Manual Clock
 summary: Test stale times, retries, GC timers, debouncing, and offline flows deterministically without real network or real time.
 ---
 
-After this page, you can write fast, deterministic UI tests for `nsh-query` using NSH's manual clock and stubbed network handlers.
-
 <!-- sample-pair: examples/docs-tsx/tests/guide_testing.test.tsx | examples/docs-rust/tests/docs.rs -->
 ```tsx
 import { expect, open, test } from "nsh/test";
@@ -17,10 +15,13 @@ test("advances a manual clock to test staleTime and refetch", async () => {
       "GET https://api.example.com/todos": () => ({ body: [`item-${++count}`] }),
     },
   });
-  await app.press("id:open-quick-start");
+  await app.press("id:open-quick-start-fetch");
   await app.waitFor("text:item-1");
+  await app.setLifecycle("background");
   await app.clock!.runFor(31_000);
-  expect(app.requests().length).toBe(1);
+  await app.setLifecycle("active");
+  await app.waitFor("text:item-2");
+  expect(app.requests().length).toBe(2);
 });
 ```
 ```rust
@@ -101,16 +102,9 @@ fn auth_refresh_loads_and_signs_out() {
 - **No real network**: pass `network: { "GET https://api.example.com/...": ... }` in TSX (`nsh/test`), or use fake async fetchers / fake `HttpBackend` in Rust.
 - **No real time**: pass `clock: {}` in TSX `open(...)` or `Clock::manual(SystemTime::UNIX_EPOCH + ...)` in Rust `EngineConfig`. Advance time explicitly with `app.clock!.runFor(ms)` (TSX) or `app.run_for(Duration)` (Rust).
 - **Test through the UI**: assert rendered text (`app.waitFor("text:...")` / `app.wait_for("text:...")`) and press controls (`app.press(...)`) instead of peeking at internal state.
-- **Test lifecycle changes**: use `app.setLifecycle("background")` / `"active"` / `"inactive"` in TSX, or `app.set_environment("background", |e| e.lifecycle = Lifecycle::Background)` in Rust.
+- **Test lifecycle changes**: use `app.setLifecycle("background")` / `"active"` / `"inactive"` in TSX, or `app.set_environment("background", |e| e.lifecycle = Lifecycle::Background)` in Rust. To verify focus refetching on return from background, transition to `background`, advance the manual clock past `staleTime` / `stale_time`, transition back to `active`, and assert the new request count or updated text.
 - **Test persistence across restarts**: in TSX, capture `const stored = app.storage();` from the first `open(...)` and pass `{ storage: stored }` into a second `open(...)`.
-- **Keep each test isolated**: in Rust, `query_client()` is a process-global singleton; use unique query keys or call `query_client().clear()` in tests that share a process.
-
-## Running tests in this repository
-
-All builds and tests run in GitHub Actions CI rather than on a developer machine:
-
-- Rust: `cargo test -p nsh-query --all-features` and `cargo test` in `examples/rust-app`.
-- TSX: `nsh check`, `nsh build`, and `nsh test` in `examples/tsx-app`.
+- **Keep each test isolated**: in Rust, `query_client()` is scoped to the NSH surface; use unique query keys or call `query_client().clear()` when tests share a surface.
 
 ## Next steps
 

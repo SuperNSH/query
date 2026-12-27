@@ -3,8 +3,6 @@ title: Query Keys
 summary: Structure serializable keys for caching, deduplication, and prefix invalidation.
 ---
 
-After this page, you can design keys that avoid collisions and let you invalidate whole families of queries in one call.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_query_keys.tsx | examples/docs-rust/src/guide_query_keys.rs -->
 ```tsx
 import { Text } from "nsh";

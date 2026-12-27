@@ -3,8 +3,6 @@ title: Coming from TanStack Query
 summary: What matches TanStack Query v5, what behaves differently on NSH, and what is missing.
 ---
 
-After this page, you know which TanStack Query habits carry over unchanged and which ones hit NSH-specific differences.
-
 ## What is the same
 
 In TSX, `nsh-query` runs unmodified `@tanstack/query-core` 5.107.1:
@@ -22,7 +20,7 @@ In TSX, `nsh-query` runs unmodified `@tanstack/query-core` 5.107.1:
 
 - **Options are accessors for reactivity**: pass `() => ({ queryKey: ["user", id()], ... })` so changing signals move the query to a new key. A plain object is read once.
 - **Result fields are getters over memos**: reading `query.data` inside a binding wakes only when `data` changes. Avoid destructuring the result at the top of the component.
-- **`environmentManager.setIsServer(() => false)`**: NSH has no `window`, so `tsx/nsh.ts` forces client behavior (retries default to 3, `gcTime` defaults to 5 minutes, timers run). The exported `isServer` constant still reads `true` because it checks `typeof window === "undefined" || "Deno" in globalThis` (note that upstream 5.107.1 exports a boolean at runtime while its `.d.ts` types it as `() => boolean`).
+- **`environmentManager.setIsServer(() => false)`**: NSH has no `window`, so `tsx/nsh.ts` forces client behavior (retries default to 3, `gcTime` defaults to 5 minutes, timers run). The deprecated `isServer` boolean constant still reads `true` because it checks `typeof window === "undefined" || "Deno" in globalThis`. Check `environmentManager.isServer()` instead.
 - **Notifications use NSH `batch`**: `notifyManager.setBatchNotifyFunction(batch)` runs updates in one NSH batch.
 - **Focus follows NSH lifecycle**: `QueryClientProvider` listens to `lifecycle()`. Both `active` and `inactive` count as focused; only `background` counts as unfocused. Focus tracking is reference-counted across mounted providers, so unmounting one provider leaves tracking active while another remains mounted.
 - **Online is manual**: `onlineManager.isOnline()` starts `true` and stays `true` until your app calls `onlineManager.setOnline(false)`. `nsh-query` does not automatically subscribe to NSH's network status API.
@@ -31,6 +29,45 @@ In TSX, `nsh-query` runs unmodified `@tanstack/query-core` 5.107.1:
 - **`mutate` never rejects**: the adapter attaches `.catch(noop)`. Use `mutateAsync` when you need a promise.
 - **Adapter errors carry codes**: `NshQueryError` has a `code` property (`ERR_NSH_QUERY_NO_CLIENT`, `ERR_NSH_QUERY_NO_SUSPENSE`).
 - **`StoragePersisterOptions` shadows core's type**: the exported `StoragePersisterOptions` is `createStoragePersister`'s options (without `storage`), shadowing the type of the same name from `@tanstack/query-persist-client-core`.
+
+## Two classic React-to-NSH traps
+
+### 1. Early returns never update
+
+NSH components run once. Returning early based on `query.isPending` reads the value once at mount and never switches to the loaded UI:
+
+```text
+// Before (broken on NSH — runs once, stuck on "Loading...")
+function User() {
+  const query = useQuery(() => ({ queryKey: ["user"], queryFn: loadUser }));
+  if (query.isPending) return <Text>Loading...</Text>;
+  return <Text>{query.data?.name}</Text>;
+}
+
+// After (reactive — branch inside JSX)
+function User() {
+  const query = useQuery(() => ({ queryKey: ["user"], queryFn: loadUser }));
+  return (
+    <View>
+      {query.isPending ? <Text>Loading...</Text> : <Text>{query.data?.name}</Text>}
+    </View>
+  );
+}
+```
+
+### 2. Status hooks return functions
+
+`useIsFetching`, `useIsMutating`, `useMutationState`, and `useIsRestoring` return reactive accessor functions, not raw values. A function is always truthy, so omitting `()` silently takes the wrong branch:
+
+```text
+// Before (broken — `isRestoring` is a function, always truthy)
+const isRestoring = useIsRestoring();
+return <Text>{isRestoring ? "Restoring..." : "Ready"}</Text>;
+
+// After (call the accessor inside JSX)
+const isRestoring = useIsRestoring();
+return <Text>{isRestoring() ? "Restoring..." : "Ready"}</Text>;
+```
 
 ## What is missing or unsupported
 

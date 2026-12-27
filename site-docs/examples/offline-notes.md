@@ -3,7 +3,13 @@ title: Offline-First Notes with Persistence
 summary: Complete runnable notes app combining persistence, offlineFirst queries, paused mutations, and manual online toggling.
 ---
 
-After this page, you can restore cached notes on cold start, serve cached data offline, pause outgoing writes while offline, and resume them when connectivity returns.
+> [!NOTE]
+> In Rust, unsent paused mutations do **not** survive app restarts — only queries opted in with `QueryConfig::persist()` are saved to storage.
+
+Replace `https://api.example.com` with your API base URL. The TSX screen expects:
+
+- `GET /notes` → `Note[]` (`[{ "id": "1", "body": "Initial note" }]`)
+- `POST /notes` with `{ "body": string }` → `Note`
 
 Source files: `examples/docs-tsx/src/offline_notes.tsx` and `examples/docs-rust/src/offline_notes.rs`.
 
@@ -42,6 +48,18 @@ const queryClient = new QueryClient({
   },
 });
 
+async function addNoteRequest(body: string): Promise<Note> {
+  const res = await fetch(`${API}/notes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<Note>;
+}
+
+queryClient.setMutationDefaults(["notes", "add"], { mutationFn: addNoteRequest });
+
 const persister = createStoragePersister({
   key: "notes-cache",
   throttleTime: 500,
@@ -64,15 +82,7 @@ export function OfflineNotes() {
 
   const addNote = createMutation<Note, Error, string, { previous?: Note[] }>(() => ({
     mutationKey: ["notes", "add"],
-    mutationFn: async (body) => {
-      const res = await fetch(`${API}/notes`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Note>;
-    },
+    mutationFn: addNoteRequest,
     onMutate: async (body) => {
       await client.cancelQueries({ queryKey: ["notes"] });
       const previous = client.getQueryData<Note[]>(["notes"]);
@@ -106,6 +116,7 @@ export function OfflineNotes() {
       </View>
       <View class="flex-row gap-2">
         <Input
+          testID="note-input"
           accessibilityLabel="New note"
           placeholder="Write a note"
           value={draft()}
@@ -129,8 +140,8 @@ export function OfflineNotes() {
   );
 }
 
-export function mountOfflineNotes() {
-  mount(() => (
+export function OfflineNotesApp() {
+  return (
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{
@@ -138,10 +149,15 @@ export function mountOfflineNotes() {
         maxAge: 1000 * 60 * 60 * 24,
         buster: "v1",
       }}
+      onSuccess={() => void queryClient.resumePausedMutations()}
     >
       <OfflineNotes />
     </PersistQueryClientProvider>
-  ));
+  );
+}
+
+export function mountOfflineNotes() {
+  mount(() => <OfflineNotesApp />);
 }
 ```
 ```rust
@@ -171,6 +187,7 @@ pub fn OfflineNotes() -> impl IntoElement {
     let persist_opts = PersistOptions::new()
         .max_age(Duration::from_secs(24 * 60 * 60))
         .buster("v1");
+    // Unsent paused mutations are not restored across restarts in Rust.
     let _ = restore_from_storage_with(
         &client,
         NOTES_CACHE_KEY,
@@ -210,7 +227,19 @@ pub fn OfflineNotes() -> impl IntoElement {
                     Some(list)
                 });
             })
-            .on_success(move |_, _| {
+            .on_success(move |server: &Note, _body: &String| {
+                client.update_query_data::<Vec<Note>, String>("notes", |old| {
+                    let mut list = old.cloned().unwrap_or_default();
+                    if let Some(item) = list
+                        .iter_mut()
+                        .find(|item| item.id.starts_with("local-") && item.body == server.body)
+                    {
+                        *item = server.clone();
+                    } else if !list.iter().any(|item| item.id == server.id) {
+                        list.insert(0, server.clone());
+                    }
+                    Some(list)
+                });
                 let _ = persist_to_storage_with(
                     &client,
                     NOTES_CACHE_KEY,
@@ -272,8 +301,8 @@ pub fn OfflineNotes() -> impl IntoElement {
 
 ## What to notice
 
-- **TSX automatic persistence**: `PersistQueryClientProvider` restores from `Storage` before subscribing queries (`useIsRestoring()` is `true` during restore), then saves changes throttled every 500 ms.
-- **Rust explicit persistence**: call `restore_from_storage_with` before reading the query, opt the query in with `QueryConfig::persist()`, and call `persist_to_storage_with` after writes succeed. Requires Cargo feature `persist`.
+- **TSX automatic persistence**: `PersistQueryClientProvider` restores from `Storage` before subscribing queries (`useIsRestoring()` is `true` during restore), then saves changes throttled every 500 ms. For paused mutations to resume after an app restart, register their `mutationFn` via `queryClient.setMutationDefaults(["notes", "add"], { mutationFn: ... })` before mounting, and pass `onSuccess={() => void queryClient.resumePausedMutations()}` to `<PersistQueryClientProvider>`.
+- **Rust explicit persistence**: call `restore_from_storage_with` before reading the query, opt the query in with `QueryConfig::persist()`, and call `persist_to_storage_with` after writes succeed. Requires Cargo feature `persist`. Unsent paused writes are **not** restored across restarts.
 - **Network modes**: queries use `offlineFirst` / `NetworkMode::OfflineFirst` so cached/initial attempts run offline; mutations use `online` / `NetworkMode::Online` so they pause with `isPaused` = `true` until online.
 - **Online is manual**: the toggle calls `onlineManager.setOnline(...)` / `online_manager().set_online(...)` and `resumePausedMutations()` / `resume_paused_mutations()` when returning online.
 

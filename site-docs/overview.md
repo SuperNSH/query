@@ -3,8 +3,6 @@ title: Overview
 summary: What nsh-query is, when to use it, and how the Rust and TSX packages fit together.
 ---
 
-After this page, you can decide whether `nsh-query` fits your screen and pick the right setup path.
-
 `nsh-query` manages async server state for Native Shell (NSH) apps in both Rust and TypeScript. It caches responses by key, deduplicates concurrent fetches, retries failures, runs mutations, paginates infinite lists, and optionally persists cached data to NSH `Storage`.
 
 <!-- sample-pair: examples/docs-tsx/src/hero.tsx | examples/docs-rust/src/hero.rs -->

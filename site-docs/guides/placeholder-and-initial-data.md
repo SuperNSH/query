@@ -3,7 +3,71 @@ title: Placeholder and Initial Data
 summary: Display immediate data from memory or a previous key while real data loads.
 ---
 
-After this page, you can choose between `initialData` (persisted into the cache) and `placeholderData` (display-only fallback) and wire pagination transitions smoothly.
+Seed a query with `initialData` (stored in cache) when you already have a valid value:
+
+<!-- sample-pair: examples/docs-tsx/src/guide_initial_data.tsx | examples/docs-rust/src/guide_initial_data.rs -->
+```tsx
+import { Text, View } from "nsh";
+import { createQuery } from "nsh-query";
+
+interface Article {
+  id: string;
+  title: string;
+}
+
+export function ArticleInitialDataView(props: { id: string; seededAt: number }) {
+  const article = createQuery<Article>(() => ({
+    queryKey: ["article", props.id],
+    queryFn: ({ signal }) =>
+      fetch(`https://api.example.com/articles/${props.id}`, { signal }).then(
+        (r) => r.json() as Promise<Article>,
+      ),
+    initialData: { id: props.id, title: "Draft title" },
+    initialDataUpdatedAt: props.seededAt,
+    staleTime: 60_000,
+  }));
+
+  return (
+    <View>
+      <Text>{article.data.title}</Text>
+      <Text>{article.isStale ? "Stale" : "Fresh"}</Text>
+    </View>
+  );
+}
+```
+```rust
+use std::time::Duration;
+
+use nsh_core::prelude::*;
+use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
+
+pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl IntoElement {
+    let config = QueryConfig::<String, String>::from(
+        QueryOptions::new()
+            .stale_time(Duration::from_secs(60))
+            .initial_data_updated_at(seeded_at_ms),
+    )
+    .initial_data(|| "Draft title".to_owned());
+
+    let article = use_query_by_config::<String, String, _, _, _>(
+        move || QueryKey::new(["article".to_owned(), id.get()]),
+        config,
+        |ctx| async move { Ok(format!("Article {}", ctx.key.parts()[1])) },
+    );
+
+    view()
+        .child(text(move || article.data().unwrap_or_default()))
+        .child(text(move || {
+            if article.is_stale() {
+                "Stale"
+            } else {
+                "Fresh"
+            }
+        }))
+}
+```
+
+Keep the previous key's value on screen with `placeholderData: keepPreviousData` (TSX) or `.keep_previous_data()` (Rust) while the next key loads:
 
 <!-- sample-pair: examples/docs-tsx/src/guide_placeholder_initial.tsx | examples/docs-rust/src/guide_placeholder_initial.rs -->
 ```tsx
@@ -15,22 +79,20 @@ interface Article {
   title: string;
 }
 
-export function ArticleView(props: { id: string; seededAt: number }) {
+export function ArticleView(props: { id: string }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
       fetch(`https://api.example.com/articles/${props.id}`, { signal }).then(
         (r) => r.json() as Promise<Article>,
       ),
-    initialData: { id: props.id, title: "Draft title" },
-    initialDataUpdatedAt: props.seededAt,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   }));
 
   return (
     <View>
-      <Text>{article.data.title}</Text>
+      <Text>{article.data?.title ?? "Loading..."}</Text>
       <Text>{article.isPlaceholderData ? "Previous page" : "Current"}</Text>
     </View>
   );
@@ -40,20 +102,14 @@ export function ArticleView(props: { id: string; seededAt: number }) {
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
+use nsh_query::{QueryKey, QueryOptions, use_query_by};
 
-pub fn article_view(id: Signal<String>, seeded_at_ms: u64) -> impl IntoElement {
-    let config = QueryConfig::<String, String>::from(
+pub fn article_view(id: Signal<String>) -> impl IntoElement {
+    let article = use_query_by::<String, String, _, _, _>(
+        move || QueryKey::new(["article".to_owned(), id.get()]),
         QueryOptions::new()
             .stale_time(Duration::from_secs(60))
-            .initial_data_updated_at(seeded_at_ms)
             .keep_previous_data(),
-    )
-    .initial_data(|| "Draft title".to_owned());
-
-    let article = use_query_by_config::<String, String, _, _, _>(
-        move || QueryKey::new(["article".to_owned(), id.get()]),
-        config,
         |ctx| async move { Ok(format!("Article {}", ctx.key.parts()[1])) },
     );
 

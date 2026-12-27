@@ -3,14 +3,13 @@ title: Offline and Network Mode
 summary: Pause queries and mutations offline, report connectivity changes manually, and resume paused writes.
 ---
 
-After this page, you can configure how queries and mutations behave without connectivity and wire NSH's online state into `nsh-query`.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_offline.tsx | examples/docs-rust/src/guide_offline.rs -->
 ```tsx
-import { Text, View } from "nsh";
+import { effect, network, Text, View } from "nsh";
 import { createQuery, onlineManager, useQueryClient } from "nsh-query";
 
 export function OfflineBanner() {
+  effect(() => onlineManager.setOnline(network().online));
   const client = useQueryClient();
   const data = createQuery<string[]>(() => ({
     queryKey: ["notes"],
@@ -70,6 +69,19 @@ pub fn OfflineBanner() -> impl IntoElement {
 ## Online state is manual
 
 In both TSX and Rust, `onlineManager.isOnline()` / `online_manager().is_online()` starts as `true` and stays `true` until your app calls `onlineManager.setOnline(false)` / `online_manager().set_online(false)`. `nsh-query` does **not** automatically subscribe to NSH's network status API.
+
+In TSX, you can wire NSH's reactive `network().online` into `onlineManager` once at your app root:
+
+```text
+import { effect, network } from "nsh";
+import { onlineManager } from "nsh-query";
+
+effect(() => {
+  onlineManager.setOnline(network().online);
+});
+```
+
+In Rust, updating `online_manager().set_online(...)` remains manual from your app's connectivity listener.
 
 ## The three network modes
 

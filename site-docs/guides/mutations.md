@@ -3,8 +3,6 @@ title: Mutations
 summary: Execute writes, serialize calls with scopes, handle retries, and choose between mutate and mutateAsync.
 ---
 
-After this page, you can trigger server writes, track loading/error states per mutation, and run sequential updates safely.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_mutations.tsx | examples/docs-rust/src/guide_mutations.rs -->
 ```tsx
 import { Text, View } from "nsh";
@@ -74,7 +72,7 @@ pub fn rename_user(id: String) -> impl IntoElement {
 
 ## Per-call callbacks
 
-- **TSX**: pass `{ onSuccess, onError, onSettled }` as the second argument to `mutate`.
+- **TSX**: pass `{ onSuccess, onError, onSettled }` as the second argument to `mutate`. Per-call callbacks run only for the latest call and only while the component is still mounted.
 - **Rust**: call `mutation.mutate_with(variables, MutateOptions::new().on_success(...).on_error(...).on_settled(...))`. Per-call callbacks in Rust run only for the latest call and only while the component is still mounted.
 
 ## Mutation context in Rust
@@ -93,8 +91,8 @@ An in-flight mutation finishes even if its component unmounts before the request
 
 If you call `mutate` twice before the first finishes:
 
-- **Rust**: only the latest generation updates the mutation handle's state and runs callbacks. A replaced `mutate_async` call still resolves with its own `Result`.
-- **TSX**: `MutationObserver` similarly surfaces the latest call's state.
+- **Rust**: only the latest call updates the mutation handle's state, runs callbacks, and triggers `.invalidates(...)` — even when using `.scope(...)`, which only serializes execution order. Note that `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate on both success and failure. A replaced `mutate_async` call still resolves with its own `Result`.
+- **TSX**: `MutationObserver` similarly surfaces the latest call's state and runs per-call callbacks only for the latest call while mounted.
 
 ## Resetting state
 

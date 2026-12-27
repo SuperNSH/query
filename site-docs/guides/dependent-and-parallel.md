@@ -3,8 +3,6 @@ title: Dependent, Conditional, and Parallel Queries
 summary: Gate queries on prerequisites and run dynamic query lists in parallel.
 ---
 
-After this page, you can chain dependent requests cleanly and fan out parallel requests with per-index fine-grained reactivity.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_dependent_parallel.tsx | examples/docs-rust/src/guide_dependent_parallel.rs -->
 ```tsx
 import { Text, View } from "nsh";
@@ -55,7 +53,15 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
     let user = use_query_with::<String, String, _, _>(
         "user",
         QueryOptions::new().enabled(move || user_id.get().is_some()),
-        |_ctx| async { Ok("Ada".to_owned()) },
+        move |_ctx| {
+            let id = user_id.get_untracked();
+            async move {
+                let Some(id) = id else {
+                    return Err("missing user id".to_owned());
+                };
+                Ok(format!("Ada ({id})"))
+            }
+        },
     );
 
     let details = use_queries::<String, String, _, _, _>(
@@ -91,16 +97,16 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
 Wait for prerequisite data or user input before firing a request:
 
 - **TSX**: pass `enabled: Boolean(id())` or pass `queryFn: id() ? (...) => ... : skipToken` (type-safe when `id` may be nullish).
-- **Rust**: pass `QueryOptions::new().enabled(move || id.get().is_some())`. Reading a signal inside the `enabled` closure makes it reactive — the query starts as soon as the closure returns `true`. Disabled queries report `is_enabled() == false` and `is_stale() == false`.
+- **Rust**: pass `QueryOptions::new().enabled(move || id.get().is_some())`. Reading a signal inside the `enabled` closure makes it reactive — the query starts as soon as the closure returns `true`. Disabled queries report `is_enabled() == false` and `is_stale() == false`. Note that `enabled(false)` in Rust gates automatic triggers (invalidation, reconnect, foreground, and interval); keep your fetcher safe when prerequisite IDs are missing in case of manual `refetch()` or a race right as inputs change.
 
 If you want to observe a cache entry and **never** fetch automatically (even when enabled), use:
 
-- **TSX**: `enabled: false` with manual `refetch()`, or `subscribed: false`.
+- **TSX**: `enabled: false` with manual `refetch()`.
 - **Rust**: `use_query_manual` / `use_query_manual_opts` (runs its fetcher only when `refetch()` is called), or `QueryOptions::new().subscribed(false)` (reads the cache without observing or stopping GC).
 
 ## Parallel queries
 
-- **TSX (`createQueries` / `useQueries`)**: accepts an array of independent query options (each with its own `queryKey` and `queryFn`). Without `combine`, it returns an array-like proxy where `results[i].field` tracks only that index and field. With `combine`, reads subscribe to the whole combined result. The presence of `combine` is read once when the hook is called.
+- **TSX (`createQueries` / `useQueries`)**: accepts an array of independent query options (each with its own `queryKey` and `queryFn`). Without `combine`, it returns an array-like proxy where `results[i].field` tracks only that index and field. With `combine`, `combine` must return an **object or array** (not a primitive such as a `number` or `string`), and reads subscribe to the whole combined result. The presence of `combine` is read once when the hook is called.
 - **Rust (`use_queries` / `use_queries_combined`)**: accepts `Vec<(K, QueryOptions)>` and one shared fetcher that inspects `context.key`. Each `Query<T, E>` in the returned `Vec` is tracked independently. Use `use_queries_combined` to derive a `Memo<R>` across all results.
 
 ## Next steps

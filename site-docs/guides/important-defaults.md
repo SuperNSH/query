@@ -3,8 +3,6 @@ title: Important Defaults
 summary: Every default value for queries, mutations, infinite queries, and persistence in TSX and Rust.
 ---
 
-After this page, you can predict when `nsh-query` fetches, retries, pauses, and garbage-collects without guessing.
-
 ## Query defaults
 
 | Option | TSX (`@tanstack/query-core`) | Rust (`src/options.rs`) |
@@ -21,7 +19,7 @@ After this page, you can predict when `nsh-query` fetches, retries, pauses, and 
 | `refetchInterval` / `refetch_interval` | `false` (disabled) | `None` (disabled) |
 | `refetchIntervalInBackground` / `refetch_interval_in_background` | `false` | `false` |
 | `networkMode` / `network_mode` | `"online"` (`"offlineFirst"` when a per-query `persister` is set) | `NetworkMode::Online` |
-| `subscribed` | `true` | `true` |
+| `subscribed` (Rust only) | Not applicable | `true` |
 | `request` (Rust only) | Not applicable | `RequestPolicy::IgnoreWhileLoading` |
 | `keep_previous_data` (Rust only) | Use `placeholderData: keepPreviousData` | `false` |
 | `structuralSharing` | Enabled (`replaceEqualDeep`) | Off until `QueryConfig::structural_sharing` is set |

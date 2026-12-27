@@ -3,7 +3,9 @@ title: Infinite Feed
 summary: Complete runnable cursor-paginated feed with load-more, refresh, error handling, and maxPages.
 ---
 
-After this page, you can paginate a feed forward, cap memory with `maxPages`, handle per-page failures without hiding loaded posts, and refresh all loaded pages in place.
+Replace `https://api.example.com` with your API base URL. The TSX screen expects:
+
+- `GET /feed` and `GET /feed?cursor=<nextCursor>` → `{ "items": [{ "id": "1", "title": "Post 1" }], "nextCursor": "page-2" | null }`
 
 Source files: `examples/docs-tsx/src/infinite_feed.tsx` and `examples/docs-rust/src/infinite_feed.rs`.
 
@@ -152,12 +154,12 @@ pub fn InfiniteFeed() -> impl IntoElement {
                     .join(", ")
             }
         }))
-        .child(text(move || {
-            if feed.is_fetch_next_page_error() {
-                format!("Next page failed: {}", feed.error().unwrap_or_default())
-            } else {
-                String::new()
+        .child(text(move || match feed.error() {
+            Some(err) if feed.is_fetch_next_page_error() => {
+                format!("Next page failed: {err}")
             }
+            Some(err) => format!("Refresh failed: {err}"),
+            None => String::new(),
         }))
         .child(
             text(move || {
@@ -183,7 +185,8 @@ pub fn InfiniteFeed() -> impl IntoElement {
 - **Guard against duplicate loads**: check `hasNextPage && !isFetchingNextPage` before calling `fetchNextPage` / `fetch_next_page`.
 - **Cap memory**: `maxPages: 5` / `.max_pages(5)` drops the oldest page when a 6th page arrives. Without it, both TSX and Rust grow unbounded.
 - **Non-blocking next-page error**: `isFetchNextPageError` / `is_fetch_next_page_error()` shows the failure next to the button while keeping already loaded posts visible.
-- **Refresh vs reset**: `refetch()` reloads every loaded page in order. In Rust, `reset()` drops back to page 1.
+- **Refresh vs reset**: `refetch()` reloads every loaded page in order using each page's stored param. In Rust, once `max_pages` trims page 1, `refetch()` reloads only the remaining stored `page_params()` and will **not** bring back the newest posts — call `reset()` to drop back to page 1.
+- **Rust automatic refresh limits**: Rust infinite queries do not refresh on focus, reconnect, or remount when pages already exist, and they do not pause offline.
 
 ## Next steps
 

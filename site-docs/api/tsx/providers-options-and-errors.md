@@ -1,5 +1,5 @@
 ---
-title: TSX API — Providers, Options, Persistence & Errors
+title: Providers, Options, Persistence & Errors
 summary: Providers, boundaries, option helpers, createStoragePersister, NshQueryError, errorCodes, and adapter types.
 ---
 

@@ -3,8 +3,6 @@ title: Diagnostics and Debugging
 summary: Inspect live query and mutation cache state and build an in-app debug panel.
 ---
 
-After this page, you can inspect cached queries, observers, staleness, retry counts, and active mutations in both TSX and Rust.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_diagnostics.tsx | examples/docs-rust/src/guide_diagnostics.rs -->
 ```tsx
 import { Text, View } from "nsh";

@@ -3,8 +3,6 @@ title: Prefetching
 summary: Warm the cache before a user opens a screen or scrolls to the next page.
 ---
 
-After this page, you can prefetch normal and infinite queries from components or press handlers so destination screens render immediately.
-
 <!-- sample-pair: examples/docs-tsx/src/guide_prefetch.tsx | examples/docs-rust/src/guide_prefetch.rs -->
 ```tsx
 import { Text } from "nsh";
@@ -105,6 +103,7 @@ Prefetched entries have no observer. They start their `gcTime` / `gc_time` timer
 
 - `prefetch` / `prefetchQuery` returns nothing (or `Promise<void>` in TSX) and ignores errors.
 - `ensureQueryData` / `ensure_query_data` returns cached data immediately if present (in Rust, regardless of staleness; in TSX, it returns cached data immediately and fires a background `prefetchQuery` if `revalidateIfStale` is truthy and data is stale), otherwise fetches and returns `Result<T, FetchQueryError<E>>` (Rust) or `Promise<T>` (TSX).
+- In `@tanstack/query-core` 5.107.1 (TSX), `fetchQuery` and `ensureQueryData` are deprecated in favor of `client.query(...)` (pass `staleTime: "static"` to match `ensureQueryData`), and `ensureInfiniteQueryData` is deprecated in favor of `client.infiniteQuery({ ...options, staleTime: "static" })`.
 
 ## Next steps
 
