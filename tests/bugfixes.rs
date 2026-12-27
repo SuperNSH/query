@@ -199,7 +199,9 @@ pub fn ExplicitDefaultOverridesApp() -> impl IntoElement {
                 let _ = client
                     .query(
                         "opt-stale",
-                        QueryOptions::new().stale_time(seconds(60)),
+                        QueryOptions::new()
+                            .stale_time(seconds(60))
+                            .gc_time(seconds(60)),
                         |_| async {
                             Ok::<usize, String>(OPT_STALE_LOADS.fetch_add(1, Ordering::SeqCst) + 1)
                         },
@@ -355,7 +357,10 @@ fn query_error_panics_when_throw_on_error_is_set() {
 #[test]
 fn hash_key_escapes_control_characters() {
     let key = QueryKey::new(["a\"b\\c\u{08}\u{0C}\n\r\t\u{00}\u{1f} é".to_owned()]);
-    assert_eq!(hash_key(&key), "[\"a\\\"b\\\\c\\b\\f\\n\\r\\t\\u0000\\u001f é\"]");
+    assert_eq!(
+        hash_key(&key),
+        "[\"a\\\"b\\\\c\\b\\f\\n\\r\\t\\u0000\\u001f é\"]"
+    );
     assert_ne!(
         hash_key(&QueryKey::new(["\u{01}".to_owned()])),
         hash_key(&QueryKey::new(["\u{02}".to_owned()])),

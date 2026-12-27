@@ -1265,14 +1265,14 @@ where
 {
     let client = query_client();
     let config = Rc::new(config);
-    if !config.options.subscribed {
-        return unsubscribed_query(client, key, config, fetcher);
-    }
     let enabled_now =
         |cfg: &QueryConfig<T, E>| cfg.options.enabled.as_ref().is_none_or(|when| when());
 
     let initial: QueryKey = untracked(|| key().into());
     let first_config = client.resolve_query_config(&initial, &config);
+    if !first_config.options.subscribed {
+        return unsubscribed_query(client, key, config, fetcher);
+    }
     let first = Entry::<T, E>::get_or_create(&client, &initial, &first_config);
     first.set_fetcher(fetcher.clone());
     first.observe();

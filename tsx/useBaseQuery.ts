@@ -14,7 +14,7 @@ import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
 import { reactiveResult } from "./result";
 
-export function assertNoSuspense(options: QueryObserverOptions<any, any, any, any, any, any>): void {
+export function assertNoSuspense(options: { suspense?: unknown }): void {
   if (options.suspense) {
     throw new NshQueryError(
       errorCodes.noSuspense,

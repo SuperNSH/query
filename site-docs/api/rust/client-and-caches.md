@@ -40,7 +40,7 @@ Returns the global `QueryClient` singleton backed by NSH `global::<Store>()`. `Q
 | `ensure_query_data` | `async fn ensure_query_data<T: Clone, E: Clone, F, Fut>(&self, key, options, fetcher) -> Result<T, FetchQueryError<E>>` | Returns cached data immediately if present (even if stale), else calls `fetch_query` |
 | `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key, options: QueryOptions, fetcher)` | Starts a non-observed fetch; entry starts its `gc_time` timer immediately |
 | `prefetch_infinite_query` | `fn prefetch_infinite_query<P: Clone, T, E, F, Fut>(&self, key, options: InfiniteQueryOptions<P, T>, fetch_page)` | Prefetches the first page if `page_count() == 0` |
-| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Returns cached pages if non-empty, else loads page 1 |
+| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Returns cached pages if non-empty and not in `Error` outcome; else loads page 1 or returns `Err(...)` |
 | `fetch_infinite_query` | `async fn fetch_infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Always reloads all pages. If a refetch fails, previously loaded pages stay intact and this returns `Err(...)` |
 | `infinite_query` | `async fn infinite_query<P: Clone, T, E: Clone, F, Fut>(&self, key, options, fetch_page) -> Result<Vec<Arc<T>>, FetchQueryError<E>>` | Alias of `fetch_infinite_query` |
 
