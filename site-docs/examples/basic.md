@@ -290,7 +290,11 @@ pub fn TodoApp() -> impl IntoElement {
                     *current += 1;
                     out
                 };
-                let todo = Todo { id, title, done: false };
+                let todo = Todo {
+                    id,
+                    title,
+                    done: false,
+                };
                 store.borrow_mut().insert(0, todo.clone());
                 Ok(todo)
             }

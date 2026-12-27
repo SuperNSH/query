@@ -38,16 +38,17 @@ impl HttpBackend for FakeBackend {
 #[component]
 pub fn HttpCachedText() -> impl IntoElement {
     let cache = Rc::new(HttpCache::new(FakeBackend));
-    let body = use_query_with::<String, String, _, _>("http-body", QueryOptions::new(), move |_| {
-        let cache = cache.clone();
-        async move {
-            let (bytes, _policy, _meta) = cache
-                .fetch("https://example.test/data")
-                .await
-                .map_err(|err| err.to_string())?;
-            Ok(String::from_utf8_lossy(&bytes).into_owned())
-        }
-    });
+    let body =
+        use_query_with::<String, String, _, _>("http-body", QueryOptions::new(), move |_| {
+            let cache = cache.clone();
+            async move {
+                let (bytes, _policy, _meta) = cache
+                    .fetch("https://example.test/data")
+                    .await
+                    .map_err(|err| err.to_string())?;
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            }
+        });
 
     text(move || body.data().unwrap_or_default())
 }

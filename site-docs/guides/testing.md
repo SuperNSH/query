@@ -53,7 +53,8 @@ fn todo_app_creates_edits_and_deletes() {
     app.press("text:Rename first").unwrap();
     app.wait_for("text:[x] Updated").unwrap();
     app.press("text:Add").unwrap();
-    app.wait_for("text:[ ] Write examples | [x] Updated").unwrap();
+    app.wait_for("text:[ ] Write examples | [x] Updated")
+        .unwrap();
     app.press("text:Delete first").unwrap();
     app.wait_for("text:[ ] Write examples").unwrap();
 }

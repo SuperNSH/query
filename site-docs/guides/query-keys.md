@@ -56,7 +56,7 @@ pub fn OpenTodoCount() -> impl IntoElement {
 ## How keys match
 
 - **TSX**: keys are readonly arrays of JSON-serializable values (strings, numbers, plain objects). `query-core` hashes them with `hashKey`, sorting object keys so `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` produce the same entry.
-- **Rust**: keys are `QueryKey` values (string parts, constructible from `&str`, `[&str; N]`, `[String; N]`, or `QueryKey::new(...)`). Entries are keyed by `(TypeId::of::<(T, E)>(), QueryKey)` inside the client, so two queries with the same key and different `(T, E)` types are separate entries.
+- **Rust**: keys are `QueryKey` values (string parts, implementing `From` for `&str`, `[&str; N]`, `String`, `Vec<&str>`, and `Vec<String>`, or constructed via `QueryKey::new(...)`). Entries are keyed by `(TypeId::of::<(T, E)>(), QueryKey)` inside the client, so two queries with the same key and different `(T, E)` types are separate entries.
 
 ## Prefix matching vs exact matching
 

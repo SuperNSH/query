@@ -122,23 +122,20 @@ pub fn debounced_search(input: Signal<String>) -> impl IntoElement {
         },
     );
 
-    view()
-        .gap_2()
-        .p_4()
-        .child(text(move || {
-            if debounced.get().is_empty() {
-                "Type to search".to_owned()
-            } else if results.is_placeholder_data() {
-                "Updating results...".to_owned()
-            } else if let Some(err) = results.error() {
-                format!("Error: {err}")
-            } else {
-                results.with(|items| match items {
-                    None => "Searching...".to_owned(),
-                    Some(list) => list.join(", "),
-                })
-            }
-        }))
+    view().gap_2().p_4().child(text(move || {
+        if debounced.get().is_empty() {
+            "Type to search".to_owned()
+        } else if results.is_placeholder_data() {
+            "Updating results...".to_owned()
+        } else if let Some(err) = results.error() {
+            format!("Error: {err}")
+        } else {
+            results.with(|items| match items {
+                None => "Searching...".to_owned(),
+                Some(list) => list.join(", "),
+            })
+        }
+    }))
 }
 ```
 

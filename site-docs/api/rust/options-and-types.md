@@ -74,7 +74,7 @@ These types come directly from `gpui-query` and are re-exported at the root of `
 | `NetworkMode` | `Online` (default), `OfflineFirst`, `Always` |
 | `QueryError` | Default error type parameter `E` on `Query`, `QueryConfig`, `Mutation`, `MutationOptions`, `InfiniteQuery` |
 | `QueryErrorKind` | Error classification enum re-exported from `gpui-query` |
-| `QueryKey` | `QueryKey::new(...)`, `From<&str>`, `From<[&str; N]>`, `From<[String; N]>`, `parts()`, `starts_with()`, `to_path()` |
+| `QueryKey` | `QueryKey::new(...)`, `From<&str>`, `From<[&str; N]>`, `From<String>`, `From<Vec<&str>>`, `From<Vec<String>>`, `parts()`, `starts_with()`, `to_path()` |
 | `QuerySignal` | Cancellation handle passed via `QueryContext::signal` and mutation closure (`is_cancelled()`) |
 | `QueryStatus` | Returned by `Query::status()`, `InfiniteQuery::status()`, and `QueryDiagnostic::status` (`Idle`, `LoadingEmpty`, `Success`, etc.) |
 | `RefetchTrigger` | `IfStale` (default), `Always`, `Never` |

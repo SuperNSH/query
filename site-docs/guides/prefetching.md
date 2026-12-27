@@ -58,11 +58,11 @@ export function ArticleListItem(props: { id: string }) {
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, query_client, use_prefetch_query, use_query_with};
+use nsh_query::{QueryKey, QueryOptions, query_client, use_prefetch_query, use_query_with};
 
 pub fn article_list_item(id: String) -> impl IntoElement {
-    let key = ["article".to_owned(), id.clone()];
-    let comments_key = ["article-comments".to_owned(), id];
+    let key = QueryKey::new(["article".to_owned(), id.clone()]);
+    let comments_key = QueryKey::new(["article-comments".to_owned(), id]);
     use_prefetch_query(
         key.clone(),
         QueryOptions::new().stale_time(Duration::from_secs(60)),
