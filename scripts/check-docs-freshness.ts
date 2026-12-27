@@ -6,23 +6,17 @@ const manifestPath = join(root, "site-docs/.doc-hashes.json");
 
 const docSources: Record<string, string[]> = {
   "site-docs/overview.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json"],
-  "site-docs/get-started/installation.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json"],
-  "site-docs/get-started/differences.md": ["src/options.rs", "src/infinite.rs", "src/persist.rs", "tsx/nsh.ts", "tsx/focus.ts"],
-  "site-docs/guides/queries-and-mutations.md": ["src/query.rs", "src/mutation.rs", "src/infinite.rs", "src/hooks.rs", "tsx/useBaseQuery.ts", "tsx/useQueries.ts", "tsx/useMutation.ts"],
+  "site-docs/get-started/quick-start.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json", "examples/docs-tsx/src/quick_start.tsx", "examples/docs-rust/src/quick_start.rs", "examples/docs-tsx/src/quick_start_fetch.tsx"],
+  "site-docs/guides/fetching-data.md": ["src/query.rs", "src/client.rs", "src/status.rs", "tsx/useBaseQuery.ts", "tsx/useQuery.ts", "tsx/nsh.ts"],
+  "site-docs/guides/errors.md": ["src/options.rs", "src/query.rs", "tsx/QueryErrorResetBoundary.ts", "tsx/errors.ts", "tsx/useBaseQuery.ts"],
+  "site-docs/guides/keep-data-fresh.md": ["src/options.rs", "src/query.rs", "src/managers.rs", "tsx/focus.ts", "tsx/useBaseQuery.ts"],
+  "site-docs/guides/related-data.md": ["src/hooks.rs", "src/query.rs", "tsx/useQueries.ts", "tsx/useBaseQuery.ts"],
+  "site-docs/guides/lists.md": ["src/infinite.rs", "tsx/useInfiniteQuery.ts"],
+  "site-docs/guides/mutations.md": ["src/mutation.rs", "src/client.rs", "tsx/useMutation.ts"],
   "site-docs/guides/persistence.md": ["src/persist.rs", "src/managers.rs", "tsx/persist.ts"],
-  "site-docs/guides/errors-and-testing.md": ["src/diagnostics.rs", "src/status.rs", "tsx/errors.ts", "tsx/QueryErrorResetBoundary.ts", "tsx/useQueryDiagnostics.ts", "tsx/useSuspense.ts"],
+  "site-docs/guides/http-caching.md": ["src/lib.rs", "src/query.rs", "Cargo.toml"],
+  "site-docs/guides/troubleshooting.md": ["src/diagnostics.rs", "src/status.rs", "tsx/errors.ts", "tsx/useQueryDiagnostics.ts", "tsx/useSuspense.ts"],
   "site-docs/examples/basic.md": ["examples/docs-tsx/src/todo_app.tsx", "examples/docs-rust/src/todo_app.rs"],
-  "site-docs/examples/recipes.md": [
-    "examples/docs-tsx/src/infinite_feed.tsx",
-    "examples/docs-rust/src/infinite_feed.rs",
-    "examples/docs-tsx/src/debounced_search.tsx",
-    "examples/docs-rust/src/debounced_search.rs",
-    "examples/docs-tsx/src/offline_notes.tsx",
-    "examples/docs-rust/src/offline_notes.rs",
-    "examples/docs-tsx/src/auth_refresh.tsx",
-    "examples/docs-rust/src/auth_refresh.rs",
-  ],
-  "site-docs/api/rust-and-tsx.md": ["src/lib.rs", "tsx/index.ts", "tsx/errors.ts"],
 };
 
 function hashFile(relPath: string): string {

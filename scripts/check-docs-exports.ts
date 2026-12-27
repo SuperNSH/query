@@ -2,6 +2,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
+const allowlistPath = join(root, "scripts/api-allowlist.json");
+
+interface ApiAllowlist {
+  rust?: Record<string, string[]>;
+  tsx?: {
+    queryCore?: string[];
+    persistCore?: string[];
+    asyncStoragePersister?: string[];
+  };
+}
 
 interface DocFile {
   file: string;
@@ -13,17 +23,52 @@ interface CheckResult {
   locations: Record<string, string[]>;
 }
 
-function parseRustExports(): string[] {
+const UPSTREAM_RUST_MODULES = new Set(["gpui_query", "gpui_query_http"]);
+
+function loadAllowlist(): ApiAllowlist | null {
+  if (!existsSync(allowlistPath)) return null;
+  return JSON.parse(readFileSync(allowlistPath, "utf8")) as ApiAllowlist;
+}
+
+function applyAllowlist(
+  names: string[],
+  allow: string[] | undefined,
+  label: string,
+  driftErrors: string[],
+): string[] {
+  if (!allow) return names;
+  const available = new Set(names);
+  for (const name of allow) {
+    if (!available.has(name)) {
+      driftErrors.push(`scripts/api-allowlist.json: "${name}" not found in ${label}`);
+    }
+  }
+  const allowed = new Set(allow);
+  return names.filter((name) => allowed.has(name));
+}
+
+function parseRustExports(allowlist: ApiAllowlist | null, driftErrors: string[]): string[] {
   const source = readFileSync(join(root, "src/lib.rs"), "utf8");
   const names = new Set<string>();
-  for (const match of source.matchAll(/pub\s+use\s+[^;]*?\{([\s\S]*?)\}\s*;/g)) {
-    for (const raw of match[1].split(",")) {
+  const moduleNames = new Map<string, string[]>();
+  for (const match of source.matchAll(/pub\s+use\s+([a-z0-9_]+)::\{([\s\S]*?)\}\s*;/g)) {
+    const mod = match[1];
+    const items = moduleNames.get(mod) ?? [];
+    for (const raw of match[2].split(",")) {
       const part = raw.trim();
       if (!part) continue;
       const aliased = part.split(/\s+as\s+/);
       const name = (aliased[1] ?? aliased[0]).trim();
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) names.add(name);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+      items.push(name);
     }
+    moduleNames.set(mod, items);
+  }
+  for (const [mod, items] of moduleNames) {
+    const filtered = UPSTREAM_RUST_MODULES.has(mod)
+      ? applyAllowlist(items, allowlist?.rust?.[mod], `rust.${mod}`, driftErrors)
+      : items;
+    for (const name of filtered) names.add(name);
   }
   return [...names].sort();
 }
@@ -43,7 +88,7 @@ function parseDtsExports(relPath: string): string[] {
   return [...names].sort();
 }
 
-function parseTsxExports() {
+function parseTsxExports(allowlist: ApiAllowlist | null, driftErrors: string[]) {
   const index = readFileSync(join(root, "tsx/index.ts"), "utf8");
   const adapter = new Set<string>();
   const asyncStoragePersister: string[] = [];
@@ -71,9 +116,24 @@ function parseTsxExports() {
 
   return {
     adapter: [...adapter].sort(),
-    queryCore: parseDtsExports("tsx/vendor/query-core/index.d.ts"),
-    persistCore: [...new Set(parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts"))].sort(),
-    asyncStoragePersister: [...new Set(asyncStoragePersister)].sort(),
+    queryCore: applyAllowlist(
+      parseDtsExports("tsx/vendor/query-core/index.d.ts"),
+      allowlist?.tsx?.queryCore,
+      "tsx.queryCore",
+      driftErrors,
+    ),
+    persistCore: applyAllowlist(
+      [...new Set(parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts"))].sort(),
+      allowlist?.tsx?.persistCore,
+      "tsx.persistCore",
+      driftErrors,
+    ),
+    asyncStoragePersister: applyAllowlist(
+      [...new Set(asyncStoragePersister)].sort(),
+      allowlist?.tsx?.asyncStoragePersister,
+      "tsx.asyncStoragePersister",
+      driftErrors,
+    ),
   };
 }
 
@@ -110,10 +170,18 @@ function findDocumented(names: string[], docs: DocFile[]): CheckResult {
   return { missing, locations };
 }
 
-const rustExports = parseRustExports();
-const tsxExports = parseTsxExports();
+const driftErrors: string[] = [];
+const allowlist = loadAllowlist();
+const rustExports = parseRustExports(allowlist, driftErrors);
+const tsxExports = parseTsxExports(allowlist, driftErrors);
 const rustDocs = readMarkdownDir("site-docs/api/rust");
 const tsxDocs = readMarkdownDir("site-docs/api/tsx");
+
+if (driftErrors.length > 0) {
+  console.error(`API allowlist drift (${driftErrors.length} error(s)):`);
+  for (const err of driftErrors) console.error(`  - ${err}`);
+  process.exit(1);
+}
 
 if (process.argv.includes("--json")) {
   console.log(
