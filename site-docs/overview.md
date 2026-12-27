@@ -79,6 +79,6 @@ Because `nsh-query` is pure Rust and TypeScript with no native module, it runs o
 ## Next steps
 
 - [Installation](/query/latest/docs/get-started/installation/)
-- [Quick start](/query/latest/docs/get-started/quick-start/)
-- [Coming from TanStack Query](/query/latest/docs/get-started/from-tanstack-query/)
-- [Rust and TSX differences](/query/latest/docs/get-started/rust-and-tsx-differences/)
+- [Quick start](/query/latest/docs/get-started/installation/)
+- [Coming from TanStack Query](/query/latest/docs/get-started/differences/)
+- [Rust and TSX differences](/query/latest/docs/get-started/differences/)

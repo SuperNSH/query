@@ -154,12 +154,15 @@ test("HydrationBoundary applies dehydrated state before its children read it", a
   expect(app.requests().length).toBe(0);
 });
 
-test("after a reset, a query that fails again shows its error as state, without throwing it to the boundary", async () => {
+test("after a reset, a query that fails again is thrown to the boundary again, and a second retry works", async () => {
+  let attempts = 0;
   const app = await show("reset", {
-    network: { [`GET ${API}/reset`]: { status: 500 } },
+    network: { [`GET ${API}/reset`]: () => (++attempts < 3 ? { status: 500 } : { body: { n: 3 } }) },
   });
   await app.waitFor("text:reset failed status 500");
   await app.press("id:retry");
-  await app.waitFor("text:reset error true");
-  expect(app.shows("text:reset failed status 500")).toBe(false);
+  await app.waitUntil(() => attempts === 2 && app.shows("text:reset failed status 500"));
+  await app.press("id:retry");
+  await app.waitFor("text:reset 3");
+  expect(attempts).toBe(3);
 });

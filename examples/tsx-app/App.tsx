@@ -1207,7 +1207,52 @@ function QueriesThrow() {
   return <Text>{`queries ${results.length}`}</Text>;
 }
 
+function CombineValue() {
+  const total = useQueries({
+    queries: [{ queryKey: ["combine-value"], queryFn: () => 1 }],
+    combine: (results) => results.length,
+  });
+  return <Text>{`combined ${String(total)}`}</Text>;
+}
+
+function QueriesExplodes() {
+  const results = useQueries(() => ({
+    queries: [
+      {
+        queryKey: ["queries-reset"],
+        queryFn: () => getJson<number>("/queries-reset"),
+        retry: false,
+        throwOnError: true,
+      },
+    ],
+  }));
+  return <Text>{`queries reset ${results[0]?.data ?? "none"}`}</Text>;
+}
+
+function QueriesResetScreen() {
+  return (
+    <QueryErrorResetBoundary>
+      <ErrorBoundary fallback={(error, reset) => (
+        <View>
+          <Text>{`queries reset failed ${(error as Error).message}`}</Text>
+          <RetryButton reset={reset} />
+        </View>
+      )}>
+        <QueriesExplodes />
+      </ErrorBoundary>
+    </QueryErrorResetBoundary>
+  );
+}
+
 const screens: Record<string, () => JSX.Element> = {
+  "queries-reset": () => <QueryClientProvider client={client}><QueriesResetScreen /></QueryClientProvider>,
+  "combine-value": () => (
+    <QueryClientProvider client={client}>
+      <ErrorBoundary fallback={(error: unknown) => <Text>{`combine ${codeOf(error)}`}</Text>}>
+        <CombineValue />
+      </ErrorBoundary>
+    </QueryClientProvider>
+  ),
   smoke: () => <QueryClientProvider client={client}><Smoke /></QueryClientProvider>,
   shared: () => (
     <QueryClientProvider client={client}>
