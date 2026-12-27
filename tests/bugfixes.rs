@@ -6,9 +6,11 @@ use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_query::{
     FetchQueryError, InfiniteQueryOptions, MutationCacheEvent, MutationDefaults, MutationOptions,
-    QueryConfig, QueryKey, QueryOptions, RetryPolicy, hash_key, query_client, use_infinite_query,
-    use_mutation_with, use_query_config, use_query_with,
+    QueryConfig, QueryKey, QueryOptions, RefetchTrigger, RetryPolicy, hash_key, online_manager,
+    query_client, use_infinite_query, use_mutation_with, use_query_config, use_query_with,
 };
+#[cfg(feature = "persist")]
+use nsh_query::{DehydratedQuery, DehydratedState, dehydrate, hydrate};
 use nsh_testing::Headless;
 
 fn start(root: Root) -> Headless {
@@ -365,4 +367,199 @@ fn hash_key_escapes_control_characters() {
         hash_key(&QueryKey::new(["\u{01}".to_owned()])),
         hash_key(&QueryKey::new(["\u{02}".to_owned()])),
     );
+}
+
+#[component]
+pub fn InfiniteCancelRefetchApp() -> impl IntoElement {
+    let pages = use_infinite_query::<u32, String, String, _, _>(
+        "inf-a12",
+        InfiniteQueryOptions::new(1_u32, |page: &String| match page.as_str() {
+            "p1" => Some(2),
+            "p2" => Some(3),
+            _ => None,
+        })
+        .retry(RetryPolicy::no_retries()),
+        |n, _| async move {
+            if n > 1 {
+                timer(ms(100)).await;
+            }
+            Ok(format!("p{n}"))
+        },
+    );
+    view()
+        .child(text(move || {
+            format!(
+                "pages {}",
+                pages
+                    .pages()
+                    .iter()
+                    .map(|p| p.as_str().to_owned())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        }))
+        .child(text(move || {
+            format!("fetching {}", pages.is_fetching_next_page())
+        }))
+        .child(text("next").on_press(move || pages.fetch_next_page()))
+        .child(text("refetch").on_press(move || pages.refetch()))
+}
+
+#[test]
+fn infinite_cancel_and_refetch_during_page_load_does_not_get_stuck() {
+    let mut app = start(Root::of::<InfiniteCancelRefetchApp>());
+    app.wait_for("text:pages p1").unwrap();
+    app.press("text:next").unwrap();
+    app.press("text:refetch").unwrap();
+    app.run_for(ms(150)).unwrap();
+    app.wait_for("text:fetching false").unwrap();
+    assert!(app.shows("pages p1"));
+    app.press("text:next").unwrap();
+    app.run_for(ms(150)).unwrap();
+    app.wait_for("text:pages p1,p2").unwrap();
+    app.press("text:next").unwrap();
+    app.run_for(ms(150)).unwrap();
+    app.wait_for("text:pages p1,p2,p3").unwrap();
+}
+
+static ENABLED_FETCHES: AtomicUsize = AtomicUsize::new(0);
+
+#[component]
+pub fn EnabledFalseApp() -> impl IntoElement {
+    let on = signal(true);
+    let q = use_query_with::<usize, String, _, _>(
+        "enabled-a6",
+        QueryOptions::new()
+            .enabled(move || on.get())
+            .refetch_on_reconnect(RefetchTrigger::Always)
+            .refetch_interval(seconds(5))
+            .refetch_on_foreground(RefetchTrigger::Always),
+        |_| async { Ok(ENABLED_FETCHES.fetch_add(1, Ordering::SeqCst) + 1) },
+    );
+    view()
+        .child(text(move || format!("val {}", q.data().unwrap_or(0))))
+        .child(text("disable").on_press(move || on.set(false)))
+        .child(text("invalidate").on_press(move || query_client().invalidate("enabled-a6")))
+        .child(text("offline").on_press(move || online_manager().set_online(false)))
+        .child(text("online").on_press(move || online_manager().set_online(true)))
+        .child(text("refetch").on_press(move || q.refetch()))
+}
+
+#[test]
+fn enabled_false_stops_automatic_refetches() {
+    let mut app = start(Root::of::<EnabledFalseApp>());
+    app.wait_for("text:val 1").unwrap();
+    app.press("text:disable").unwrap();
+    app.press("text:invalidate").unwrap();
+    app.press("text:offline").unwrap();
+    app.press("text:online").unwrap();
+    app.set_environment("bg", |e| e.lifecycle = Lifecycle::Background)
+        .unwrap();
+    app.set_environment("active", |e| e.lifecycle = Lifecycle::Active)
+        .unwrap();
+    app.run_for(seconds(10)).unwrap();
+    assert_eq!(ENABLED_FETCHES.load(Ordering::SeqCst), 1);
+    app.press("text:refetch").unwrap();
+    app.wait_for("text:val 2").unwrap();
+}
+
+#[cfg(feature = "persist")]
+fn persist_a11_child() -> impl IntoElement {
+    let q = use_query_config::<String, String, _, _>(
+        "persist-a11",
+        QueryConfig::<String, String>::from(
+            QueryOptions::new()
+                .stale_time(seconds(600))
+                .gc_time(seconds(600)),
+        )
+        .persist(),
+        |_| async { Ok("one".to_owned()) },
+    );
+    text(move || format!("data {}", q.data().unwrap_or_default()))
+}
+
+#[cfg(feature = "persist")]
+#[component]
+pub fn PreservePersistAndGcApp() -> impl IntoElement {
+    let client = query_client();
+    let shown = signal(true);
+    let persisted = signal(false);
+    let present = signal(false);
+    view()
+        .child(text(move || format!("persisted {}", persisted.get())))
+        .child(text(move || format!("present {}", present.get())))
+        .child(text("mutate").on_press(move || {
+            client.set_data::<String, String>("persist-a11", "two".to_owned());
+            client.prefetch::<String, String, _, _>("persist-a11", QueryOptions::new(), |_| async {
+                Ok("three".to_owned())
+            });
+            let found = dehydrate(&client)
+                .queries
+                .iter()
+                .any(|item| item.key == QueryKey::from("persist-a11"));
+            persisted.set(found);
+        }))
+        .child(text("unmount").on_press(move || shown.set(false)))
+        .child(text("check").on_press(move || {
+            let found = dehydrate(&client)
+                .queries
+                .iter()
+                .any(|item| item.key == QueryKey::from("persist-a11"));
+            persisted.set(found);
+            present.set(client.get_query_state("persist-a11").is_some());
+        }))
+        .child(when(move || shown.get(), persist_a11_child))
+}
+
+#[cfg(feature = "persist")]
+#[test]
+fn set_data_and_prefetch_preserve_persist_and_gc() {
+    let mut app = start(Root::of::<PreservePersistAndGcApp>());
+    app.wait_for("text:data one").unwrap();
+    app.press("text:mutate").unwrap();
+    app.wait_for("text:persisted true").unwrap();
+    app.press("text:unmount").unwrap();
+    app.run_for(seconds(350)).unwrap();
+    app.press("text:check").unwrap();
+    app.wait_for("text:present true").unwrap();
+    assert!(app.shows("persisted true"));
+}
+
+#[cfg(feature = "persist")]
+#[component]
+pub fn DehydrateUnopenedApp() -> impl IntoElement {
+    let client = query_client();
+    let result = signal(String::new());
+    view()
+        .child(text(move || format!("res {}", result.get())))
+        .child(text("run").on_press(move || {
+            hydrate(
+                &client,
+                DehydratedState {
+                    queries: vec![DehydratedQuery {
+                        key: QueryKey::from("unopened-a3"),
+                        value: serde_json::json!("saved"),
+                        updated_at: 42,
+                    }],
+                    mutations: Vec::new(),
+                },
+            );
+            let out = dehydrate(&client);
+            let entry = out
+                .queries
+                .iter()
+                .find(|q| q.key == QueryKey::from("unopened-a3"));
+            match entry {
+                Some(q) => result.set(format!("ok {} {}", q.value, q.updated_at)),
+                None => result.set("missing".to_owned()),
+            }
+        }))
+}
+
+#[cfg(feature = "persist")]
+#[test]
+fn dehydrate_preserves_unopened_hydrated_queries() {
+    let mut app = start(Root::of::<DehydrateUnopenedApp>());
+    app.press("text:run").unwrap();
+    app.wait_for("text:res ok \"saved\" 42").unwrap();
 }

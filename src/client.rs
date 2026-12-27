@@ -461,6 +461,10 @@ impl QueryClient {
 
     pub fn set_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         let key = key.into();
+        if let Some(entry) = Entry::<T, E>::find(self, &key) {
+            entry.write(data, crate::now_ms(), true);
+            return;
+        }
         let config = self.resolve_query_config::<T, E>(&key, &QueryConfig::default());
         Entry::<T, E>::get_or_create(self, &key, &config).write(data, crate::now_ms(), true);
     }
@@ -603,6 +607,11 @@ impl QueryClient {
             let (_, value, at) = hydrated.remove(index);
             Some((value, at))
         })
+    }
+
+    #[cfg_attr(not(feature = "persist"), allow(dead_code))]
+    pub(crate) fn hydrated_pending(&self) -> Vec<(QueryKey, JsonValue, u64)> {
+        self.0.with_untracked(|s| s.hydrated.borrow().clone())
     }
 
     #[cfg_attr(not(feature = "persist"), allow(dead_code))]

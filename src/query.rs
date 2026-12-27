@@ -98,6 +98,7 @@ struct Shared<T: 'static, E: 'static> {
     meta: Option<JsonValue>,
     observers: usize,
     holders: usize,
+    enabled: bool,
     gc_timer: Option<Spawned<()>>,
     running: Option<Spawned<()>>,
     waiters: Vec<std::task::Waker>,
@@ -118,6 +119,7 @@ impl<T: 'static, E: 'static> Shared<T, E> {
             meta: config.options.meta.clone(),
             observers: 0,
             holders: 0,
+            enabled: true,
             gc_timer: None,
             running: None,
             waiters: Vec::new(),
@@ -236,7 +238,7 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
         self.resource.update(QueryResource::invalidate);
         self.meta.update(|m| m.invalidated = true);
         query_client().touch();
-        if self.shared.with(|s| s.observers) > 0 {
+        if self.shared.with(|s| s.observers) > 0 && self.is_enabled() {
             self.reload();
         }
     }
@@ -364,20 +366,47 @@ impl<T: 'static, E: 'static> Entry<T, E> {
 
     fn configure(&self, config: &QueryConfig<T, E>) {
         self.shared.with(|s| {
-            s.retry = config.options.retry.clone();
-            s.retry_if = config.retry_if.clone();
-            s.retry_delay = config.retry_delay.clone();
-            s.network = config.options.network_mode;
-            s.reconnect = config.options.refetch_on_reconnect;
-            s.persist = config.persist;
-            s.equal = config.equal.clone();
-            s.gc = config.options.gc;
-            s.meta = config.options.meta.clone();
+            // Mirrors SET_RETRY, SET_GC, SET_REFETCH_ON_RECONNECT, SET_NETWORK_MODE in options.rs.
+            if config.options.set & (1 << 1) != 0 {
+                s.retry = config.options.retry.clone();
+            }
+            if config.retry_if.is_some() {
+                s.retry_if = config.retry_if.clone();
+            }
+            if config.retry_delay.is_some() {
+                s.retry_delay = config.retry_delay.clone();
+            }
+            if config.options.set & (1 << 11) != 0 {
+                s.network = config.options.network_mode;
+            }
+            if config.options.set & (1 << 9) != 0 {
+                s.reconnect = config.options.refetch_on_reconnect;
+            }
+            if config.persist.is_some() {
+                s.persist = config.persist;
+            }
+            if config.equal.is_some() {
+                s.equal = config.equal.clone();
+            }
+            if config.options.set & (1 << 3) != 0 {
+                s.gc = config.options.gc;
+            }
+            if config.options.meta.is_some() {
+                s.meta = config.options.meta.clone();
+            }
         });
     }
 
     pub(crate) fn set_fetcher(&self, fetcher: Fetcher<T, E>) {
         self.shared.with(|s| s.fetcher = Some(fetcher));
+    }
+
+    pub(crate) fn set_enabled(&self, on: bool) {
+        self.shared.with(|s| s.enabled = on);
+    }
+
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.shared.with(|s| s.enabled)
     }
 
     pub(crate) fn data_untracked(&self) -> Option<T>
@@ -499,7 +528,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         effect(move || {
             let now = online_manager().is_online();
             let before = was.replace(now);
-            if now && !before {
+            if now && !before && self.is_enabled() {
                 untracked(|| match self.shared.with(|s| s.reconnect) {
                     RefetchTrigger::Always => self.fetch(QueryFetchMode::Force),
                     RefetchTrigger::IfStale => self.fetch(QueryFetchMode::Normal),
@@ -1277,7 +1306,9 @@ where
     first.set_fetcher(fetcher.clone());
     first.observe();
     let current = signal_with(first, SignalEquals::Never);
-    let enabled = signal(untracked(|| enabled_now(&first_config)));
+    let first_on = untracked(|| enabled_now(&first_config));
+    first.set_enabled(first_on);
+    let enabled = signal(first_on);
     let keep_previous = first_config.options.keep_previous_data;
     let placeholder = Tracked::new(None::<T>);
     let previous = Tracked::new(None::<Entry<T, E>>);
@@ -1322,6 +1353,7 @@ where
                 shown.release();
                 next
             };
+            entry.set_enabled(on);
             if !on {
                 return;
             }
@@ -1352,8 +1384,9 @@ where
     let in_background = first_config.options.refetch_interval_in_background;
     if let Some(every) = first_config.options.refetch_interval {
         drop(set_interval(every, move || {
-            if in_background || focus_manager().is_focused() {
-                current.get_untracked().fetch(QueryFetchMode::Force);
+            let entry = current.get_untracked();
+            if entry.is_enabled() && (in_background || focus_manager().is_focused()) {
+                entry.fetch(QueryFetchMode::Force);
             }
         }));
     }
@@ -1361,8 +1394,8 @@ where
         drop(spawn(async move {
             while let Some(delay) = next_delay() {
                 timer(delay).await;
-                if in_background || focus_manager().is_focused() {
-                    let entry = current.get_untracked();
+                let entry = current.get_untracked();
+                if entry.is_enabled() && (in_background || focus_manager().is_focused()) {
                     entry.fetch(QueryFetchMode::Force);
                     entry.wait_idle().await;
                 }
@@ -1381,7 +1414,12 @@ where
                     RefetchTrigger::Always => QueryFetchMode::Force,
                     _ => QueryFetchMode::Normal,
                 };
-                untracked(|| current.get_untracked().fetch(mode));
+                untracked(|| {
+                    let entry = current.get_untracked();
+                    if entry.is_enabled() {
+                        entry.fetch(mode);
+                    }
+                });
             }
         });
     }
