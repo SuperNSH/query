@@ -9,8 +9,8 @@ use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use gpui_query::{
-    CachePolicy, InfiniteQueryResource, QueryError, QueryKey, QueryStatus, RequestId,
-    RequestPolicy, RetryPolicy,
+    CachePolicy, InfiniteQueryResource, NetworkMode, QueryError, QueryKey, QueryStatus,
+    RefetchTrigger, RequestId, RequestPolicy, RetryPolicy,
 };
 use nsh_core::JsonValue;
 use nsh_core::element::create_root;
@@ -18,9 +18,10 @@ use nsh_core::prelude::*;
 
 use crate::client::{AnyEntry, QueryClient, QueryFilters, QueryState, query_client};
 use crate::diagnostics::QueryDiagnostic;
+use crate::managers::{focus_manager, online_manager, wait_online};
 use crate::now_ms;
 use crate::options::{PageDirection, QueryContext};
-use crate::query::{FetchQueryError, Meta};
+use crate::query::{FetchQueryError, Meta, settled_status};
 use crate::status::{FetchStatus, Outcome};
 use crate::tracked::Tracked;
 
@@ -37,6 +38,11 @@ pub struct InfiniteQueryOptions<P: 'static, T: 'static> {
     get_previous: Option<NextParam<P, T>>,
     max_pages: Option<usize>,
     retry: RetryPolicy,
+    stale: CachePolicy,
+    on_mount: RefetchTrigger,
+    on_foreground: RefetchTrigger,
+    on_reconnect: RefetchTrigger,
+    network: NetworkMode,
 }
 
 impl<P, T> InfiniteQueryOptions<P, T> {
@@ -48,7 +54,43 @@ impl<P, T> InfiniteQueryOptions<P, T> {
             get_previous: None,
             max_pages: None,
             retry: RetryPolicy::default(),
+            stale: CachePolicy::default(),
+            on_mount: RefetchTrigger::IfStale,
+            on_foreground: RefetchTrigger::IfStale,
+            on_reconnect: RefetchTrigger::IfStale,
+            network: NetworkMode::Online,
         }
+    }
+
+    pub fn stale_time(mut self, stale: Duration) -> Self {
+        self.stale = CachePolicy::Ttl {
+            ttl_ms: stale.as_millis() as u64,
+        };
+        self
+    }
+
+    pub fn refetch_on_mount(mut self, trigger: RefetchTrigger) -> Self {
+        self.on_mount = trigger;
+        self
+    }
+
+    pub fn refetch_on_foreground(mut self, trigger: RefetchTrigger) -> Self {
+        self.on_foreground = trigger;
+        self
+    }
+
+    pub fn refetch_on_window_focus(self, trigger: RefetchTrigger) -> Self {
+        self.refetch_on_foreground(trigger)
+    }
+
+    pub fn refetch_on_reconnect(mut self, trigger: RefetchTrigger) -> Self {
+        self.on_reconnect = trigger;
+        self
+    }
+
+    pub fn network_mode(mut self, mode: NetworkMode) -> Self {
+        self.network = mode;
+        self
     }
 
     pub fn meta(mut self, meta: JsonValue) -> Self {
@@ -103,6 +145,9 @@ struct IFields {
     has_previous: Memo<bool>,
     fetching_next: Memo<bool>,
     fetching_previous: Memo<bool>,
+    fetching: Memo<bool>,
+    paused: Memo<bool>,
+    outcome: Memo<Outcome>,
     core_status: Memo<QueryStatus>,
     error_key: Memo<(bool, bool, u32)>,
     data_at: Memo<u64>,
@@ -126,6 +171,9 @@ impl IFields {
             fetching_previous: computed(move || {
                 meta.with(|m| m.fetching) && pages.with(|p| p.fetching_side == Some(Side::Previous))
             }),
+            fetching: computed(move || meta.with(|m| m.fetching)),
+            paused: computed(move || meta.with(|m| m.paused)),
+            outcome: computed(move || meta.with(|m| m.outcome)),
             core_status: computed(move || resource.with(|r| r.status())),
             error_key: computed(move || {
                 (
@@ -145,6 +193,8 @@ struct Shared<P: 'static, T: 'static, E: 'static> {
     get_next: NextParam<P, T>,
     get_previous: Option<NextParam<P, T>>,
     retry: RetryPolicy,
+    stale: CachePolicy,
+    network: NetworkMode,
     gc: Duration,
     observers: usize,
     gc_timer: Option<Spawned<()>>,
@@ -196,6 +246,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> AnyEntry for InfEntry<P, T, E> 
                 )
             });
         let has_data = self.resource.with_untracked(|r| r.page_count() > 0);
+        let stale = self.shared.with(|s| s.stale);
         QueryState {
             key: self.resource.with_untracked(|r| r.key().clone()),
             status: outcome.status(),
@@ -210,7 +261,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> AnyEntry for InfEntry<P, T, E> 
             error_update_count: error_n,
             failure_count: failures,
             is_invalidated: invalidated,
-            is_stale: invalidated || !has_data,
+            is_stale: self.is_stale_for(stale),
             observers: self.shared.with(|s| s.observers),
             has_data,
         }
@@ -317,6 +368,8 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
                     get_next: options.get_next.clone(),
                     get_previous: options.get_previous.clone(),
                     retry: options.retry.clone(),
+                    stale: options.stale,
+                    network: options.network,
                     meta: options.meta.clone(),
                     gc: Duration::from_secs(300),
                     observers: 0,
@@ -347,6 +400,8 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             s.get_next = options.get_next.clone();
             s.get_previous = options.get_previous.clone();
             s.retry = options.retry.clone();
+            s.stale = options.stale;
+            s.network = options.network;
             s.meta = options.meta.clone();
         });
         if self.resource.with_untracked(|r| r.max_pages()) != options.max_pages {
@@ -407,6 +462,40 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
 
     fn page_count(&self) -> usize {
         self.resource.with_untracked(|r| r.page_count())
+    }
+
+    fn is_stale_for(&self, stale: CachePolicy) -> bool {
+        let (invalidated, data_at) = self
+            .meta
+            .with_untracked(|m| (m.invalidated, m.data_updated_at));
+        invalidated || self.page_count() == 0 || !stale.is_fresh(now_ms().saturating_sub(data_at))
+    }
+
+    fn refresh(&self, trigger: RefetchTrigger, stale: CachePolicy) {
+        let wanted = match trigger {
+            RefetchTrigger::Always => true,
+            RefetchTrigger::IfStale => self.is_stale_for(stale),
+            RefetchTrigger::Never => false,
+        };
+        if wanted && !self.meta.with_untracked(|m| m.fetching) {
+            self.refetch_all();
+        }
+    }
+
+    async fn pause_while_offline(&self, failures: u32) {
+        let pause = !online_manager().is_online()
+            && match self.shared.with(|s| s.network) {
+                NetworkMode::Online => true,
+                NetworkMode::OfflineFirst => failures > 0,
+                NetworkMode::Always => false,
+            };
+        if pause {
+            self.meta.update(|m| m.paused = true);
+            query_client().touch();
+            wait_online(false).await;
+            self.meta.update(|m| m.paused = false);
+            query_client().touch();
+        }
     }
 
     fn is_current(&self, request_id: RequestId) -> bool {
@@ -551,6 +640,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
         let retry = self.shared.with(|s| s.retry.clone());
         let mut attempt = 0;
         loop {
+            self.pause_while_offline(attempt).await;
             let (key, signal) = self
                 .resource
                 .with_untracked(|r| (r.key().clone(), r.signal().cloned().unwrap_or_default()));
@@ -718,30 +808,40 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
         let Some(fetcher) = self.shared.with(|s| s.fetcher.clone()) else {
             return;
         };
-        let (get_next, get_previous) = self
+        let (get_next, get_previous, retry) = self
             .shared
-            .with(|s| (s.get_next.clone(), s.get_previous.clone()));
+            .with(|s| (s.get_next.clone(), s.get_previous.clone(), s.retry.clone()));
         let mut loaded: Vec<(P, T)> = Vec::with_capacity(params.len());
         for param in params {
-            let (key, signal) = self.resource.with_untracked(|r| {
-                let signal = if request_id.is_some() {
-                    r.signal().cloned().unwrap_or_default()
-                } else {
-                    fallback_signal.clone().unwrap_or_default()
-                };
-                (r.key().clone(), signal)
-            });
-            let result = fetcher(
-                param.clone(),
-                QueryContext {
-                    key,
-                    signal,
-                    meta: self.shared.with(|s| s.meta.clone()),
-                    client: query_client(),
-                    direction: Some(PageDirection::Next),
-                },
-            )
-            .await;
+            let mut attempt = 0;
+            let result = loop {
+                self.pause_while_offline(attempt).await;
+                let (key, signal) = self.resource.with_untracked(|r| {
+                    let signal = if request_id.is_some() {
+                        r.signal().cloned().unwrap_or_default()
+                    } else {
+                        fallback_signal.clone().unwrap_or_default()
+                    };
+                    (r.key().clone(), signal)
+                });
+                let result = fetcher(
+                    param.clone(),
+                    QueryContext {
+                        key,
+                        signal,
+                        meta: self.shared.with(|s| s.meta.clone()),
+                        client: query_client(),
+                        direction: Some(PageDirection::Next),
+                    },
+                )
+                .await;
+                if result.is_ok() || !retry.should_retry(attempt) {
+                    break result;
+                }
+                let delay = retry.delay_for_attempt(attempt);
+                attempt += 1;
+                timer(Duration::from_millis(delay)).await;
+            };
             let active = self.shared.with(|s| s.refetch_gen == generation)
                 && request_id.is_none_or(|id| self.is_current(id));
             if !active {
@@ -885,12 +985,25 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
         self.entry.fields.data_at.get()
     }
 
+    pub fn is_fetching(&self) -> bool {
+        self.entry.fields.fetching.get() && !self.entry.fields.paused.get()
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.entry.fields.fetching.get() && self.entry.fields.paused.get()
+    }
+
     pub fn status(&self) -> QueryStatus {
-        self.entry.fields.core_status.get()
+        let fields = self.entry.fields;
+        settled_status(
+            fields.core_status.get(),
+            fields.fetching.get(),
+            fields.outcome.get(),
+        )
     }
 
     pub fn is_pending(&self) -> bool {
-        let status = self.entry.fields.core_status.get();
+        let status = self.status();
         self.entry.fields.page_count.get() == 0
             && matches!(status, QueryStatus::Idle | QueryStatus::LoadingEmpty)
     }
@@ -943,9 +1056,30 @@ where
         Rc::new(move |param, context| Box::pin(fetch_page(param, context)));
     entry.set_fetcher(fetcher);
     entry.observe();
+    let stale = options.stale;
     if entry.page_count() == 0 {
         entry.fetch_next();
+    } else {
+        entry.refresh(options.on_mount, stale);
     }
+    let trigger = options.on_foreground;
+    let focused = stored(untracked(|| focus_manager().is_focused()));
+    effect(move || {
+        let now = focus_manager().is_focused();
+        let before = focused.replace(now);
+        if now && !before {
+            untracked(|| entry.refresh(trigger, stale));
+        }
+    });
+    let trigger = options.on_reconnect;
+    let online = stored(untracked(|| online_manager().is_online()));
+    effect(move || {
+        let now = online_manager().is_online();
+        let before = online.replace(now);
+        if now && !before {
+            untracked(|| entry.refresh(trigger, stale));
+        }
+    });
     cleanup(move || entry.release());
     InfiniteQuery { entry }
 }

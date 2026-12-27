@@ -416,6 +416,225 @@ fn a11_a_one_shot_query_does_not_turn_off_retries_for_a_later_observer() {
     assert!(app.shows("loads 5"));
 }
 
+fn feed(loads: Signal<u32>) -> impl IntoElement {
+    let pages = use_infinite_query::<u32, u32, String, _, _>(
+        "audit-feed",
+        InfiniteQueryOptions::new(1_u32, |_: &u32| None),
+        move |page, _| async move {
+            loads.update(|n| *n += 1);
+            Ok(page)
+        },
+    );
+    view()
+        .child(text(move || format!("pages {}", pages.page_count())))
+        .child(text(move || {
+            format!("state {} {}", pages.is_paused(), pages.is_fetching())
+        }))
+        .child(text("refetch").on_press(move || pages.refetch()))
+}
+
+#[component]
+pub fn FeedApp() -> impl IntoElement {
+    let loads = signal(0_u32);
+    let shown = signal(true);
+    view()
+        .child(text(move || format!("loads {}", loads.get())))
+        .child(text("toggle").on_press(move || shown.update(|s| *s = !*s)))
+        .child(text("offline").on_press(|| online_manager().set_online(false)))
+        .child(text("online").on_press(|| online_manager().set_online(true)))
+        .child(when(move || shown.get(), move || feed(loads)))
+}
+
+fn loaded_feed() -> Headless {
+    let mut app = start(Root::of::<FeedApp>());
+    app.wait_for("text:pages 1").unwrap();
+    assert!(app.shows("loads 1"));
+    app
+}
+
+#[test]
+fn a13_fresh_infinite_pages_are_kept_on_remount_and_foreground() {
+    let mut app = loaded_feed();
+    app.press("text:toggle").unwrap();
+    app.run_for(seconds(5)).unwrap();
+    app.press("text:toggle").unwrap();
+    background(&mut app);
+    foreground(&mut app);
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 1"));
+}
+
+#[test]
+fn a13_stale_infinite_pages_refresh_on_remount() {
+    let mut app = loaded_feed();
+    app.press("text:toggle").unwrap();
+    app.run_for(seconds(61)).unwrap();
+    app.press("text:toggle").unwrap();
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 2"));
+}
+
+#[test]
+fn a13_stale_infinite_pages_refresh_on_foreground() {
+    let mut app = loaded_feed();
+    background(&mut app);
+    app.run_for(seconds(61)).unwrap();
+    foreground(&mut app);
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 2"));
+}
+
+#[test]
+fn a13_stale_infinite_pages_refresh_on_reconnect() {
+    let mut app = loaded_feed();
+    app.press("text:offline").unwrap();
+    app.run_for(seconds(61)).unwrap();
+    app.press("text:online").unwrap();
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 2"));
+}
+
+#[test]
+fn a13_an_infinite_refresh_pauses_offline() {
+    let mut app = loaded_feed();
+    app.press("text:offline").unwrap();
+    app.press("text:refetch").unwrap();
+    app.run_for(seconds(5)).unwrap();
+    assert!(app.shows("loads 1"));
+    assert!(app.shows("state true false"));
+    app.press("text:online").unwrap();
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 2"));
+}
+
+fn short_lived_reader(loads: Signal<u32>) -> impl IntoElement {
+    let query = use_query_with::<u32, String, _, _>(
+        "audit-stale-time",
+        QueryOptions::new().stale_time(seconds(1)),
+        move |_| async move {
+            loads.update(|n| *n += 1);
+            Ok(1)
+        },
+    );
+    text(move || format!("child {}", query.data().unwrap_or(0)))
+}
+
+#[component]
+pub fn StaleTimeApp() -> impl IntoElement {
+    let loads = signal(0_u32);
+    let shown = signal(false);
+    let parent = use_query_with::<u32, String, _, _>(
+        "audit-stale-time",
+        QueryOptions::new().stale_time(seconds(3600)),
+        move |_| async move {
+            loads.update(|n| *n += 1);
+            Ok(1)
+        },
+    );
+    view()
+        .child(text(move || format!("loads {}", loads.get())))
+        .child(text(move || format!("data {}", parent.data().unwrap_or(0))))
+        .child(text("open").on_press(move || shown.set(true)))
+        .child(when(move || shown.get(), move || short_lived_reader(loads)))
+}
+
+#[test]
+fn b12_a_later_observer_uses_its_own_stale_time() {
+    let mut app = start(Root::of::<StaleTimeApp>());
+    app.wait_for("text:data 1").unwrap();
+    app.run_for(seconds(10)).unwrap();
+    app.press("text:open").unwrap();
+    app.run_for(ms(50)).unwrap();
+    assert!(app.shows("loads 2"));
+}
+
+#[component]
+pub fn ErrorDuringRefetchApp() -> impl IntoElement {
+    let loads = signal(0_u32);
+    let empty = use_query_with::<u32, String, _, _>(
+        "audit-error-empty",
+        QueryOptions::new().retry(RetryPolicy::no_retries()),
+        |_| async {
+            timer(ms(100)).await;
+            Err("down".to_owned())
+        },
+    );
+    let kept = use_query_with::<u32, String, _, _>(
+        "audit-error-kept",
+        QueryOptions::new().retry(RetryPolicy::no_retries()),
+        move |_| async move {
+            loads.update(|n| *n += 1);
+            let call = loads.get_untracked();
+            timer(ms(100)).await;
+            if call == 1 {
+                Ok(1)
+            } else {
+                Err("gone".to_owned())
+            }
+        },
+    );
+    view()
+        .child(text(move || {
+            format!("empty {:?} {:?}", empty.status_v5(), empty.error())
+        }))
+        .child(text(move || {
+            format!("kept {:?} {:?}", kept.status_v5(), kept.error())
+        }))
+        .child(text(move || format!("core {:?}", kept.status())))
+        .child(text("refetch empty").on_press(move || empty.refetch()))
+        .child(text("refetch kept").on_press(move || kept.refetch()))
+        .child(text("cancel").on_press(|| {
+            query_client().cancel("audit-error-empty");
+            query_client().cancel("audit-error-kept");
+        }))
+}
+
+#[test]
+fn b12_status_and_error_agree_while_refetching() {
+    let mut app = start(Root::of::<ErrorDuringRefetchApp>());
+    app.run_for(ms(150)).unwrap();
+    app.press("text:refetch kept").unwrap();
+    app.run_for(ms(150)).unwrap();
+    app.wait_for("text:kept Error Some(\"gone\")").unwrap();
+    app.wait_for("text:empty Error Some(\"down\")").unwrap();
+
+    app.press("text:refetch empty").unwrap();
+    app.press("text:refetch kept").unwrap();
+    app.run_for(ms(10)).unwrap();
+    assert!(app.shows("empty Pending None"));
+    assert!(app.shows("kept Error Some(\"gone\")"));
+
+    app.press("text:cancel").unwrap();
+    app.run_for(ms(10)).unwrap();
+    assert!(app.shows("empty Error Some(\"down\")"));
+    assert!(app.shows("kept Error Some(\"gone\")"));
+}
+
+#[component]
+pub fn CancelledRefetchApp() -> impl IntoElement {
+    let query =
+        use_query_with::<u32, String, _, _>("audit-cancelled", QueryOptions::new(), |_| async {
+            timer(ms(100)).await;
+            Ok(1)
+        });
+    view()
+        .child(text(move || format!("core {:?}", query.status())))
+        .child(text("refetch").on_press(move || query.refetch()))
+        .child(text("cancel").on_press(|| query_client().cancel("audit-cancelled")))
+}
+
+#[test]
+fn b12_a_cancelled_refetch_leaves_the_loading_status() {
+    let mut app = start(Root::of::<CancelledRefetchApp>());
+    app.run_for(ms(150)).unwrap();
+    app.wait_for("text:core Success").unwrap();
+    app.press("text:refetch").unwrap();
+    app.run_for(ms(10)).unwrap();
+    app.press("text:cancel").unwrap();
+    app.run_for(ms(10)).unwrap();
+    assert!(app.shows("core Success"));
+}
+
 #[cfg(feature = "persist")]
 mod persisted {
     use nsh_core::storage::Storage;

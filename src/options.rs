@@ -219,6 +219,11 @@ impl QueryOptions {
         self
     }
 
+    pub(crate) fn chosen_cache(&self) -> Option<CachePolicy> {
+        (self.set & SET_CACHE != 0 || self.cache != QueryOptions::default().cache)
+            .then_some(self.cache)
+    }
+
     pub(crate) fn over(mut self, base: &QueryOptions) -> Self {
         let d = QueryOptions::default();
         if self.set & SET_CACHE == 0 && self.cache == d.cache {

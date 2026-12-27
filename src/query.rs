@@ -8,8 +8,8 @@ use std::task::Poll;
 use std::time::Duration;
 
 use gpui_query::{
-    Fetched, NetworkMode, QueryBeginResult, QueryError, QueryFetchMode, QueryKey, QueryResource,
-    RefetchTrigger, RequestId, RequestPolicy, RetryPolicy,
+    CachePolicy, Fetched, NetworkMode, QueryBeginResult, QueryError, QueryFetchMode, QueryKey,
+    QueryResource, QueryStatus, RefetchTrigger, RequestId, RequestPolicy, RetryPolicy,
 };
 use nsh_core::JsonValue;
 use nsh_core::element::{create_root, set_interval, set_timeout};
@@ -65,6 +65,9 @@ pub(crate) struct Meta<E> {
     pub(crate) failure_count: u32,
     pub(crate) failure_reason: Option<E>,
     pub(crate) data_version: u64,
+    error: Option<E>,
+    revert: Option<(Outcome, Option<E>)>,
+    cancelled: bool,
 }
 
 impl<E> Default for Meta<E> {
@@ -81,7 +84,40 @@ impl<E> Default for Meta<E> {
             failure_count: 0,
             failure_reason: None,
             data_version: 0,
+            error: None,
+            revert: None,
+            cancelled: false,
         }
+    }
+}
+
+impl<E> Meta<E> {
+    fn begin(&mut self, has_data: bool) {
+        if !has_data && !self.fetching {
+            self.revert = Some((self.outcome, self.error.take()));
+            self.outcome = Outcome::Pending;
+        }
+        self.fetching = true;
+        self.cancelled = false;
+        self.failure_count = 0;
+        self.failure_reason = None;
+    }
+
+    fn stop(&mut self) {
+        self.cancelled |= self.fetching;
+        self.fetching = false;
+        self.paused = false;
+        if let Some((outcome, error)) = self.revert.take() {
+            self.outcome = outcome;
+            self.error = error;
+        }
+    }
+
+    fn succeed(&mut self) {
+        self.fetching = false;
+        self.revert = None;
+        self.error = None;
+        self.outcome = Outcome::Success;
     }
 }
 
@@ -99,6 +135,7 @@ struct Shared<T: 'static, E: 'static> {
     observers: usize,
     holders: usize,
     enabled_observers: usize,
+    server_policy: bool,
     gc_timer: Option<Spawned<()>>,
     running: Option<Spawned<()>>,
     waiters: Vec<std::task::Waker>,
@@ -120,6 +157,7 @@ impl<T: 'static, E: 'static> Shared<T, E> {
             observers: 0,
             holders: 0,
             enabled_observers: 0,
+            server_policy: false,
             gc_timer: None,
             running: None,
             waiters: Vec::new(),
@@ -129,7 +167,7 @@ impl<T: 'static, E: 'static> Shared<T, E> {
 
 pub(crate) struct Entry<T: 'static, E: 'static> {
     uid: u64,
-    resource: Tracked<QueryResource<T, E>>,
+    resource: Tracked<QueryResource<T, ()>>,
     meta: Tracked<Meta<E>>,
     fields: Fields,
     shared: Stored<Shared<T, E>>,
@@ -157,7 +195,7 @@ pub(crate) struct Fields {
 
 impl Fields {
     fn new<T: 'static, E: 'static>(
-        resource: Tracked<QueryResource<T, E>>,
+        resource: Tracked<QueryResource<T, ()>>,
         meta: Tracked<Meta<E>>,
     ) -> Self {
         Self {
@@ -167,12 +205,7 @@ impl Fields {
             fetching: computed(move || meta.with(|m| m.fetching)),
             paused: computed(move || meta.with(|m| m.paused)),
             failures: computed(move || meta.with(|m| m.failure_count)),
-            error_key: computed(move || {
-                (
-                    resource.with(|r| r.error().is_some()),
-                    meta.with(|m| m.error_update_count),
-                )
-            }),
+            error_key: computed(move || meta.with(|m| (m.error.is_some(), m.error_update_count))),
             data_at: computed(move || meta.with(|m| m.data_updated_at)),
             error_at: computed(move || meta.with(|m| m.error_updated_at)),
             data_count: computed(move || meta.with(|m| m.data_update_count)),
@@ -276,9 +309,10 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
     }
 
     fn diagnostic(&self, now: u64) -> QueryDiagnostic {
+        let status = self.core_status();
         self.resource.with_untracked(|r| QueryDiagnostic {
             key: r.key().to_path(),
-            status: r.status(),
+            status,
             cache_policy: r.cache_policy().label(),
             cache_age_ms: r.cache_age_ms(now),
             cache_hits: r.cache_hits(),
@@ -296,6 +330,21 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+pub(crate) fn settled_status(core: QueryStatus, fetching: bool, outcome: Outcome) -> QueryStatus {
+    let loading = matches!(
+        core,
+        QueryStatus::LoadingEmpty | QueryStatus::LoadingWithData
+    );
+    if fetching || !loading {
+        return core;
+    }
+    match outcome {
+        Outcome::Pending => QueryStatus::Idle,
+        Outcome::Success => QueryStatus::Success,
+        Outcome::Error => QueryStatus::Failure,
     }
 }
 
@@ -327,7 +376,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         }
         let uid = NEXT_UID.fetch_add(1, Ordering::Relaxed);
         let (owner, entry) = create_root(|| {
-            let mut resource = QueryResource::<T, E>::new(
+            let mut resource = QueryResource::<T, ()>::new(
                 key.clone(),
                 config.options.cache,
                 config.options.request,
@@ -399,6 +448,32 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         });
     }
 
+    fn core_status(&self) -> QueryStatus {
+        let (fetching, outcome) = self.meta.with_untracked(|m| (m.fetching, m.outcome));
+        settled_status(
+            self.resource.with_untracked(|r| r.status()),
+            fetching,
+            outcome,
+        )
+    }
+
+    fn is_stale_for(&self, stale: CachePolicy) -> bool {
+        let now = now_ms();
+        let server = self.shared.with(|s| s.server_policy);
+        self.meta.with_untracked(|m| m.invalidated)
+            || self.resource.with_untracked(|r| {
+                if server {
+                    !r.is_cache_fresh(now)
+                } else {
+                    !r.has_data() || r.cache_age_ms(now).is_none_or(|age| !stale.is_fresh(age))
+                }
+            })
+    }
+
+    fn stale_mode(&self, stale: CachePolicy) -> Option<QueryFetchMode> {
+        self.is_stale_for(stale).then_some(QueryFetchMode::Force)
+    }
+
     pub(crate) fn set_fetcher(&self, fetcher: Fetcher<T, E>) {
         self.shared.with(|s| s.fetcher = Some(fetcher));
     }
@@ -448,9 +523,8 @@ impl<T: 'static, E: 'static> Entry<T, E> {
             r.set_request_policy(policy);
         });
         self.meta.update(|m| {
-            m.fetching = false;
+            m.succeed();
             m.paused = false;
-            m.outcome = Outcome::Success;
             m.data_updated_at = at;
             m.failure_count = 0;
             m.failure_reason = None;
@@ -538,7 +612,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         effect(move || {
             let now = online_manager().is_online();
             let before = was.replace(now);
-            if now && !before && self.is_enabled() {
+            if now && !before && self.shared.with(|s| s.observers) == 0 {
                 untracked(|| match self.shared.with(|s| s.reconnect) {
                     RefetchTrigger::Always => self.fetch(QueryFetchMode::Force),
                     RefetchTrigger::IfStale => self.fetch(QueryFetchMode::Normal),
@@ -552,7 +626,12 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.fetch_with(mode, None, false);
     }
 
-    pub(crate) fn fetch_for_call(&self, fetcher: Fetcher<T, E>, single_attempt: bool) {
+    pub(crate) fn fetch_for_call(
+        &self,
+        fetcher: Fetcher<T, E>,
+        single_attempt: bool,
+        stale: Option<CachePolicy>,
+    ) {
         let observed = self.shared.with(|s| s.observers > 0);
         let own = if observed {
             Some(fetcher)
@@ -560,7 +639,14 @@ impl<T: 'static, E: 'static> Entry<T, E> {
             self.set_fetcher(fetcher);
             None
         };
-        self.fetch_with(QueryFetchMode::Normal, own, single_attempt);
+        let has_data = self.resource.with_untracked(|r| r.has_data());
+        let mode = match stale.filter(|_| has_data) {
+            Some(stale) => self.stale_mode(stale),
+            None => Some(QueryFetchMode::Normal),
+        };
+        if let Some(mode) = mode {
+            self.fetch_with(mode, own, single_attempt);
+        }
     }
 
     fn fetch_with(&self, mode: QueryFetchMode, own: Option<Fetcher<T, E>>, single_attempt: bool) {
@@ -590,11 +676,8 @@ impl<T: 'static, E: 'static> Entry<T, E> {
             };
         });
         if let Some(request_id) = started {
-            self.meta.update(|m| {
-                m.fetching = true;
-                m.failure_count = 0;
-                m.failure_reason = None;
-            });
+            let has_data = self.resource.with_untracked(|r| r.has_data());
+            self.meta.update(|m| m.begin(has_data));
             query_client().touch();
             self.run(request_id, own, single_attempt);
         }
@@ -655,10 +738,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 let _ = r.accept_current_request(id);
             }
         });
-        self.meta.update(|m| {
-            m.fetching = false;
-            m.paused = false;
-        });
+        self.meta.update(Meta::stop);
         query_client().touch();
         self.wake_waiters();
     }
@@ -667,7 +747,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.resource.update(|r| {
             let _ = r.accept_current_request(request_id);
         });
-        self.meta.update(|m| m.fetching = false);
+        self.meta.update(Meta::stop);
         query_client().touch();
         self.wake_waiters();
     }
@@ -680,6 +760,9 @@ impl<T: 'static, E: 'static> Entry<T, E> {
             self.resource
                 .with_untracked(|r| r.data().is_some_and(|old| equal(old, &data)))
         });
+        if cache_policy.is_some() {
+            self.shared.with(|s| s.server_policy = true);
+        }
         batch(|| {
             self.resource.update(|r| {
                 if let Some(policy) = cache_policy {
@@ -692,8 +775,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 if !same {
                     m.data_version += 1;
                 }
-                m.fetching = false;
-                m.outcome = Outcome::Success;
+                m.succeed();
                 m.data_updated_at = now;
                 m.data_update_count += 1;
                 m.failure_count = 0;
@@ -793,19 +875,17 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                         continue;
                     }
                     let now = now_ms();
-                    let mut taken = None;
+                    self.resource.update(|r| {
+                        r.complete_current_failure(request_id, (), now);
+                    });
                     self.meta.update(|m| {
-                        taken = m.failure_reason.take();
+                        m.error = m.failure_reason.take();
                         m.fetching = false;
+                        m.revert = None;
                         m.outcome = Outcome::Error;
                         m.error_updated_at = now;
                         m.error_update_count += 1;
                     });
-                    if let Some(error) = taken {
-                        self.resource.update(|r| {
-                            r.complete_current_failure(request_id, error, now);
-                        });
-                    }
                     query_client().touch();
                     query_client().notify_query(&self.state(), false);
                     self.wake_waiters();
@@ -869,7 +949,8 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &options.into());
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.fetch_for_call(fetcher, single_attempt);
+        let stale = config.options.chosen_cache();
+        entry.fetch_for_call(fetcher, single_attempt, stale);
         entry.wait_idle().await;
         settled_result(entry)
     }
@@ -933,12 +1014,13 @@ impl QueryClient {
 fn settled_result<T: Clone + 'static, E: Clone + 'static>(
     entry: Entry<T, E>,
 ) -> Result<T, FetchQueryError<E>> {
-    let outcome = entry.meta.with_untracked(|m| m.outcome);
+    let (outcome, cancelled) = entry.meta.with_untracked(|m| (m.outcome, m.cancelled));
     match outcome {
         Outcome::Success => entry.data_untracked().ok_or(FetchQueryError::Cancelled),
+        Outcome::Error if cancelled => Err(FetchQueryError::Cancelled),
         Outcome::Error => entry
-            .resource
-            .with_untracked(|r| r.error().cloned())
+            .meta
+            .with_untracked(|m| m.error.clone())
             .map(FetchQueryError::Failed)
             .map_or(Err(FetchQueryError::Cancelled), Err),
         Outcome::Pending => match entry.data_untracked() {
@@ -954,6 +1036,7 @@ pub struct Query<T: 'static, E: 'static = QueryError> {
     placeholder: Tracked<Option<T>>,
     previous: Tracked<Option<Entry<T, E>>>,
     keep_previous: bool,
+    stale: CachePolicy,
     throw: Option<fn(&E) -> String>,
 }
 
@@ -976,7 +1059,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
             entry.fields.error_key.get();
             if entry.fields.outcome.get() == Outcome::Error
                 && !entry.fields.fetching.get()
-                && let Some(text) = entry.resource.with_untracked(|r| r.error().map(message))
+                && let Some(text) = entry.meta.with_untracked(|m| m.error.as_ref().map(message))
             {
                 panic!("{text}");
             }
@@ -1019,15 +1102,20 @@ impl<T: 'static, E: 'static> Query<T, E> {
         if let Some(message) = self.throw
             && entry.fields.outcome.get() == Outcome::Error
             && !entry.fields.fetching.get()
-            && let Some(text) = entry.resource.with_untracked(|r| r.error().map(message))
+            && let Some(text) = entry.meta.with_untracked(|m| m.error.as_ref().map(message))
         {
             panic!("{text}");
         }
-        entry.resource.with_untracked(|r| r.error().cloned())
+        entry.meta.with_untracked(|m| m.error.clone())
     }
 
-    pub fn status(&self) -> gpui_query::QueryStatus {
-        self.entry().fields.core_status.get()
+    pub fn status(&self) -> QueryStatus {
+        let fields = self.entry().fields;
+        settled_status(
+            fields.core_status.get(),
+            fields.fetching.get(),
+            fields.outcome.get(),
+        )
     }
 
     pub fn status_v5(&self) -> Status {
@@ -1092,10 +1180,11 @@ impl<T: 'static, E: 'static> Query<T, E> {
         if let Some(reason) = entry.meta.with_untracked(|m| m.failure_reason.clone()) {
             return Some(reason);
         }
-        if entry.meta.with_untracked(|m| m.outcome) == Outcome::Error {
-            return entry.resource.with_untracked(|r| r.error().cloned());
-        }
-        None
+        entry.meta.with_untracked(|m| {
+            (m.outcome == Outcome::Error)
+                .then(|| m.error.clone())
+                .flatten()
+        })
     }
 
     pub fn error_update_count(&self) -> u32 {
@@ -1151,9 +1240,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         entry.fields.data_version.get();
         entry.fields.has_data.get();
         entry.fields.invalidated.get();
-        !entry
-            .resource
-            .with_untracked(|r| r.is_cache_fresh(now_ms()))
+        entry.is_stale_for(self.stale)
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -1182,6 +1269,8 @@ impl<T: 'static, E: 'static> Query<T, E> {
         let entry = self.current.get_untracked();
         entry.resource.update(|r| r.set_data(data));
         entry.meta.update(|m| {
+            m.revert = None;
+            m.error = None;
             m.outcome = Outcome::Success;
             m.data_updated_at = now_ms();
             m.data_update_count += 1;
@@ -1196,7 +1285,11 @@ impl<T: 'static, E: 'static> Query<T, E> {
         let entry = self.current.get_untracked();
         entry.resource.update(|r| rolled = r.rollback_to_previous());
         if rolled {
-            entry.meta.update(|m| m.data_version += 1);
+            entry.meta.update(|m| {
+                m.error = None;
+                m.outcome = Outcome::Success;
+                m.data_version += 1;
+            });
         }
         rolled
     }
@@ -1281,6 +1374,7 @@ fn unsubscribed_query<T: 'static, E: 'static, K: Into<QueryKey>>(
         placeholder: Tracked::new(None::<T>),
         previous: Tracked::new(None::<Entry<T, E>>),
         keep_previous: false,
+        stale: first_config.options.cache,
         throw: None,
     }
 }
@@ -1347,6 +1441,7 @@ where
     let obs_enabled_effect = obs_enabled.clone();
     let obs_enabled_cleanup = obs_enabled.clone();
     let keep_previous = first_config.options.keep_previous_data;
+    let stale = first_config.options.cache;
     let placeholder = Tracked::new(None::<T>);
     let previous = Tracked::new(None::<Entry<T, E>>);
     let compute_placeholder = |cfg: &QueryConfig<T, E>, prev: Option<&T>| {
@@ -1399,18 +1494,20 @@ where
                 return;
             }
             let has_data = entry.resource.with_untracked(|r| r.data().is_some());
+            let stale = next_config.options.cache;
             let mode = if !autoload {
                 None
-            } else if !mounting {
-                Some(QueryFetchMode::Normal)
             } else if !has_data {
-                let refused = !next_config.options.retry_on_mount
+                let refused = mounting
+                    && !next_config.options.retry_on_mount
                     && entry.meta.with_untracked(|m| m.outcome) == Outcome::Error;
                 (!refused).then_some(QueryFetchMode::Normal)
+            } else if !mounting {
+                entry.stale_mode(stale)
             } else {
                 match next_config.options.refetch_on_mount {
                     RefetchTrigger::Always => Some(QueryFetchMode::Force),
-                    RefetchTrigger::IfStale => Some(QueryFetchMode::Normal),
+                    RefetchTrigger::IfStale => entry.stale_mode(stale),
                     RefetchTrigger::Never => None,
                 }
             };
@@ -1455,13 +1552,39 @@ where
             let now = focus_manager().is_focused();
             let before = was.replace(now);
             if now && !before {
-                let mode = match trigger {
-                    RefetchTrigger::Always => QueryFetchMode::Force,
-                    _ => QueryFetchMode::Normal,
-                };
                 untracked(|| {
                     let entry = current.get_untracked();
-                    if entry.is_enabled() {
+                    let mode = match trigger {
+                        RefetchTrigger::Always => Some(QueryFetchMode::Force),
+                        _ => entry.stale_mode(stale),
+                    };
+                    if let Some(mode) = mode
+                        && entry.is_enabled()
+                    {
+                        entry.fetch(mode);
+                    }
+                });
+            }
+        });
+    }
+
+    if first_config.options.refetch_on_reconnect != RefetchTrigger::Never {
+        let trigger = first_config.options.refetch_on_reconnect;
+        let was = stored(untracked(|| online_manager().is_online()));
+        effect(move || {
+            let now = online_manager().is_online();
+            let before = was.replace(now);
+            if now && !before {
+                untracked(|| {
+                    let entry = current.get_untracked();
+                    let mode = match trigger {
+                        RefetchTrigger::Always => Some(QueryFetchMode::Force),
+                        _ => entry.stale_mode(stale),
+                    };
+                    if let Some(mode) = mode
+                        && autoload
+                        && enabled.get_untracked()
+                    {
                         entry.fetch(mode);
                     }
                 });
@@ -1475,6 +1598,7 @@ where
         placeholder,
         previous,
         keep_previous,
+        stale,
         throw: config.throw,
     }
 }
