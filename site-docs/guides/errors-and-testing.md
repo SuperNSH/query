@@ -121,7 +121,7 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 ### Rust
 
 > [!WARNING]
-> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"` (such as typical web/WASM release builds), throwing a query or mutation error aborts the app instead of triggering `catch_error`.
+> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"`, throwing a query or mutation error ends the app instead of triggering `catch_error`. NSH's web builds set `panic = "abort"`, so do not use `throw_on_error` in an app that ships to the web. Read `error()` and render it instead.
 
 - Call `.throw_on_error()` on `QueryConfig<T, E>` (requires `E: Debug`) or `MutationOptions<V, T, E, C>` (requires `E: Debug`).
 - Wrap the view reading the query or mutation in NSH's `catch_error(...)`.
@@ -349,7 +349,7 @@ TSX enables `replaceEqualDeep` by default. Rust does not assume `PartialEq`, so 
 
 - Raise `staleTime` / `stale_time` to avoid redundant focus and mount refetches on slow-changing data.
 - Set `maxPages` / `max_pages(n)` on infinite feeds. Neither TSX nor Rust caps page count by default.
-- In Rust, remember `InfiniteQueryOptions` has no `stale_time` or `gc_time` option; infinite entries live for a fixed 300 seconds after their last observer unmounts.
+- In Rust, `InfiniteQueryOptions` has no `gc_time` option; infinite entries live for a fixed 300 seconds after their last observer unmounts.
 
 ### 7. Use `useQueries` without `combine` for independent rows (TSX)
 

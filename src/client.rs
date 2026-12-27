@@ -568,7 +568,8 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &QueryConfig::from(options));
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.fetch_for_call(plain_fetcher(fetcher), false);
+        let stale = config.options.chosen_cache();
+        entry.fetch_for_call(plain_fetcher(fetcher), false, stale);
     }
 
     pub fn set_default_options(&self, options: QueryOptions) {

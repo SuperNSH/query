@@ -105,7 +105,7 @@ The Rust crate ports the behavior in `snake_case`, with differences documented o
 | `is_fetched_after_mount()` | Distinct from `isFetched` when seeded | Returns `self.is_fetched()` |
 | `is_failure()` / `is_error()` on `Mutation` | `isError` | `is_failure()` (there is no `is_error()` on `Mutation`) |
 | `use_queries` fetcher | Separate `queryFn` per entry | Single shared fetcher across `Vec<(K, QueryOptions)>` |
-| Infinite query options | Full `QueryObserverOptions` (`staleTime`, `gcTime`, `enabled`, etc.) | Only `meta`, `get_previous`, `max_pages`, `unbounded_pages`, `retry`; `gc` is hardcoded to 300 seconds |
+| Infinite query options | Full `QueryObserverOptions` (`staleTime`, `gcTime`, `enabled`, etc.) | `meta`, `get_previous`, `max_pages`, `unbounded_pages`, `retry`, `stale_time`, `refetch_on_mount`, `refetch_on_window_focus`, `refetch_on_reconnect`, `network_mode`; `gc` is fixed at 300 seconds |
 | Infinite persistence | Dehydrated like any query | Never persisted by `persist_to_storage` |
 | Persistence API | Async `PersistQueryClientProvider` + `createStoragePersister` (throttled at 1000 ms) | Synchronous `persist_to_storage` / `restore_from_storage` behind `persist` feature; only queries with `QueryConfig::persist()` are saved |
 | `hydrate` mutations | Restores paused mutations as state | `hydrate_with` ignores persisted mutations |
@@ -164,7 +164,9 @@ The Rust crate ports the behavior in `snake_case`, with differences documented o
 | `maxPages` / `max_pages` | `undefined` (unbounded) | `None` (unbounded; overrides `gpui-query` core's 50-page default) |
 | `gcTime` / `gc` | `300_000` ms (configurable) | Fixed `Duration::from_secs(300)` (not configurable) |
 | `retry` | `3` | `RetryPolicy::default()` |
-| Cache policy | Configurable (`staleTime`) | Fixed `CachePolicy::NoCache` |
+| `staleTime` / `stale_time` | `0` | 60 seconds |
+| Refetch on mount, focus, reconnect | when stale | `RefetchTrigger::IfStale` |
+| `networkMode` / `network_mode` | `"online"` | `NetworkMode::Online` |
 
 ### Persistence defaults
 
