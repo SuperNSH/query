@@ -51,6 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: node scripts/check-docs-exports.mjs
       - run: node scripts/check-docs-samples.mjs
+      - run: node scripts/check-parity.mjs
 
   docs-rust:
     runs-on: ubuntu-latest

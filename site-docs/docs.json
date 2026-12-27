@@ -78,7 +78,7 @@
       ]
     },
     {
-      "label": "Offline, Caching & Storage",
+      "label": "Offline & Storage",
       "tab": "guides",
       "items": [
         { "slug": "guides/offline-and-network-mode", "file": "guides/offline-and-network-mode.md", "title": "Offline & Network", "lang": "both" },
@@ -87,7 +87,7 @@
       ]
     },
     {
-      "label": "Errors, Testing & Operations",
+      "label": "Errors & Testing",
       "tab": "guides",
       "items": [
         { "slug": "guides/error-boundaries", "file": "guides/error-boundaries.md", "title": "Error Boundaries", "lang": "both" },

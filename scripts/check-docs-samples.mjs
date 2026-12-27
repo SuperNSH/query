@@ -115,6 +115,18 @@ for (const [docSnippet, sourceFile] of snippets) {
   }
 }
 
+const MENU_LIMIT = 24;
+function checkMenu(node) {
+  if (Array.isArray(node)) return node.forEach(checkMenu);
+  if (!node || typeof node !== "object") return;
+  for (const [key, value] of Object.entries(node)) {
+    if ((key === "title" || key === "label") && typeof value === "string" && value.length > MENU_LIMIT) {
+      errors.push(`site-docs/docs.json: "${value}" is longer than ${MENU_LIMIT} characters`);
+    } else checkMenu(value);
+  }
+}
+checkMenu(JSON.parse(fs.readFileSync(path.join(docsRoot, "docs.json"), "utf8")));
+
 if (errors.length > 0) {
   console.error(`Sample check failed (${errors.length} error(s)):`);
   for (const err of errors) console.error(`  - ${err}`);
