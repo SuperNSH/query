@@ -3,6 +3,10 @@ use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_que
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
+    effect(|| {
+        let online = network().online();
+        untracked(|| online_manager().set_online(online));
+    });
     let notes = use_query_with::<Vec<String>, String, _, _>(
         "notes",
         QueryOptions::new().network_mode(NetworkMode::Online),

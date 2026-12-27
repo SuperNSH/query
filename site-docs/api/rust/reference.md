@@ -258,9 +258,9 @@ pub fn use_infinite_query<P: Clone, T, E, F, Fut>(
 ) -> InfiniteQuery<P, T, E>
 ```
 
-Starts fetching the first page immediately when `page_count() == 0`. Uses a fixed 300-second `gc` and `CachePolicy::NoCache`. Not persisted by `persist_to_storage`.
+Starts fetching the first page immediately when `page_count() == 0`. Uses a fixed 300-second `gc`. Not persisted by `persist_to_storage`.
 
-Rust infinite queries do **not** automatically refresh on focus, reconnect, or remount when pages already exist, and do **not** pause while offline.
+Pages older than `stale_time` reload on remount, on return from the background, and on reconnect. Page loads pause while offline (see `network_mode`).
 
 ### `InfiniteQueryOptions`
 
@@ -270,12 +270,15 @@ Rust infinite queries do **not** automatically refresh on focus, reconnect, or r
 - `max_pages(self, max: usize) -> Self` (default: `None`, unbounded)
 - `unbounded_pages(self) -> Self`
 - `retry(self, policy: RetryPolicy) -> Self` (default: `RetryPolicy::default()`)
+- `stale_time(self, stale: Duration) -> Self` (default: 60 s)
+- `refetch_on_mount`, `refetch_on_foreground` / `refetch_on_window_focus`, `refetch_on_reconnect` `(self, trigger: RefetchTrigger) -> Self` (default: `IfStale`)
+- `network_mode(self, mode: NetworkMode) -> Self` (default: `NetworkMode::Online`)
 
 ### `InfiniteQuery`
 
 `InfiniteQuery<P, T, E = QueryError>` is `Clone + Copy`. All methods require `P: Clone`.
 
-- Reads: `pages(&self) -> Vec<Arc<T>>`, `page_count(&self) -> usize`, `page_params(&self) -> Vec<P>`, `has_next_page() -> bool`, `has_previous_page() -> bool`, `is_fetching_next_page() -> bool`, `is_fetching_previous_page() -> bool`, `is_fetch_next_page_error() -> bool`, `is_fetch_previous_page_error() -> bool`, `data_updated_at() -> u64`, `status() -> QueryStatus`, `is_pending() -> bool` (`page_count == 0 && matches!(core_status, Idle | LoadingEmpty)`), `error(&self) -> Option<E>` (`E: Clone`).
+- Reads: `pages(&self) -> Vec<Arc<T>>`, `page_count(&self) -> usize`, `page_params(&self) -> Vec<P>`, `has_next_page() -> bool`, `has_previous_page() -> bool`, `is_fetching_next_page() -> bool`, `is_fetching_previous_page() -> bool`, `is_fetch_next_page_error() -> bool`, `is_fetch_previous_page_error() -> bool`, `data_updated_at() -> u64`, `is_fetching() -> bool` (running and not paused), `is_paused() -> bool` (waiting for the network), `status() -> QueryStatus`, `is_pending() -> bool` (`page_count == 0 && matches!(status, Idle | LoadingEmpty)`), `error(&self) -> Option<E>` (`E: Clone`).
 - Actions: `fetch_next_page(&self)`, `fetch_previous_page(&self)`, `refetch(&self)` (reloads every loaded page in order), `reset(&self)` (clears pages and reloads from `initial`).
 
 ---
@@ -366,14 +369,14 @@ Covers `src/options.rs`, `src/status.rs`, and the `gpui_query` re-exports in `sr
 
 ### `QueryOptions`
 
-Untyped options struct (`Clone`, `Default`, `new()`). The defaults in this table are `QueryOptions`'s own defaults, not necessarily the inner `gpui-query` enum's `Default`.
+Untyped options struct (`Clone`, `Default`, `new()`). The defaults in this table are `QueryOptions`'s own. Two types have a different `Default` of their own: `RefetchTrigger::default()` is `Always` and `RequestPolicy::default()` is `LatestWins`.
 
 | Builder / Field | Type | Default |
 |---|---|---|
 | `cache` (pub field) | `CachePolicy` | `CachePolicy::default()` (60 s TTL) |
 | `ttl` / `stale_time` | `Duration` | 60 s |
 | `stale_while_revalidate(ttl, stale)` | `(Duration, Duration)` | sets `CachePolicy::StaleWhileRevalidate` |
-| `retry` (pub field) | `RetryPolicy` | `RetryPolicy::default()` (from `gpui-query` 0.3.1) |
+| `retry` (pub field) | `RetryPolicy` | `RetryPolicy::default()`: 3 retries after 1 s, 2 s, and 4 s |
 | `request` (pub field) | `RequestPolicy` | `RequestPolicy::IgnoreWhileLoading` |
 | `gc` (pub field) / `gc_time` | `Duration` | `Duration::from_secs(300)` |
 | `refetch_interval` (pub field `Option<Duration>`) | builder takes `Duration` | `None` |
@@ -431,14 +434,32 @@ These types come directly from `gpui-query` and are re-exported at the root of `
 | `Fetched` | `Fetched::new(data)`, `Fetched::with_policy(data, cache_policy)` (its `meta` field is not read by `nsh-query`) |
 | `MutationStatus` | `Idle`, `Loading`, `Success`, `Failure` |
 | `NetworkMode` | `Online` (default), `OfflineFirst`, `Always` |
-| `QueryError` | Default error type parameter `E` on `Query`, `QueryConfig`, `Mutation`, `MutationOptions`, and `InfiniteQuery`, and the fixed error type for `QueryClient::data_of` / `set_data_of`. Re-exported directly from `gpui-query` 0.3.1; see upstream docs for its fields and constructors. |
-| `QueryErrorKind` | Error classification enum re-exported from `gpui-query` 0.3.1. `nsh-query` does not inspect or match on its variants directly; see `gpui-query` 0.3.1 docs for its variant list. |
+| `QueryError` | Default error type `E` on `Query`, `QueryConfig`, `Mutation`, `MutationOptions`, and `InfiniteQuery`, and the error type of `QueryClient::data_of` / `set_data_of`. See [QueryError](#queryerror). |
+| `QueryErrorKind` | `Cancelled`, `Response`, `Transport`, `Unknown` |
 | `QueryKey` | `QueryKey::new(...)`, `From<&str>`, `From<[&str; N]>`, `From<String>`, `From<Vec<&str>>`, `From<Vec<String>>`, `parts()`, `starts_with()`, `to_path()` |
 | `QuerySignal` | Cancellation handle passed via `QueryContext::signal` and mutation closure (`is_cancelled()`) |
 | `QueryStatus` | Returned by `Query::status()`, `InfiniteQuery::status()`, and `QueryDiagnostic::status` (`Idle`, `LoadingEmpty`, `Success`, etc.) |
-| `RefetchTrigger` | `IfStale` (default), `Always`, `Never` |
-| `RequestPolicy` | `IgnoreWhileLoading` (default), `LatestWins` |
-| `RetryPolicy` | `RetryPolicy::default()` (defined by `gpui-query` 0.3.1), `RetryPolicy::no_retries()`, `RetryPolicy::new(max_retries).with_delay(ms)`, `should_retry`, `delay_for_attempt` |
+| `RefetchTrigger` | `IfStale`, `Always` (the type's `Default`), `Never` |
+| `RequestPolicy` | `IgnoreWhileLoading`, `LatestWins` (the type's `Default`) |
+| `RetryPolicy` | See [RetryPolicy](#retrypolicy). |
+
+### `QueryError`
+
+A ready-made error type. `nsh-query` never creates one for you. Your fetcher returns it, or your own error type.
+
+- Build it with `QueryError::transport(message)`, `response(message)`, `cancelled(message)`, `unknown(message)`, or `new(kind, message)`. `From<String>` and `From<&str>` give `Unknown`.
+- `kind()` and `message()` read it. It prints as `response error: not found`.
+- Messages are kept as written. `sanitized()` returns a copy with connection strings, bearer tokens, file paths, emails, and long hex runs redacted, and long messages cut. Use it before you log or show a server's text.
+
+### `RetryPolicy`
+
+| Value | Retries | Delay |
+|---|---|---|
+| `RetryPolicy::default()` | 3 | 1 s, doubling, at most 30 s |
+| `RetryPolicy::new(n)` | `n` | 1 s each |
+| `RetryPolicy::no_retries()` | 0 | none |
+
+`with_delay(ms)`, `with_exponential_backoff()`, and `with_max_delay(ms)` change the delay. The maximum applies only with exponential backoff.
 
 ---
 

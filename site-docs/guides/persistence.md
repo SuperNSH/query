@@ -45,6 +45,10 @@ use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_que
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
+    effect(|| {
+        let online = network().online();
+        untracked(|| online_manager().set_online(online));
+    });
     let notes = use_query_with::<Vec<String>, String, _, _>(
         "notes",
         QueryOptions::new().network_mode(NetworkMode::Online),
@@ -68,22 +72,11 @@ pub fn OfflineBanner() -> impl IntoElement {
 }
 ```
 
-### Online state is manual
+### Connect the device's network state
 
-In both TSX and Rust, `onlineManager.isOnline()` / `online_manager().is_online()` starts as `true` and stays `true` until your app calls `onlineManager.setOnline(false)` / `online_manager().set_online(false)`. `nsh-query` does **not** automatically subscribe to NSH's network status API.
+`onlineManager.isOnline()` / `online_manager().is_online()` starts as `true`. `nsh-query` does **not** subscribe to the network by itself. The samples above pass NSH's reactive `network().online` to it, in TSX and in Rust. Do this once, at your app root, so it keeps running for the whole app.
 
-In TSX, you can wire NSH's reactive `network().online` into `onlineManager` once at your app root:
-
-```text
-import { effect, network } from "nsh";
-import { onlineManager } from "nsh-query";
-
-effect(() => {
-  onlineManager.setOnline(network().online);
-});
-```
-
-In Rust, updating `online_manager().set_online(...)` remains manual from your app's connectivity listener.
+`network().online` is `false` only when the platform knows there is no route. It stays `true` where the platform has no network monitor.
 
 ### The three network modes
 

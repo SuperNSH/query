@@ -341,7 +341,8 @@ pub fn LiveMetrics() -> impl IntoElement {
 
 ### Stale time vs GC time
 
-- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs. In Rust, the first user of a key fixes its `stale_time`; later calls passing `.stale_time(...)` do not replace it (only `Fetched::with_policy` on a successful fetch changes the policy).
+- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs. Each observer judges freshness by its own `stale_time`, in both languages. In Rust, a policy returned with `Fetched::with_policy` applies to every observer of that key.
+- **During a refetch**, `error()` keeps the last error while cached data exists. Without data, the status returns to pending and `error()` is empty. Cancelling the refetch restores the previous state.
 - **`gcTime` / `gc_time`** controls **retention**: while at least one observer is mounted, the entry stays in memory forever. When the last observer unmounts (or for unobserved `set_data`, `prefetch`, `fetch_query`, or infinite entries immediately upon creation), a timer removes it after `gcTime` (default 5 minutes).
 
 ### Focus refetching
@@ -948,11 +949,16 @@ When a next-page or previous-page load fails, already loaded pages stay on scree
 - `isFetchNextPageError` / `is_fetch_next_page_error()` is `true` only when the next-page fetch failed.
 - `isFetchPreviousPageError` / `is_fetch_previous_page_error()` is `true` only when the previous-page fetch failed.
 
+### Automatic refresh and offline (Rust)
+
+When pages are older than `stale_time` (default 60 seconds), a Rust infinite query reloads them when it mounts again, when the app returns from the background, and when the network returns. Set `.stale_time(...)`, `.refetch_on_mount(...)`, `.refetch_on_window_focus(...)`, or `.refetch_on_reconnect(...)` to change this.
+
+With the default `NetworkMode::Online`, page loads pause while offline. `is_paused()` is `true` until the network returns. `.network_mode(...)` changes this.
+
 ### Rust-specific limits on infinite queries
 
-- `InfiniteQueryOptions` has no `stale_time`, `gc_time`, `enabled`, `refetch_on_mount`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
-- Rust infinite queries do not refresh on focus, reconnect, or remount when pages already exist, and they do not pause offline.
-- Infinite entries are cached in the client with a fixed `gc` of 300 seconds and `CachePolicy::NoCache`.
+- `InfiniteQueryOptions` has no `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
+- Infinite entries are cached in the client with a fixed `gc` of 300 seconds.
 - Infinite queries are never persisted by `persist_to_storage` in Rust.
 - `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages. Use `QueryClient::ensure_infinite_query_data` to reuse cached pages when present.
 

@@ -188,7 +188,7 @@ pub fn InfiniteFeed() -> impl IntoElement {
 - **Cap memory**: `maxPages: 5` / `.max_pages(5)` drops the oldest page when a 6th page arrives. Without it, both TSX and Rust grow unbounded.
 - **Non-blocking next-page error**: `isFetchNextPageError` / `is_fetch_next_page_error()` shows the failure next to the button while keeping already loaded posts visible.
 - **Refresh vs reset**: `refetch()` reloads every loaded page in order using each page's stored param. In Rust, once `max_pages` trims page 1, `refetch()` reloads only the remaining stored `page_params()` and will **not** bring back the newest posts — call `reset()` to drop back to page 1.
-- **Rust automatic refresh limits**: Rust infinite queries do not refresh on focus, reconnect, or remount when pages already exist, and they do not pause offline.
+- **Automatic refresh in Rust**: stale pages (older than `stale_time`, 60 seconds by default) reload on remount, on return from the background, and on reconnect. Page loads pause while offline.
 
 ---
 

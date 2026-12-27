@@ -121,7 +121,7 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 ### Rust
 
 > [!WARNING]
-> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"` (such as typical web/WASM release builds), throwing a query or mutation error aborts the app instead of triggering `catch_error`.
+> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"`, throwing a query or mutation error ends the app instead of triggering `catch_error`. NSH's web builds set `panic = "abort"`, so do not use `throw_on_error` in an app that ships to the web. Read `error()` and render it instead.
 
 - Call `.throw_on_error()` on `QueryConfig<T, E>` (requires `E: Debug`) or `MutationOptions<V, T, E, C>` (requires `E: Debug`).
 - Wrap the view reading the query or mutation in NSH's `catch_error(...)`.
@@ -159,6 +159,7 @@ use std::time::{Duration, SystemTime};
 
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
+use nsh_query::{QueryOptions, use_query_with};
 use nsh_testing::Headless;
 
 fn start(root: Root) -> Headless {
@@ -227,6 +228,39 @@ fn auth_refresh_loads_and_signs_out() {
     app.wait_for("text:Ada").unwrap();
     app.press("text:Sign out").unwrap();
     app.wait_for("text:Signed out").unwrap();
+}
+
+fn counted_item(requests: Signal<u32>) -> impl IntoElement {
+    let item = use_query_with::<u32, String, _, _>(
+        "testing-remount",
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
+        move |_| async move {
+            requests.update(|n| *n += 1);
+            Ok(requests.get_untracked())
+        },
+    );
+    text(move || format!("item {}", item.data().unwrap_or(0)))
+}
+
+#[component]
+pub fn RemountApp() -> impl IntoElement {
+    let requests = signal(0_u32);
+    let shown = signal(true);
+    view()
+        .child(text(move || format!("requests {}", requests.get())))
+        .child(text("toggle").on_press(move || shown.update(|s| *s = !*s)))
+        .child(when(move || shown.get(), move || counted_item(requests)))
+}
+
+#[test]
+fn a_stale_query_refetches_on_remount() {
+    let mut app = start(Root::of::<RemountApp>());
+    app.wait_for("text:item 1").unwrap();
+    app.press("text:toggle").unwrap();
+    app.run_for(Duration::from_secs(31)).unwrap();
+    app.press("text:toggle").unwrap();
+    app.wait_for("text:item 2").unwrap();
+    assert!(app.shows("requests 2"));
 }
 ```
 
@@ -349,7 +383,7 @@ TSX enables `replaceEqualDeep` by default. Rust does not assume `PartialEq`, so 
 
 - Raise `staleTime` / `stale_time` to avoid redundant focus and mount refetches on slow-changing data.
 - Set `maxPages` / `max_pages(n)` on infinite feeds. Neither TSX nor Rust caps page count by default.
-- In Rust, remember `InfiniteQueryOptions` has no `stale_time` or `gc_time` option; infinite entries live for a fixed 300 seconds after their last observer unmounts.
+- In Rust, `InfiniteQueryOptions` has no `gc_time` option; infinite entries live for a fixed 300 seconds after their last observer unmounts.
 
 ### 7. Use `useQueries` without `combine` for independent rows (TSX)
 
