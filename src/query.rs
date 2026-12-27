@@ -149,7 +149,6 @@ pub(crate) struct Fields {
     pub(crate) error_count: Memo<u32>,
     pub(crate) invalidated: Memo<bool>,
     pub(crate) core_status: Memo<gpui_query::QueryStatus>,
-    pub(crate) core_pending: Memo<bool>,
     pub(crate) retries: Memo<u32>,
     pub(crate) last_updated: Memo<Option<u64>>,
 }
@@ -178,7 +177,6 @@ impl Fields {
             error_count: computed(move || meta.with(|m| m.error_update_count)),
             invalidated: computed(move || meta.with(|m| m.invalidated)),
             core_status: computed(move || resource.with(|r| r.status())),
-            core_pending: computed(move || resource.with(|r| r.is_pending())),
             retries: computed(move || resource.with(|r| r.retry_count())),
             last_updated: computed(move || resource.with(|r| r.last_updated_at_ms())),
         }
@@ -955,6 +953,13 @@ impl<T: 'static, E: 'static> Query<T, E> {
     {
         let entry = self.entry();
         entry.fields.error_key.get();
+        if let Some(message) = self.throw
+            && entry.fields.outcome.get() == Outcome::Error
+            && !entry.fields.fetching.get()
+            && let Some(text) = entry.resource.with_untracked(|r| r.error().map(message))
+        {
+            panic!("{text}");
+        }
         entry.resource.with_untracked(|r| r.error().cloned())
     }
 
@@ -975,7 +980,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
     }
 
     pub fn is_pending(&self) -> bool {
-        self.entry().fields.core_pending.get()
+        self.status_v5() == Status::Pending
     }
 
     pub fn is_fetching(&self) -> bool {
@@ -1344,15 +1349,15 @@ where
 
     cleanup(move || released.get().release());
 
-    let in_background = config.options.refetch_interval_in_background;
-    if let Some(every) = config.options.refetch_interval {
+    let in_background = first_config.options.refetch_interval_in_background;
+    if let Some(every) = first_config.options.refetch_interval {
         drop(set_interval(every, move || {
             if in_background || focus_manager().is_focused() {
                 current.get_untracked().fetch(QueryFetchMode::Force);
             }
         }));
     }
-    if let Some(next_delay) = config.options.refetch_interval_fn.clone() {
+    if let Some(next_delay) = first_config.options.refetch_interval_fn.clone() {
         drop(spawn(async move {
             while let Some(delay) = next_delay() {
                 timer(delay).await;
@@ -1365,8 +1370,8 @@ where
         }));
     }
 
-    if config.options.refetch_on_foreground != RefetchTrigger::Never {
-        let trigger = config.options.refetch_on_foreground;
+    if first_config.options.refetch_on_foreground != RefetchTrigger::Never {
+        let trigger = first_config.options.refetch_on_foreground;
         let was = stored(untracked(|| focus_manager().is_focused()));
         effect(move || {
             let now = focus_manager().is_focused();

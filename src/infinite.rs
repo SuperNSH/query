@@ -907,17 +907,7 @@ impl QueryClient {
             entry.fetch_next();
         }
         entry.wait_idle().await;
-        let pages = entry
-            .resource
-            .with_untracked(|r| r.pages().iter().cloned().collect::<Vec<_>>());
-        if !pages.is_empty() {
-            return Ok(pages);
-        }
-        let error = entry.resource.with_untracked(|r| r.error().cloned());
-        Err(match error {
-            Some(error) => FetchQueryError::Failed(error),
-            None => FetchQueryError::Cancelled,
-        })
+        settled_infinite(entry)
     }
 
     pub async fn infinite_query<P, T, E, F, Fut>(
@@ -956,16 +946,29 @@ impl QueryClient {
         entry.set_fetcher(fetcher);
         entry.refetch_all();
         entry.wait_idle().await;
-        let pages = entry
-            .resource
-            .with_untracked(|r| r.pages().iter().cloned().collect::<Vec<_>>());
-        if !pages.is_empty() {
-            return Ok(pages);
-        }
+        settled_infinite(entry)
+    }
+}
+
+fn settled_infinite<P: Clone + 'static, T: 'static, E: Clone + 'static>(
+    entry: InfEntry<P, T, E>,
+) -> Result<Vec<Arc<T>>, FetchQueryError<E>> {
+    if entry.meta.with_untracked(|m| m.outcome) == Outcome::Error {
         let error = entry.resource.with_untracked(|r| r.error().cloned());
-        Err(match error {
+        return Err(match error {
             Some(error) => FetchQueryError::Failed(error),
             None => FetchQueryError::Cancelled,
-        })
+        });
     }
+    let pages = entry
+        .resource
+        .with_untracked(|r| r.pages().iter().cloned().collect::<Vec<_>>());
+    if !pages.is_empty() {
+        return Ok(pages);
+    }
+    let error = entry.resource.with_untracked(|r| r.error().cloned());
+    Err(match error {
+        Some(error) => FetchQueryError::Failed(error),
+        None => FetchQueryError::Cancelled,
+    })
 }

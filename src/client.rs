@@ -1,6 +1,7 @@
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
+use std::fmt::Write;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
 
@@ -140,14 +141,22 @@ pub fn hash_key(key: &QueryKey) -> String {
         .parts()
         .iter()
         .map(|part| {
-            let escaped: String = part
-                .chars()
-                .flat_map(|c| match c {
-                    '"' => vec!['\\', '"'],
-                    '\\' => vec!['\\', '\\'],
-                    c => vec![c],
-                })
-                .collect();
+            let mut escaped = String::with_capacity(part.len());
+            for c in part.chars() {
+                match c {
+                    '"' => escaped.push_str("\\\""),
+                    '\\' => escaped.push_str("\\\\"),
+                    '\u{08}' => escaped.push_str("\\b"),
+                    '\u{0C}' => escaped.push_str("\\f"),
+                    '\n' => escaped.push_str("\\n"),
+                    '\r' => escaped.push_str("\\r"),
+                    '\t' => escaped.push_str("\\t"),
+                    c if c < ' ' => {
+                        let _ = write!(escaped, "\\u{:04x}", c as u32);
+                    }
+                    c => escaped.push(c),
+                }
+            }
             format!("\"{escaped}\"")
         })
         .collect();
@@ -374,9 +383,18 @@ impl QueryClient {
 
     pub fn clear(&self) {
         self.remove_queries(QueryFilters::default());
-        self.0
-            .with_untracked(|store| store.mutations.borrow_mut().clear());
+        let removed: Vec<MutationState> = self.0.with_untracked(|store| {
+            store
+                .mutations
+                .borrow_mut()
+                .drain(..)
+                .map(|(_, m)| m.state())
+                .collect()
+        });
         self.touch();
+        for state in removed {
+            self.emit_mutation(MutationCacheEvent::Removed(state));
+        }
     }
 
     pub fn get_query_state(&self, key: impl Into<QueryKey>) -> Option<QueryState> {

@@ -72,10 +72,13 @@ type Mutator<V, T, E> = Rc<dyn Fn(V, QuerySignal) -> Pin<Box<dyn Future<Output =
 
 pub struct MutationOptions<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     retry: RetryPolicy,
+    retry_set: bool,
     retry_delay: Option<RetryDelayFn<E>>,
     throw: Option<fn(&E) -> String>,
     network: NetworkMode,
+    network_set: bool,
     gc: Duration,
+    gc_set: bool,
     mutation_key: Option<QueryKey>,
     scope: Option<String>,
     invalidates: Vec<QueryKey>,
@@ -92,10 +95,13 @@ impl<V, T, E> Default for MutationOptions<V, T, E, ()> {
     fn default() -> Self {
         Self {
             retry: RetryPolicy::no_retries(),
+            retry_set: false,
             retry_delay: None,
             throw: None,
             network: NetworkMode::Online,
+            network_set: false,
             gc: Duration::from_secs(300),
+            gc_set: false,
             mutation_key: None,
             scope: None,
             invalidates: Vec::new(),
@@ -121,10 +127,13 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
     ) -> MutationOptions<V, T, E, C> {
         MutationOptions {
             retry: self.retry,
+            retry_set: self.retry_set,
             retry_delay: self.retry_delay,
             throw: self.throw,
             network: self.network,
+            network_set: self.network_set,
             gc: self.gc,
+            gc_set: self.gc_set,
             mutation_key: self.mutation_key,
             scope: self.scope,
             invalidates: self.invalidates,
@@ -142,6 +151,7 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
 impl<V, T, E, C> MutationOptions<V, T, E, C> {
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
+        self.retry_set = true;
         self
     }
 
@@ -160,11 +170,13 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
 
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network = mode;
+        self.network_set = true;
         self
     }
 
     pub fn gc_time(mut self, after: Duration) -> Self {
         self.gc = after;
+        self.gc_set = true;
         self
     }
 
@@ -767,17 +779,19 @@ where
     if let Some(key) = options.mutation_key.clone()
         && let Some(defaults) = client.mutation_defaults_for(&key)
     {
-        if options.retry == RetryPolicy::no_retries()
+        if !options.retry_set
             && let Some(retry) = defaults.retry
         {
             options.retry = retry;
         }
-        if options.network == NetworkMode::Online
+        if !options.network_set
             && let Some(network) = defaults.network_mode
         {
             options.network = network;
         }
-        if let Some(gc) = defaults.gc_time {
+        if !options.gc_set
+            && let Some(gc) = defaults.gc_time
+        {
             options.gc = gc;
         }
     }
