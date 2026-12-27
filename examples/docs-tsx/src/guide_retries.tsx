@@ -1,5 +1,7 @@
-import { Text } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 class HttpError extends Error {
   constructor(readonly status: number) {
@@ -7,7 +9,7 @@ class HttpError extends Error {
   }
 }
 
-export function ResilientProfile(props: { id: string }) {
+function ResilientProfile(props: { id: string }) {
   const profile = createQuery<{ name: string }, HttpError>(() => ({
     queryKey: ["profile", props.id],
     queryFn: async ({ signal }) => {
@@ -27,3 +29,9 @@ export function ResilientProfile(props: { id: string }) {
     </Text>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ResilientProfile id="1" />
+  </QueryClientProvider>
+));

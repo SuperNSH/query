@@ -1,5 +1,7 @@
-import { Text, View } from "nsh";
-import { createQuery, useQueryClient } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider, useQueryClient } from "nsh-query";
+
+const client = new QueryClient();
 
 interface User {
   id: string;
@@ -12,7 +14,7 @@ async function fetchUser(id: string, signal: AbortSignal): Promise<User> {
   return res.json() as Promise<User>;
 }
 
-export function UserProfile(props: { id: string }) {
+function UserProfile(props: { id: string }) {
   const client = useQueryClient();
   const user = createQuery<User, Error>(() => ({
     queryKey: ["users", props.id],
@@ -28,3 +30,9 @@ export function UserProfile(props: { id: string }) {
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <UserProfile id="1" />
+  </QueryClientProvider>
+));

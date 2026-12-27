@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
 const client = new QueryClient();
@@ -6,11 +6,11 @@ const client = new QueryClient();
 function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/todos", { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      }),
+    queryFn: async ({ signal }) => {
+      const res = await fetch("https://api.example.com/todos", { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<string[]>;
+    },
     staleTime: 30_000,
   }));
 
@@ -24,10 +24,8 @@ function TodoList() {
   );
 }
 
-export function QuickStartFetchApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoList />
+  </QueryClientProvider>
+));

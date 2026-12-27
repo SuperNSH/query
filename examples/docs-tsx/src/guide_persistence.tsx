@@ -1,5 +1,6 @@
-import type { JSX } from "nsh";
+import { type JSX, mount, Text, View } from "nsh";
 import {
+  createQuery,
   createStoragePersister,
   PersistQueryClientProvider,
   QueryClient,
@@ -18,7 +19,7 @@ const persister = createStoragePersister({
   throttleTime: 1000,
 });
 
-export function PersistedRoot(props: { children?: JSX.Element }) {
+function PersistedRoot(props: { children?: JSX.Element }) {
   return (
     <PersistQueryClientProvider
       client={client}
@@ -32,3 +33,26 @@ export function PersistedRoot(props: { children?: JSX.Element }) {
     </PersistQueryClientProvider>
   );
 }
+
+function CachedTodos() {
+  const todos = createQuery<string[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => r.json() as Promise<string[]>),
+    staleTime: 60_000,
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      {todos.data?.map((title) => (
+        <Text>{title}</Text>
+      ))}
+    </View>
+  );
+}
+
+mount(() => (
+  <PersistedRoot>
+    <CachedTodos />
+  </PersistedRoot>
+));

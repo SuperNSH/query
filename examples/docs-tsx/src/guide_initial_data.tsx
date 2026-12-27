@@ -1,12 +1,14 @@
-import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 interface Article {
   id: string;
   title: string;
 }
 
-export function ArticleInitialDataView(props: { id: string; seededAt: number }) {
+function ArticleInitialDataView(props: { id: string; seededAt: number }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -25,3 +27,9 @@ export function ArticleInitialDataView(props: { id: string; seededAt: number }) 
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ArticleInitialDataView id="1" seededAt={Date.now()} />
+  </QueryClientProvider>
+));

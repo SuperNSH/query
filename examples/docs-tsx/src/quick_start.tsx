@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
 const client = new QueryClient();
@@ -20,10 +20,8 @@ function TodoList() {
   );
 }
 
-export function QuickStartApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoList />
+  </QueryClientProvider>
+));

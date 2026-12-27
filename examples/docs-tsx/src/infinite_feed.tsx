@@ -4,6 +4,7 @@ import {
   type InfiniteData,
   QueryClient,
   QueryClientProvider,
+  useQueryClient,
 } from "nsh-query";
 
 interface Post {
@@ -19,7 +20,8 @@ interface FeedPage {
 const API = "https://api.example.com";
 const queryClient = new QueryClient();
 
-export function InfiniteFeed() {
+function InfiniteFeed() {
+  const client = useQueryClient();
   const feed = createInfiniteQuery<
     FeedPage,
     Error,
@@ -46,7 +48,7 @@ export function InfiniteFeed() {
   return (
     <View class="flex-1 gap-3 p-4">
       <View class="flex-row gap-3">
-        <Text role="button" testID="refresh-feed" onPress={() => void feed.refetch()}>
+        <Text role="button" testID="refresh-feed" onPress={() => void client.resetQueries({ queryKey: ["feed"] })}>
           Refresh
         </Text>
         <Text>{feed.isRefetching ? "Refreshing..." : `${items().length} posts`}</Text>
@@ -81,10 +83,8 @@ export function InfiniteFeed() {
   );
 }
 
-export function mountInfiniteFeed() {
-  mount(() => (
-    <QueryClientProvider client={queryClient}>
-      <InfiniteFeed />
-    </QueryClientProvider>
-  ));
-}
+mount(() => (
+  <QueryClientProvider client={queryClient}>
+    <InfiniteFeed />
+  </QueryClientProvider>
+));

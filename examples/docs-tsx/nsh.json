@@ -3,7 +3,7 @@
   "id": "dev.supernsh.query.docs",
   "version": "0.1.0",
   "build": 1,
-  "entry": "App.tsx",
+  "entry": "src/quick_start.tsx",
   "capabilities": {
     "network": { "hosts": ["api.example.com"] },
     "statusBar": true,

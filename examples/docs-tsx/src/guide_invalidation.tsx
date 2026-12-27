@@ -1,12 +1,20 @@
-import { Text } from "nsh";
-import { createMutation, useQueryClient } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import {
+  createMutation,
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "nsh-query";
+
+const client = new QueryClient();
 
 interface Todo {
   id: string;
   title: string;
 }
 
-export function AddAndPatchTodo() {
+function AddAndPatchTodo() {
   const client = useQueryClient();
 
   const add = createMutation<Todo, Error, string>(() => ({
@@ -28,3 +36,26 @@ export function AddAndPatchTodo() {
     </Text>
   );
 }
+
+function TodoScreen() {
+  const todos = createQuery<Todo[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => r.json() as Promise<Todo[]>),
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      <AddAndPatchTodo />
+      {todos.data?.map((todo) => (
+        <Text>{todo.title}</Text>
+      ))}
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoScreen />
+  </QueryClientProvider>
+));

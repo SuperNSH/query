@@ -1,7 +1,9 @@
-import { Text } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
-export function LiveMetrics() {
+const client = new QueryClient();
+
+function LiveMetrics() {
   const metrics = createQuery<{ activeUsers: number }>(() => ({
     queryKey: ["metrics"],
     queryFn: ({ signal }) =>
@@ -18,3 +20,9 @@ export function LiveMetrics() {
 
   return <Text>{`${metrics.data?.activeUsers ?? 0} active`}</Text>;
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <LiveMetrics />
+  </QueryClientProvider>
+));

@@ -16,7 +16,7 @@ interface SearchResult {
 const API = "https://api.example.com";
 const queryClient = new QueryClient();
 
-export function DebouncedSearch() {
+function DebouncedSearch() {
   const input = signal("");
   const debounced = signal("");
 
@@ -66,10 +66,8 @@ export function DebouncedSearch() {
   );
 }
 
-export function mountDebouncedSearch() {
-  mount(() => (
-    <QueryClientProvider client={queryClient}>
-      <DebouncedSearch />
-    </QueryClientProvider>
-  ));
-}
+mount(() => (
+  <QueryClientProvider client={queryClient}>
+    <DebouncedSearch />
+  </QueryClientProvider>
+));

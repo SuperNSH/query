@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { QueryClient, QueryClientProvider, createQuery } from "nsh-query";
 
 const client = new QueryClient();
@@ -17,10 +17,8 @@ function Todos() {
   );
 }
 
-export function TodosScreen() {
-  return (
-    <QueryClientProvider client={client}>
-      <Todos />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <Todos />
+  </QueryClientProvider>
+));

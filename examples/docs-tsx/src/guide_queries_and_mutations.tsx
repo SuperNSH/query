@@ -1,7 +1,15 @@
-import { Text } from "nsh";
-import { createMutation, useQueryClient } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import {
+  createMutation,
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "nsh-query";
 
-export function AddTodoButton() {
+const client = new QueryClient();
+
+function AddTodoButton() {
   const queryClient = useQueryClient();
 
   const addTodo = createMutation<unknown, Error, string>(() => ({
@@ -22,3 +30,26 @@ export function AddTodoButton() {
     </Text>
   );
 }
+
+function TodoScreen() {
+  const todos = createQuery<string[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => r.json() as Promise<string[]>),
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      <AddTodoButton />
+      {todos.data?.map((title) => (
+        <Text>{title}</Text>
+      ))}
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoScreen />
+  </QueryClientProvider>
+));

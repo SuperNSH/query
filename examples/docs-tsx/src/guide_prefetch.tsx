@@ -1,12 +1,20 @@
-import { Text } from "nsh";
-import { createQuery, usePrefetchQuery, useQueryClient } from "nsh-query";
+import { mount, Text } from "nsh";
+import {
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  usePrefetchQuery,
+  useQueryClient,
+} from "nsh-query";
+
+const client = new QueryClient();
 
 interface Article {
   id: string;
   title: string;
 }
 
-export function ArticleListItem(props: { id: string }) {
+function ArticleListItem(props: { id: string }) {
   const client = useQueryClient();
 
   usePrefetchQuery(() => ({
@@ -44,3 +52,9 @@ export function ArticleListItem(props: { id: string }) {
     </Text>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ArticleListItem id="1" />
+  </QueryClientProvider>
+));

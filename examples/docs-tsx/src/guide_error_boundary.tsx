@@ -1,9 +1,13 @@
-import { ErrorBoundary, Text, View } from "nsh";
+import { ErrorBoundary, mount, Text, View } from "nsh";
 import {
   createQuery,
+  QueryClient,
+  QueryClientProvider,
   QueryErrorResetBoundary,
   useQueryErrorResetBoundary,
 } from "nsh-query";
+
+const client = new QueryClient();
 
 function UserPanel() {
   const user = createQuery<{ name: string }, Error>(() => ({
@@ -17,16 +21,7 @@ function UserPanel() {
     throwOnError: true,
   }));
 
-  return user.isError ? (
-    <View class="gap-2">
-      <Text>{user.error.message}</Text>
-      <Text role="button" onPress={() => void user.refetch()}>
-        Retry
-      </Text>
-    </View>
-  ) : (
-    <Text>{user.data?.name ?? "Loading..."}</Text>
-  );
+  return <Text>{user.data?.name ?? "Loading..."}</Text>;
 }
 
 function RetryButton(props: { reset: () => void }) {
@@ -44,7 +39,7 @@ function RetryButton(props: { reset: () => void }) {
   );
 }
 
-export function ProfileWithBoundary() {
+function ProfileWithBoundary() {
   return (
     <QueryErrorResetBoundary>
       <ErrorBoundary
@@ -60,3 +55,9 @@ export function ProfileWithBoundary() {
     </QueryErrorResetBoundary>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ProfileWithBoundary />
+  </QueryClientProvider>
+));

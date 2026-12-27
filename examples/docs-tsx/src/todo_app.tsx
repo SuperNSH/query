@@ -143,7 +143,7 @@ function TodoRow(props: {
   );
 }
 
-export function TodoApp() {
+function TodoApp() {
   const client = useQueryClient();
   const draft = signal("");
   const editingId = signal<string | null>(null);
@@ -217,10 +217,8 @@ export function TodoApp() {
   );
 }
 
-export function mountTodoApp() {
-  mount(() => (
-    <QueryClientProvider client={queryClient}>
-      <TodoApp />
-    </QueryClientProvider>
-  ));
-}
+mount(() => (
+  <QueryClientProvider client={queryClient}>
+    <TodoApp />
+  </QueryClientProvider>
+));

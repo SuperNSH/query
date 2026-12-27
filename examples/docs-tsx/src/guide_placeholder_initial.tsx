@@ -1,12 +1,14 @@
-import { Text, View } from "nsh";
-import { createQuery, keepPreviousData } from "nsh-query";
+import { mount, signal, Text, View } from "nsh";
+import { createQuery, keepPreviousData, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 interface Article {
   id: string;
   title: string;
 }
 
-export function ArticleView(props: { id: string }) {
+function ArticleView(props: { id: string }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -24,3 +26,22 @@ export function ArticleView(props: { id: string }) {
     </View>
   );
 }
+
+function ArticleScreen() {
+  const id = signal("1");
+
+  return (
+    <View class="gap-2 p-4">
+      <ArticleView id={id()} />
+      <Text role="button" onPress={() => id.set("2")}>
+        Next article
+      </Text>
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ArticleScreen />
+  </QueryClientProvider>
+));

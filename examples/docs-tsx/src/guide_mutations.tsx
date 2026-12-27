@@ -1,7 +1,9 @@
-import { Text, View } from "nsh";
-import { createMutation } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createMutation, QueryClient, QueryClientProvider } from "nsh-query";
 
-export function RenameUser(props: { id: string }) {
+const client = new QueryClient();
+
+function RenameUser(props: { id: string }) {
   const rename = createMutation<{ name: string }, Error, string>(() => ({
     mutationFn: (name) =>
       fetch(`https://api.example.com/users/${props.id}`, {
@@ -27,3 +29,9 @@ export function RenameUser(props: { id: string }) {
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <RenameUser id="1" />
+  </QueryClientProvider>
+));

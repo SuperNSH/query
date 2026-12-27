@@ -1,5 +1,7 @@
-import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 interface Profile {
   id: string;
@@ -7,7 +9,7 @@ interface Profile {
   bio: string;
 }
 
-export function ProfileNameOnly(props: { id: string }) {
+function ProfileNameOnly(props: { id: string }) {
   const name = createQuery<Profile, Error, string>(() => ({
     queryKey: ["profile", props.id],
     queryFn: ({ signal }) =>
@@ -24,3 +26,9 @@ export function ProfileNameOnly(props: { id: string }) {
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ProfileNameOnly id="1" />
+  </QueryClientProvider>
+));
