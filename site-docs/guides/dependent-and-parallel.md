@@ -111,6 +111,17 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
             settings.data().unwrap_or_else(|| "...".to_owned())
         }))
 }
+
+#[component]
+pub fn ProjectsScreen() -> impl IntoElement {
+    let user_id = signal(None::<String>);
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(text("Load user").on_press(move || user_id.set(Some("1".to_owned()))))
+        .child(user_projects(user_id))
+}
 ```
 
 ## Dependent and conditional queries
@@ -127,7 +138,7 @@ If you want to observe a cache entry and **never** fetch automatically (even whe
 
 ## Parallel queries
 
-- **TSX (`createQueries` / `useQueries`)**: accepts an array of independent query options (each with its own `queryKey` and `queryFn`). Without `combine`, it returns an array-like proxy where `results[i].field` tracks only that index and field. With `combine`, `combine` must return an **object or array** (not a primitive such as a `number` or `string`), and reads subscribe to the whole combined result. The presence of `combine` is read once when the hook is called.
+- **TSX (`createQueries` / `useQueries`)**: accepts an array of independent query options (each with its own `queryKey` and `queryFn`). Without `combine`, it returns an array-like proxy where `results[i].field` tracks only that index and field. With `combine`, `combine` must return an **object or array** (a primitive such as a `number` or `string` throws `ERR_NSH_QUERY_COMBINE_VALUE`), and reads subscribe to the whole combined result. The presence of `combine` is read once when the hook is called.
 - **Rust (`use_queries` / `use_queries_combined`)**: accepts `Vec<(K, QueryOptions)>` and one shared fetcher that inspects `context.key`. Each `Query<T, E>` in the returned `Vec` is tracked independently. Use `use_queries_combined` to derive a `Memo<R>` across all results.
 
 ## Next steps

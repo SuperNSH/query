@@ -1,6 +1,6 @@
 ---
 title: Offline and Network Mode
-summary: Pause queries and mutations offline, report connectivity changes manually, and resume paused writes.
+summary: Connect the device network, pause queries and mutations offline, and resume paused writes.
 ---
 
 <!-- sample-pair: examples/docs-tsx/src/guide_offline.tsx | examples/docs-rust/src/guide_offline.rs -->
@@ -61,49 +61,60 @@ mount(() => (
 ```
 ```rust
 use nsh_core::prelude::*;
-use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
+use nsh_query::{MutationOptions, online_manager, query_client, use_mutation_with, use_query};
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
-    let notes = use_query_with::<Vec<String>, String, _, _>(
-        "notes",
-        QueryOptions::new().network_mode(NetworkMode::Online),
-        |_ctx| async { Ok(vec!["Saved note".to_owned()]) },
+    effect(|| {
+        let online = network().online();
+        online_manager().set_online(online);
+        if online {
+            query_client().resume_paused_mutations();
+        }
+    });
+
+    let notes = use_query::<Vec<String>, String, _, _>("notes", |_ctx| async {
+        Ok(vec!["Saved note".to_owned()])
+    });
+    let add = use_mutation_with::<String, (), String, _, _>(
+        MutationOptions::new().invalidates("notes"),
+        |_body, _signal| async { Ok(()) },
     );
 
     view()
         .gap_2()
-        .child(text(move || {
-            if notes.is_paused() {
-                "Paused while offline".to_owned()
+        .p_4()
+        .child(text(|| {
+            if network().online() {
+                "Online"
             } else {
-                format!("{} notes", notes.with(|n| n.map_or(0, Vec::len)))
+                "Offline"
             }
         }))
-        .child(text("Go offline").on_press(|| online_manager().set_online(false)))
-        .child(text("Go online").on_press(|| {
-            online_manager().set_online(true);
-            query_client().resume_paused_mutations();
+        .child(text(move || {
+            format!("{} notes", notes.with(|list| list.map_or(0, Vec::len)))
         }))
+        .child(text(move || {
+            if add.is_paused() {
+                "Will be sent when back online"
+            } else if notes.is_paused() {
+                "Waiting for network"
+            } else {
+                ""
+            }
+        }))
+        .child(text("Add note").on_press(move || add.mutate("New note".to_owned())))
+        .child(text("Refresh").on_press(move || notes.refetch()))
 }
 ```
 
 ## Online state is manual
 
-In both TSX and Rust, `onlineManager.isOnline()` / `online_manager().is_online()` starts as `true` and stays `true` until your app calls `onlineManager.setOnline(false)` / `online_manager().set_online(false)`. `nsh-query` does **not** automatically subscribe to NSH's network status API.
+`onlineManager.isOnline()` / `online_manager().is_online()` starts as `true` and stays `true` until your app calls `onlineManager.setOnline(false)` / `online_manager().set_online(false)`. `nsh-query` does not subscribe to the device network on its own.
 
-In TSX, you can wire NSH's reactive `network().online` into `onlineManager` once at your app root:
+Both screens above connect it once: an effect reads NSH `network()` and passes `online` on. Put the same effect at your app root.
 
-```text
-import { effect, network } from "nsh";
-import { onlineManager } from "nsh-query";
-
-effect(() => {
-  onlineManager.setOnline(network().online);
-});
-```
-
-In Rust, updating `online_manager().set_online(...)` remains manual from your app's connectivity listener.
+NSH reports the network on iOS, macOS, Android and the web. On Linux and Windows it stays `Unknown`, which counts as online, so queries do not pause there. See [NSH `network()`](https://docs.rs/nsh-core/0.11.1/nsh_core/element/fn.network.html).
 
 ## The three network modes
 

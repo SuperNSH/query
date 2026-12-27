@@ -93,6 +93,11 @@ pub fn article_list_item(id: String) -> impl IntoElement {
         });
     })
 }
+
+#[component]
+pub fn ArticleList() -> impl IntoElement {
+    article_list_item("1".to_owned())
+}
 ```
 
 ## Prefetch hooks

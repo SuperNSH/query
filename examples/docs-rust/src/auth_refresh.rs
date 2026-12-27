@@ -14,6 +14,7 @@ pub struct AuthError {
 struct Session {
     token: Rc<RefCell<Option<String>>>,
     epoch: Rc<Cell<u64>>,
+    signed_out: Signal<bool>,
 }
 
 fn get_me(session: &Session) -> Result<String, AuthError> {
@@ -26,7 +27,7 @@ fn get_me(session: &Session) -> Result<String, AuthError> {
 async fn refresh_token(session: &Session) -> Result<(), AuthError> {
     let epoch = session.epoch.get();
     timer(Duration::from_millis(50)).await;
-    if epoch != session.epoch.get() {
+    if session.signed_out.get_untracked() || epoch != session.epoch.get() {
         return Err(AuthError { status: 401 });
     }
     *session.token.borrow_mut() = Some("fresh".to_owned());
@@ -46,11 +47,12 @@ async fn fetch_with_auth(session: Session) -> Result<String, AuthError> {
 #[component]
 pub fn AuthenticatedProfile() -> impl IntoElement {
     let client = query_client();
+    let signed_out = signal(false);
     let session = Session {
         token: Rc::new(RefCell::new(Some("expired".to_owned()))),
         epoch: Rc::new(Cell::new(0)),
+        signed_out,
     };
-    let signed_out = signal(false);
 
     let config = QueryConfig::<String, AuthError>::from(
         QueryOptions::new().enabled(move || !signed_out.get()),

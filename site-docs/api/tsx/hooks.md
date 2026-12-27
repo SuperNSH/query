@@ -59,7 +59,7 @@ Covers hooks re-exported from `tsx/index.ts`. Query, mutation, prefetch, and cac
 - `useQueries(options, queryClient?)` / alias `createQueries`
   - `options`: `UseQueriesOptions<T, TCombinedResult>` (`{ queries, combine? }`) or accessor.
   - Without `combine`: returns an array-like proxy with one memo per index and field.
-  - With `combine`: returns a `Proxy` wrapping the whole combined value — `combine` **must return an object or array, not a primitive** (JavaScript `Proxy` / `Reflect` traps fail on primitive values).
+  - With `combine`: returns a `Proxy` wrapping the whole combined value — `combine` **must return an object or array**. A primitive throws `NshQueryError(ERR_NSH_QUERY_COMBINE_VALUE)`; wrap it, for example `{ total }`.
   - Checks `suspense: true` (throws `NshQueryError(ERR_NSH_QUERY_NO_SUSPENSE)`) and `throwOnError` reactively.
   - Presence of `combine` is read once when the hook is called.
 

@@ -27,7 +27,7 @@ In TSX, `nsh-query` runs unmodified `@tanstack/query-core` 5.107.1:
 - **Client is read once per component**: changing the `client` prop or accessor later does not rebind an existing hook.
 - **`useQueries` `combine` presence is read once**: switching between combined and uncombined shapes requires a new component.
 - **`mutate` never rejects**: the adapter attaches `.catch(noop)`. Use `mutateAsync` when you need a promise.
-- **Adapter errors carry codes**: `NshQueryError` has a `code` property (`ERR_NSH_QUERY_NO_CLIENT`, `ERR_NSH_QUERY_NO_SUSPENSE`).
+- **Adapter errors carry codes**: `NshQueryError` has a `code` property (`ERR_NSH_QUERY_NO_CLIENT`, `ERR_NSH_QUERY_NO_SUSPENSE`, `ERR_NSH_QUERY_COMBINE_VALUE`).
 - **`StoragePersisterOptions` shadows core's type**: the exported `StoragePersisterOptions` is `createStoragePersister`'s options (without `storage`), shadowing the type of the same name from `@tanstack/query-persist-client-core`.
 
 ## Two classic React-to-NSH traps

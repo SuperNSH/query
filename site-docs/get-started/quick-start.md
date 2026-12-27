@@ -3,7 +3,7 @@ title: Quick Start
 summary: Build a working cached query screen from scratch in TSX and Rust.
 ---
 
-Start with a cached query that returns inline data in both TSX and Rust (to run standalone, mount with `mount(QuickStartApp)` in TSX or `Root::of::<TodoList>()` in Rust):
+Start with a cached query that returns inline data. Each file is a whole app: it runs as it is, with no server.
 
 <!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
 ```tsx
@@ -61,9 +61,49 @@ pub fn TodoList() -> impl IntoElement {
 }
 ```
 
+To run the TSX file, save it as the app's entry and run `nsh run`. For Rust, put the component in `src/quick_start.rs` of a crate named `docs-rust` (or change the path to yours), add the platform crates, and start it from `src/main.rs`:
+
+<!-- sample: examples/docs-rust/src/main.rs -->
+```rust
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+#[cfg(target_os = "linux")]
+use nsh_platform_linux as platform;
+#[cfg(target_os = "macos")]
+use nsh_platform_macos as platform;
+#[cfg(target_os = "windows")]
+use nsh_platform_windows as platform;
+
+fn main() -> impl std::process::Termination {
+    platform::run_app(
+        platform::AppSource::Rust(platform::Root::of::<docs_rust::quick_start::TodoList>()),
+        platform::AppOptions {
+            title: "nsh-query".to_owned(),
+            size: (480, 320),
+            ..Default::default()
+        },
+    )
+}
+```
+
+```toml
+[dependencies]
+nsh-core = "0.11.1"
+nsh-query = { git = "https://github.com/SuperNSH/query" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "0.11.1", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "0.11.1", default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "0.11.1", default-features = false }
+```
+
 ## Step 2: Fetch from an API (TSX)
 
-Replace the inline return value with `fetch` and forward `signal` so cancelled or unmounted queries abort cleanly:
+Replace the inline value with `fetch`. Replace `https://api.example.com/todos` with your URL. It must answer a JSON array of strings, for example `["Ship docs", "Verify samples"]`. Pass `signal` on so a cancelled or unmounted query stops the request:
 
 <!-- sample: examples/docs-tsx/src/quick_start_fetch.tsx -->
 ```tsx
@@ -75,11 +115,11 @@ const client = new QueryClient();
 function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: async ({ signal }) => {
-      const res = await fetch("https://api.example.com/todos", { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<string[]>;
-    },
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }),
     staleTime: 30_000,
   }));
 

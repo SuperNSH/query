@@ -88,15 +88,18 @@ mount(() => (
 ```rust
 use std::time::Duration;
 
+use nsh_core::element::input;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, use_query_by};
 
-pub fn debounced_search(input: Signal<String>) -> impl IntoElement {
+#[component]
+pub fn DebouncedSearch() -> impl IntoElement {
+    let query = signal(String::new());
     let debounced = signal(String::new());
     let pending_timer: Stored<Option<Spawned<()>>> = stored(None);
 
     effect(move || {
-        let term = input.get().trim().to_owned();
+        let term = query.get().trim().to_owned();
         if let Some(prev) = pending_timer.with(|slot| slot.take()) {
             prev.cancel();
         }
@@ -122,20 +125,30 @@ pub fn debounced_search(input: Signal<String>) -> impl IntoElement {
         },
     );
 
-    view().gap_2().p_4().child(text(move || {
-        if debounced.get().is_empty() {
-            "Type to search".to_owned()
-        } else if results.is_placeholder_data() {
-            "Updating results...".to_owned()
-        } else if let Some(err) = results.error() {
-            format!("Error: {err}")
-        } else {
-            results.with(|items| match items {
-                None => "Searching...".to_owned(),
-                Some(list) => list.join(", "),
-            })
-        }
-    }))
+    view()
+        .gap_2()
+        .p_4()
+        .child(
+            input()
+                .test_id("search")
+                .placeholder("Search...")
+                .value(query)
+                .on_change(move |value: &str| query.set(value.to_owned())),
+        )
+        .child(text(move || {
+            if debounced.get().is_empty() {
+                "Type to search".to_owned()
+            } else if results.is_placeholder_data() {
+                "Updating results...".to_owned()
+            } else if let Some(err) = results.error() {
+                format!("Error: {err}")
+            } else {
+                results.with(|items| match items {
+                    None => "Searching...".to_owned(),
+                    Some(list) => list.join(", "),
+                })
+            }
+        }))
 }
 ```
 

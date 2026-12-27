@@ -3,7 +3,88 @@ title: Testing with a Manual Clock
 summary: Test stale times, retries, GC timers, debouncing, and offline flows deterministically without real network or real time.
 ---
 
-<!-- sample-pair: examples/docs-tsx/tests/guide_testing.test.tsx | examples/docs-rust/tests/docs.rs -->
+The test below opens a screen, hides it and shows it again. While the data is fresh the screen reuses it. After 31 seconds it is stale, so showing the screen sends a second request.
+
+The screen:
+
+<!-- sample-pair: examples/docs-tsx/src/guide_testing_screen.tsx | examples/docs-rust/src/guide_testing_screen.rs -->
+```tsx
+import { mount, signal, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
+
+function Todos() {
+  const todos = createQuery<string[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => r.json() as Promise<string[]>),
+    staleTime: 30_000,
+  }));
+
+  return <Text>{todos.data?.join(", ") ?? "Loading..."}</Text>;
+}
+
+function TestingScreen() {
+  const shown = signal(true);
+
+  return (
+    <View class="gap-2 p-4">
+      <Text role="button" onPress={() => shown.set(!shown())}>
+        {shown() ? "Hide" : "Show"}
+      </Text>
+      {shown() ? <Todos /> : null}
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TestingScreen />
+  </QueryClientProvider>
+));
+```
+```rust
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use nsh_core::prelude::*;
+use nsh_query::{QueryOptions, use_query_with};
+
+static REQUESTS: AtomicUsize = AtomicUsize::new(0);
+
+#[component]
+pub fn Todos() -> impl IntoElement {
+    let todos = use_query_with::<String, String, _, _>(
+        "todos",
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
+        |_ctx| async {
+            let request = REQUESTS.fetch_add(1, Ordering::SeqCst) + 1;
+            Ok(format!("item-{request}"))
+        },
+    );
+
+    text(move || todos.data().unwrap_or_else(|| "Loading...".to_owned()))
+}
+
+#[component]
+pub fn TestingScreen() -> impl IntoElement {
+    let shown = signal(true);
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(
+            text(move || if shown.get() { "Hide" } else { "Show" })
+                .on_press(move || shown.set(!shown.get_untracked())),
+        )
+        .child(when(shown, || view().child(todos())))
+}
+```
+
+The test:
+
+<!-- sample-pair: examples/docs-tsx/tests/guide_testing.test.tsx | examples/docs-rust/tests/guide_testing.rs -->
 ```tsx
 import { expect, open, test } from "nsh/test";
 
@@ -32,76 +113,26 @@ test("a remount refetches only once the data is stale", async () => {
 ```rust
 use std::time::{Duration, SystemTime};
 
-use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_testing::Headless;
 
-fn start(root: Root) -> Headless {
+#[test]
+fn a_remount_refetches_only_once_the_data_is_stale() {
     let config = EngineConfig {
         clock: Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_258_000)),
-        ..EngineConfig::new(root)
+        ..EngineConfig::new(Root::of::<docs_rust::guide_testing_screen::TestingScreen>())
     };
-    Headless::start(config).expect("engine starts")
-}
+    let mut app = Headless::start(config).expect("engine starts");
+    app.wait_for("text:item-1").unwrap();
 
-#[test]
-fn quick_start_loads_todos() {
-    let mut app = start(Root::of::<docs_rust::quick_start::TodoList>());
-    app.wait_for("text:Ship docs, Verify samples").unwrap();
-}
+    app.press("text:Hide").unwrap();
+    app.press("text:Show").unwrap();
+    app.wait_for("text:item-1").unwrap();
 
-#[test]
-fn todo_app_creates_edits_and_deletes() {
-    let mut app = start(Root::of::<docs_rust::todo_app::TodoApp>());
-    app.wait_for("text:[ ] Read the docs").unwrap();
-    app.press("text:Toggle first").unwrap();
-    app.wait_for("text:[x] Read the docs").unwrap();
-    app.press("text:Rename first").unwrap();
-    app.wait_for("text:[x] Updated").unwrap();
-    app.press("text:Add").unwrap();
-    app.wait_for("text:[ ] Write examples | [x] Updated")
-        .unwrap();
-    app.press("text:Delete first").unwrap();
-    app.wait_for("text:[ ] Write examples").unwrap();
-}
-
-#[test]
-fn infinite_feed_loads_pages() {
-    let mut app = start(Root::of::<docs_rust::infinite_feed::InfiniteFeed>());
-    app.run_for(Duration::from_millis(25)).unwrap();
-    app.wait_for("text:Post 1").unwrap();
-    app.press("text:Load more").unwrap();
-    app.run_for(Duration::from_millis(25)).unwrap();
-    app.wait_for("text:Post 1, Post 2").unwrap();
-    app.press("text:Refresh").unwrap();
-    app.run_for(Duration::from_millis(50)).unwrap();
-    app.wait_for("text:Post 1, Post 2").unwrap();
-}
-
-#[component]
-pub fn DebouncedSearchRoot() -> impl IntoElement {
-    let input = signal(String::new());
-    view()
-        .child(text("Search").on_press(move || input.set("nsh".to_owned())))
-        .child(docs_rust::debounced_search::debounced_search(input))
-}
-
-#[test]
-fn debounced_search_waits_for_debounce_window() {
-    let mut app = start(Root::of::<DebouncedSearchRoot>());
-    app.wait_for("text:Type to search").unwrap();
-    app.press("text:Search").unwrap();
-    app.run_for(Duration::from_millis(250)).unwrap();
-    app.run_for(Duration::from_millis(25)).unwrap();
-    app.wait_for("text:Result for nsh").unwrap();
-}
-
-#[test]
-fn auth_refresh_loads_and_signs_out() {
-    let mut app = start(Root::of::<docs_rust::auth_refresh::AuthenticatedProfile>());
-    app.wait_for("text:Ada").unwrap();
-    app.press("text:Sign out").unwrap();
-    app.wait_for("text:Signed out").unwrap();
+    app.press("text:Hide").unwrap();
+    app.run_for(Duration::from_secs(31)).unwrap();
+    app.press("text:Show").unwrap();
+    app.wait_for("text:item-2").unwrap();
 }
 ```
 

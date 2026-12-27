@@ -19,7 +19,7 @@ pub fn LikeButton() -> impl IntoElement {
             .on_settled(|_| query_client().invalidate("liked")),
         |_next, _signal| async {
             timer(Duration::from_millis(500)).await;
-            Err("server refused".to_owned())
+            Err("offline".to_owned())
         },
     );
 

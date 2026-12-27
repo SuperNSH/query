@@ -70,6 +70,8 @@ mount(() => (
 ));
 ```
 ```rust
+use std::time::Duration;
+
 use nsh_core::prelude::*;
 use nsh_query::{
     QueryConfig, QueryOptions, RetryPolicy, use_query_config, use_query_error_reset_boundary,
@@ -83,10 +85,11 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
         QueryConfig::<String, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
             .throw_on_error(),
         move |_ctx| async move {
-            let next = attempts.get_untracked() + 1;
-            attempts.set(next);
-            if next == 1 {
-                Err("boom".to_owned())
+            timer(Duration::from_millis(10)).await;
+            let attempt = attempts.get_untracked() + 1;
+            attempts.set(attempt);
+            if attempt <= 2 {
+                Err(format!("attempt {attempt}"))
             } else {
                 Ok("Ada".to_owned())
             }
@@ -114,7 +117,7 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 - Set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`. For predicates, `createQuery` / `createInfiniteQuery` pass `(error, query)`, while `createMutation` passes `(error)` only.
 - Wrap the subtree in `<QueryErrorResetBoundary>` outside NSH's `<ErrorBoundary>`.
 - In the fallback's retry handler, call `boundary.reset()` **and** the boundary's `reset()`. Without `boundary.reset()`, the query's throw effect may immediately re-throw the previous error before a new fetch succeeds.
-- In `useBaseQuery`, if `errorReset.isReset()` is `true`, the throw effect does not re-throw. After calling `boundary.reset()`, a second failure will surface as query error state (`isError === true`) instead of throwing to `<ErrorBoundary>` again unless you also call `boundary.clearReset()`.
+- A query that fails again after a retry is thrown to the boundary again, so retry works any number of times. The reset is cleared when a query mounts.
 - Note: `useMutation` does not check `useQueryErrorResetBoundary()`. `useQueries` checks both `suspense` and `throwOnError`.
 
 ## Rust

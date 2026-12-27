@@ -127,7 +127,7 @@ async fn load_feed_page(page: u32) -> Result<FeedPage, String> {
             id: page.to_string(),
             title: format!("Post {page}"),
         }],
-        next_cursor: (page < 3).then_some(page + 1),
+        next_cursor: (page < 6).then_some(page + 1),
     })
 }
 
@@ -142,7 +142,7 @@ pub fn InfiniteFeed() -> impl IntoElement {
     view()
         .gap_3()
         .p_4()
-        .child(text("Refresh").on_press(move || feed.refetch()))
+        .child(text("Refresh").on_press(move || feed.reset()))
         .child(text(move || {
             if feed.is_pending() {
                 "Loading feed...".to_owned()

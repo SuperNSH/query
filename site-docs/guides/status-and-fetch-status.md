@@ -5,13 +5,12 @@ summary: Render loading, paused, error, empty, and background refresh states acc
 
 <!-- sample-pair: examples/docs-tsx/src/guide_status.tsx | examples/docs-rust/src/guide_status.rs -->
 ```tsx
-import { effect, mount, network, Text, View } from "nsh";
-import { createQuery, onlineManager, QueryClient, QueryClientProvider } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
 const client = new QueryClient();
 
 function StatusScreen() {
-  effect(() => onlineManager.setOnline(network().online));
   const items = createQuery<string[], Error>(() => ({
     queryKey: ["items"],
     queryFn: async ({ signal }) => {
@@ -19,11 +18,10 @@ function StatusScreen() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json() as Promise<string[]>;
     },
-    retry: 1,
   }));
 
   return (
-    <View class="gap-2 p-4">
+    <View class="gap-2">
       <Text>
         {items.isPending
           ? items.isPaused
@@ -36,13 +34,9 @@ function StatusScreen() {
               : `${items.data.length} items`}
       </Text>
       <Text>{items.isRefetching ? "Refreshing..." : ""}</Text>
-      <Text role="button" onPress={() => void items.refetch()}>
-        Refresh
-      </Text>
     </View>
   );
 }
-
 mount(() => (
   <QueryClientProvider client={client}>
     <StatusScreen />

@@ -44,6 +44,7 @@ All three return their argument unchanged while preserving TypeScript inference 
 - `errorCodes`:
   - `errorCodes.noClient`: `"ERR_NSH_QUERY_NO_CLIENT"`
   - `errorCodes.noSuspense`: `"ERR_NSH_QUERY_NO_SUSPENSE"`
+  - `errorCodes.combineValue`: `"ERR_NSH_QUERY_COMBINE_VALUE"` (`useQueries` got a `combine` that returns a number, string or other primitive)
 
 Match on `error.code`, not `error.message`.
 

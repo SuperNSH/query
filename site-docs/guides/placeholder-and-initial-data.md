@@ -47,6 +47,7 @@ mount(() => (
 use std::time::Duration;
 
 use nsh_core::prelude::*;
+use nsh_core::time::unix_ms;
 use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
 
 pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl IntoElement {
@@ -70,6 +71,13 @@ pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl 
                 if article.is_stale() { "Stale" } else { "Fresh" }
             },
         ))
+}
+
+#[component]
+pub fn ArticleScreen() -> impl IntoElement {
+    let id = signal("1".to_owned());
+
+    article_initial_data_view(id, unix_ms() as u64)
 }
 ```
 
@@ -137,7 +145,10 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
         QueryOptions::new()
             .stale_time(Duration::from_secs(60))
             .keep_previous_data(),
-        |ctx| async move { Ok(format!("Article {}", ctx.key.parts()[1])) },
+        |ctx| async move {
+            timer(Duration::from_secs(1)).await;
+            Ok(format!("Article {}", ctx.key.parts()[1]))
+        },
     );
 
     view()
@@ -149,6 +160,17 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
                 "Current"
             }
         }))
+}
+
+#[component]
+pub fn ArticleScreen() -> impl IntoElement {
+    let id = signal("1".to_owned());
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(article_view(id))
+        .child(text("Next article").on_press(move || id.set("2".to_owned())))
 }
 ```
 

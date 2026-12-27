@@ -6,9 +6,9 @@ use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 use nsh_core::time::unix_ms;
 use nsh_query::{
-    HydrateOptions, MutationOptions, PersistOptions, QueryConfig, QueryOptions, online_manager,
-    persist_to_storage_with, query_client, restore_from_storage_with, use_mutation_with,
-    use_query_config,
+    HydrateOptions, MutationOptions, NetworkMode, PersistOptions, QueryConfig, QueryOptions,
+    RetryPolicy, online_manager, persist_to_storage_with, query_client, restore_from_storage_with,
+    use_mutation_with, use_query_config,
 };
 use serde::{Deserialize, Serialize};
 
@@ -74,7 +74,9 @@ pub fn OfflineNotes() -> impl IntoElement {
     );
 
     let notes_config = QueryConfig::<Vec<Note>, String>::from(
-        QueryOptions::new().gc_time(Duration::from_secs(24 * 60 * 60)),
+        QueryOptions::new()
+            .gc_time(Duration::from_secs(24 * 60 * 60))
+            .network_mode(NetworkMode::OfflineFirst),
     )
     .persist();
     let notes =
@@ -91,7 +93,10 @@ pub fn OfflineNotes() -> impl IntoElement {
 
     let outbox = signal(load_outbox());
     let send = use_mutation_with::<Note, (), String, _, _>(
-        MutationOptions::new().scope("notes").invalidates("notes"),
+        MutationOptions::new()
+            .scope("notes")
+            .retry(RetryPolicy::new(2))
+            .invalidates("notes"),
         move |note: Note, _signal| async move {
             post_note(note.clone()).await?;
             outbox.update(|waiting| waiting.retain(|item| item.id != note.id));

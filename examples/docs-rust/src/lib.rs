@@ -20,6 +20,7 @@ pub mod guide_retries;
 pub mod guide_select_fine;
 pub mod guide_stale_refetch;
 pub mod guide_status;
+pub mod guide_testing_screen;
 pub mod hero;
 pub mod infinite_feed;
 pub mod offline_notes;

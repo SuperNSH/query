@@ -67,6 +67,7 @@ mount(() => (
 ```rust
 use std::time::Duration;
 
+use nsh_core::prelude::*;
 use nsh_query::{
     HydrateOptions, PersistOptions, Query, QueryConfig, QueryOptions, persist_to_storage_with,
     query_client, restore_from_storage_with, use_query_config,
@@ -77,6 +78,7 @@ const CACHE_KEY: &str = "app-query-cache";
 pub fn todos_query() -> Query<Vec<String>, String> {
     let config = QueryConfig::<Vec<String>, String>::from(QueryOptions::new()).persist();
     use_query_config("todos", config, |_ctx| async {
+        timer(Duration::from_secs(1)).await;
         Ok(vec!["Write docs".to_owned()])
     })
 }
@@ -99,6 +101,22 @@ pub fn save_cache() -> bool {
         &PersistOptions::new().buster("v1"),
     )
     .is_ok()
+}
+
+#[component]
+pub fn CachedTodos() -> impl IntoElement {
+    restore_cache();
+    let todos = todos_query();
+
+    effect(move || {
+        if todos.data().is_some() {
+            save_cache();
+        }
+    });
+
+    text(move || {
+        todos.with(|list| list.map_or_else(|| "Loading...".to_owned(), |items| items.join(", ")))
+    })
 }
 ```
 
@@ -131,7 +149,7 @@ Key differences from TSX:
 - **Synchronous storage**: `persist_to_storage` and `restore_from_storage` call NSH's `Storage::set_item` / `Storage::get_item` synchronously. `persist_to_storage` returns `Result<(), StorageFull>`; `restore_from_storage` returns `bool`.
 - **No automatic subscription**: call `persist_to_storage` / `persist_to_storage_with` when you want to save, and `restore_from_storage` / `restore_from_storage_with` before mounting queries.
 - **No infinite query persistence**: infinite queries are never persisted by `persist_to_storage`.
-- **Mutations are listed, not restored**: `dehydrate_with` includes matching mutations (default: `is_paused`) in `DehydratedState::mutations`, but `hydrate_with` ignores them. Unsent paused writes do **not** survive restarts in Rust.
+- **Mutations are listed, not restored**: `dehydrate_with` includes matching mutations (default: `is_paused`) in `DehydratedState::mutations`, but `hydrate_with` ignores them. Unsent paused writes do **not** survive restarts in Rust. To keep them, save them yourself, as the [offline notes example](/query/latest/docs/examples/offline-notes/) does.
 - **`use_is_restoring()` is always `false`**: because Rust restores are synchronous, there is no restoring window to observe.
 
 ## Expiring caches with `maxAge` and `buster`

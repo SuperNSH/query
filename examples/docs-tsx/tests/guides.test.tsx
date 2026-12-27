@@ -257,19 +257,18 @@ test("the interval refetches in the foreground and stops in the background", asy
   expect(app.requests().length).toBe(2);
 });
 
-test("the status screen shows empty, offline and reconnect states", async () => {
-  const app = await start("status", { network: { [`GET ${API}/items`]: { body: [] } } });
-  await app.waitFor("text:No items yet.");
-  await app.setNetworkState({ kind: "none" });
-  await app.press("text:Refresh");
-  expect(app.requests().length).toBe(1);
-  await app.setNetworkState({ kind: "wifi" });
-  await app.waitUntil(() => app.requests().length === 2);
+test("the status screen shows the empty and loaded states", async () => {
+  const empty = await start("status", { network: { [`GET ${API}/items`]: { body: [] } } });
+  await empty.waitFor("text:No items yet.");
+  empty.dispose();
+
+  const loaded = await start("status", { network: { [`GET ${API}/items`]: { body: ["a", "b"], delay: 500 } } });
+  await loaded.waitFor("text:2 items");
 });
 
-test("the status screen shows the error after one retry", async () => {
+test("the status screen shows the HTTP error after the retries", async () => {
   const app = await start("status", { network: { [`GET ${API}/items`]: { status: 503 } } });
-  await app.clock!.runFor(2_000);
+  await app.clock!.runFor(8_000);
   await app.waitFor("text:Error: HTTP 503");
-  expect(app.requests().length).toBe(2);
+  expect(app.requests().length).toBe(4);
 });
