@@ -15,10 +15,8 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
             });
 
     let attempts = Arc::new(AtomicUsize::new(0));
-    let profile = use_query_config::<String, String, _, _>(
-        ["profile", id.as_str()],
-        config,
-        move |_ctx| {
+    let profile =
+        use_query_config::<String, String, _, _>(["profile", id.as_str()], config, move |_ctx| {
             let attempts = attempts.clone();
             async move {
                 let attempt = attempts.fetch_add(1, Ordering::Relaxed) + 1;
@@ -27,8 +25,7 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
                 }
                 Ok("Ada".to_owned())
             }
-        },
-    );
+        });
 
     text(move || match profile.error() {
         Some(err) => err,
