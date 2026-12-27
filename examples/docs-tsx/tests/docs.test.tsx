@@ -152,7 +152,7 @@ test("debounced search waits for debounce window", async () => {
   await app.waitFor("text:Type to search");
   await app.type("label:Search", "nsh");
   expect(app.requests().length).toBe(0);
-  await app.clock.runFor(260);
+  await app.clock!.runFor(260);
   await app.waitFor("text:Result for nsh");
 });
 
