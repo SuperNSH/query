@@ -262,7 +262,9 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
     }
 
     fn refetch(&self) {
-        self.fetch(QueryFetchMode::Force);
+        if self.is_enabled() {
+            self.fetch(QueryFetchMode::Force);
+        }
     }
 
     fn dispose(&self) {
@@ -547,7 +549,22 @@ impl<T: 'static, E: 'static> Entry<T, E> {
     }
 
     pub(crate) fn fetch(&self, mode: QueryFetchMode) {
-        if !self.shared.with(|s| s.fetcher.is_some()) {
+        self.fetch_with(mode, None, false);
+    }
+
+    pub(crate) fn fetch_for_call(&self, fetcher: Fetcher<T, E>, single_attempt: bool) {
+        let observed = self.shared.with(|s| s.observers > 0);
+        let own = if observed {
+            Some(fetcher)
+        } else {
+            self.set_fetcher(fetcher);
+            None
+        };
+        self.fetch_with(QueryFetchMode::Normal, own, single_attempt);
+    }
+
+    fn fetch_with(&self, mode: QueryFetchMode, own: Option<Fetcher<T, E>>, single_attempt: bool) {
+        if own.is_none() && !self.shared.with(|s| s.fetcher.is_some()) {
             return;
         }
         let now = now_ms();
@@ -579,7 +596,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 m.failure_reason = None;
             });
             query_client().touch();
-            self.run(request_id);
+            self.run(request_id, own, single_attempt);
         }
     }
 
@@ -591,11 +608,11 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.resource.update(|r| r.set_request_policy(policy));
     }
 
-    fn run(&self, request_id: RequestId) {
+    fn run(&self, request_id: RequestId, own: Option<Fetcher<T, E>>, single_attempt: bool) {
         let entry = *self;
         let task = self
             .owner
-            .run(|| spawn(async move { entry.attempts(request_id).await }));
+            .run(|| spawn(async move { entry.attempts(request_id, own, single_attempt).await }));
         let previous = self.shared.with(|s| s.running.replace(task));
         if let Some(previous) = previous {
             previous.cancel();
@@ -688,12 +705,17 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.wake_waiters();
     }
 
-    async fn attempts(self, request_id: RequestId) {
-        let Some(fetcher) = self.shared.with(|s| s.fetcher.clone()) else {
+    async fn attempts(
+        self,
+        request_id: RequestId,
+        own: Option<Fetcher<T, E>>,
+        single_attempt: bool,
+    ) {
+        let Some(fetcher) = own.or_else(|| self.shared.with(|s| s.fetcher.clone())) else {
             self.abandon(request_id);
             return;
         };
-        let (retry, retry_if, retry_delay, network) = self.shared.with(|s| {
+        let (mut retry, mut retry_if, retry_delay, network) = self.shared.with(|s| {
             (
                 s.retry.clone(),
                 s.retry_if.clone(),
@@ -701,6 +723,10 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 s.network,
             )
         });
+        if single_attempt {
+            retry = RetryPolicy::no_retries();
+            retry_if = None;
+        }
         loop {
             let failures = self.meta.with_untracked(|m| m.failure_count);
             let pause = !online_manager().is_online()
@@ -809,7 +835,7 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<T, E>> + 'static,
     {
-        self.fetch_query_with(key, options, plain_fetcher(fetcher))
+        self.fetch_query_with(key, options, plain_fetcher(fetcher), false)
             .await
     }
 
@@ -825,7 +851,7 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<Fetched<T>, E>> + 'static,
     {
-        self.fetch_query_with(key, options, policy_fetcher(fetcher))
+        self.fetch_query_with(key, options, policy_fetcher(fetcher), false)
             .await
     }
 
@@ -834,6 +860,7 @@ impl QueryClient {
         key: impl Into<QueryKey>,
         options: impl Into<QueryConfig<T, E>>,
         fetcher: Fetcher<T, E>,
+        single_attempt: bool,
     ) -> Result<T, FetchQueryError<E>>
     where
         T: Clone + 'static,
@@ -842,8 +869,7 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &options.into());
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.set_fetcher(fetcher);
-        entry.fetch(QueryFetchMode::Normal);
+        entry.fetch_for_call(fetcher, single_attempt);
         entry.wait_idle().await;
         settled_result(entry)
     }
@@ -860,11 +886,11 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<T, E>> + 'static,
     {
-        let mut config: QueryConfig<T, E> = config.into();
-        if config.options.retry == RetryPolicy::default() {
-            config.options.retry = RetryPolicy::no_retries();
-        }
-        self.fetch_query(key, config, fetcher).await
+        let config: QueryConfig<T, E> = config.into();
+        let single_attempt =
+            config.options.retry == RetryPolicy::default() && config.retry_if.is_none();
+        self.fetch_query_with(key, config, plain_fetcher(fetcher), single_attempt)
+            .await
     }
 
     pub async fn query_selected<T, E, U, F, Fut>(
@@ -1315,9 +1341,9 @@ where
     first.observe();
     let current = signal_with(first, SignalEquals::Never);
     let first_on = untracked(|| enabled_now(&first_config));
-    first.update_enabled(None, Some(first_on));
+    first.update_enabled(None, Some(first_on && autoload));
     let enabled = signal(first_on);
-    let obs_enabled = Rc::new(Cell::new(first_on));
+    let obs_enabled = Rc::new(Cell::new(first_on && autoload));
     let obs_enabled_effect = obs_enabled.clone();
     let obs_enabled_cleanup = obs_enabled.clone();
     let keep_previous = first_config.options.keep_previous_data;
@@ -1345,16 +1371,16 @@ where
             let shown = current.get_untracked();
             enabled.set(on);
             let entry = if shown.key() == next_key {
-                let prev = obs_enabled_effect.replace(on);
-                shown.update_enabled(Some(prev), Some(on));
+                let prev = obs_enabled_effect.replace(on && autoload);
+                shown.update_enabled(Some(prev), Some(on && autoload));
                 shown
             } else {
-                let prev = obs_enabled_effect.replace(on);
+                let prev = obs_enabled_effect.replace(on && autoload);
                 shown.update_enabled(Some(prev), None);
                 let next = Entry::<T, E>::get_or_create(&client, &next_key, &next_config);
                 next.set_fetcher(fetcher.clone());
                 next.observe();
-                next.update_enabled(None, Some(on));
+                next.update_enabled(None, Some(on && autoload));
                 if next.resource.with_untracked(|r| r.data().is_none()) {
                     let value = shown
                         .resource

@@ -289,6 +289,12 @@ impl QueryClient {
             }
         });
         let key = removed.as_ref().map(|entry| entry.state().key);
+        if let Some(entry) = &removed
+            && let Some(key) = key.clone()
+            && let Some((value, at)) = entry.dehydrate()
+        {
+            self.push_hydrated(key, value, at);
+        }
         if let Some(entry) = removed
             && !entry.is_held()
         {
@@ -550,8 +556,7 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &QueryConfig::from(options));
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.set_fetcher(plain_fetcher(fetcher));
-        entry.fetch(gpui_query::QueryFetchMode::Normal);
+        entry.fetch_for_call(plain_fetcher(fetcher), false);
     }
 
     pub fn set_default_options(&self, options: QueryOptions) {

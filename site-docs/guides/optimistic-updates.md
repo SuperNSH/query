@@ -88,7 +88,7 @@ pub fn LikeButton() -> impl IntoElement {
 
 ## Rust note on `rollback()`
 
-`Query::rollback()` restores the single previous value saved by `gpui-query`'s `QueryResource::set_data`. If you need multi-step rollback across concurrent mutations, snapshot your own previous value in `MutationOptions::on_mutate` and pass it through `use_mutation_with_context` with `on_error_ctx` and `on_settled_ctx`, or serialize writes with `.scope(...)`. Note that even with `.scope(...)` (which only serializes execution), a newer `mutate` call supersedes an older call's callbacks and invalidation.
+`Query::rollback()` restores the single previous value saved by `gpui-query`'s `QueryResource::set_data`. If you need multi-step rollback across concurrent mutations, snapshot your own previous value in `MutationOptions::on_mutate` and pass it through `use_mutation_with_context` with `on_error_ctx` and `on_settled_ctx`, or serialize writes with `.scope(...)`. Every call runs its own `on_mutate`, `on_error`, `on_settled` and `.invalidates(...)`, and each gets its own context. With `.scope(...)`, `on_mutate` runs when the call reaches its turn.
 
 ## Next steps
 

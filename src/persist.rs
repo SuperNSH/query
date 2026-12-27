@@ -40,7 +40,7 @@ pub struct DehydrateOptions {
 impl Default for DehydrateOptions {
     fn default() -> Self {
         Self {
-            should_dehydrate_query: Rc::new(|state: &QueryState| state.status == Status::Success),
+            should_dehydrate_query: Rc::new(|state: &QueryState| state.has_data),
             should_dehydrate_mutation: Rc::new(|state: &MutationState| state.is_paused),
         }
     }
@@ -189,9 +189,16 @@ pub fn persist_to_storage_with(
     options: &PersistOptions,
 ) -> Result<(), StorageFull> {
     let state = dehydrate(client);
+    let live = client.query_states(QueryFilters::default());
+    let now = crate::now_ms();
+    let max_age = options.max_age.as_millis() as u64;
     let queries: Vec<Value> = state
         .queries
         .iter()
+        .filter(|q| {
+            now.saturating_sub(q.updated_at) <= max_age
+                || live.iter().any(|s| s.key == q.key && s.has_data)
+        })
         .map(|q| {
             json!({
                 "key": serde_json::to_value(&q.key).unwrap_or(Value::Null),
@@ -203,7 +210,7 @@ pub fn persist_to_storage_with(
     let mut root = Map::new();
     root.insert("queries".to_owned(), Value::Array(queries));
     root.insert("buster".to_owned(), Value::String(options.buster.clone()));
-    root.insert("timestamp".to_owned(), json!(crate::now_ms()));
+    root.insert("timestamp".to_owned(), json!(now));
     Storage::set_item(storage_key, Value::Object(root).to_string())
 }
 
