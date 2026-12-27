@@ -10,9 +10,10 @@ export function ArticleView(props: { id: string }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/articles/${props.id}`, { signal }).then(
-        (r) => r.json() as Promise<Article>,
-      ),
+      fetch(`https://api.example.com/articles/${props.id}`, { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<Article>;
+      }),
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   }));

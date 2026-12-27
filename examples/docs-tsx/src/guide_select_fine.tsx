@@ -11,9 +11,10 @@ export function ProfileNameOnly(props: { id: string }) {
   const name = createQuery<Profile, Error, string>(() => ({
     queryKey: ["profile", props.id],
     queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/users/${props.id}`, { signal }).then(
-        (r) => r.json() as Promise<Profile>,
-      ),
+      fetch(`https://api.example.com/users/${props.id}`, { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<Profile>;
+      }),
     select: (profile) => profile.name,
   }));
 

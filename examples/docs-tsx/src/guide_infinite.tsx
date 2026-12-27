@@ -11,9 +11,10 @@ export function PagedFeed() {
     queryKey: ["feed"],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
-      fetch(`https://api.example.com/feed?page=${pageParam}`, { signal }).then(
-        (r) => r.json() as Promise<FeedPage>,
-      ),
+      fetch(`https://api.example.com/feed?page=${pageParam}`, { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<FeedPage>;
+      }),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     maxPages: 5,
   }));

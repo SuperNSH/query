@@ -4,10 +4,11 @@ import { createQuery, queryOptions, useQueryClient } from "nsh-query";
 export const todoListOptions = (filter: "all" | "open") =>
   queryOptions({
     queryKey: ["todos", { filter }] as const,
-    queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/todos?filter=${filter}`, { signal }).then((r) =>
-        r.json() as Promise<string[]>,
-      ),
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`https://api.example.com/todos?filter=${filter}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<string[]>;
+    },
     staleTime: 30_000,
   });
 

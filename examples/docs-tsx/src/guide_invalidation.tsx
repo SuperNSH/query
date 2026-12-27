@@ -15,7 +15,10 @@ export function AddAndPatchTodo() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ title }),
-      }).then((r) => r.json() as Promise<Todo>),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<Todo>;
+      }),
     onSuccess: (created) => {
       client.setQueryData<Todo[]>(["todos"], (old) => (old ? [created, ...old] : [created]));
       void client.invalidateQueries({ queryKey: ["todos"], refetchType: "active" });

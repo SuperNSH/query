@@ -20,10 +20,13 @@ export function UserProfile(props: { id: string }) {
   }));
 
   return (
-    <View>
+    <View class="gap-2">
       <Text>{user.isError ? user.error.message : (user.data?.name ?? "Loading...")}</Text>
       <Text role="button" onPress={() => client.cancelQueries({ queryKey: ["users", props.id] })}>
         Cancel
+      </Text>
+      <Text role="button" onPress={() => void user.refetch()}>
+        Retry
       </Text>
     </View>
   );

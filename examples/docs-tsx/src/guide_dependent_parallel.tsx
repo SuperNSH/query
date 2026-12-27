@@ -11,9 +11,10 @@ export function UserProjects(props: { userId: string | null }) {
     queryKey: ["user", props.userId],
     queryFn: props.userId
       ? ({ signal }) =>
-          fetch(`https://api.example.com/users/${props.userId}`, { signal }).then(
-            (r) => r.json() as Promise<User>,
-          )
+          fetch(`https://api.example.com/users/${props.userId}`, { signal }).then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json() as Promise<User>;
+          })
       : skipToken,
   }));
 
@@ -21,9 +22,10 @@ export function UserProjects(props: { userId: string | null }) {
     queries: ["summary", "settings"].map((section) => ({
       queryKey: ["user", user.data?.id, section],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        fetch(`https://api.example.com/users/${user.data?.id}/${section}`, { signal }).then(
-          (r) => r.json() as Promise<{ label: string }>,
-        ),
+        fetch(`https://api.example.com/users/${user.data?.id}/${section}`, { signal }).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json() as Promise<{ label: string }>;
+        }),
       select: (data: { label: string }) => data.label,
       enabled: Boolean(user.data?.id),
     })),

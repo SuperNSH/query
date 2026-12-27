@@ -1,0 +1,200 @@
+---
+title: Quick start
+summary: Install nsh-query, render a zero-server cached query, and connect it to fetch.
+kind: quick-start
+---
+
+## Install
+
+Requires NSH `>=0.11.1`.
+
+:::tsx
+Add the package from your NSH app directory:
+
+```bash
+nsh add github:SuperNSH/query
+```
+
+From a local checkout:
+
+```bash
+nsh add --path path/to/query
+```
+
+Import from `"nsh-query"`. Do not install `@tanstack/query-core` separately. No `node_modules` directory is required.
+
+If your `nsh.json` defines `capabilities`, list every API host under `capabilities.network.hosts` (for example, `["api.example.com"]`).
+
+Verify the setup from your app directory:
+
+```bash
+nsh check
+nsh build
+```
+:::
+
+:::rust
+Requires Rust edition `2024`. Add `nsh-core` and `nsh-query` (plus your platform crate: `nsh-platform-macos`, `nsh-platform-linux`, or `nsh-platform-windows`):
+
+```bash
+cargo add nsh-core nsh-query
+```
+
+Or declare them in `Cargo.toml`:
+
+```toml
+[dependencies]
+nsh-core = "0.11.1"
+nsh-query = "0.5"
+```
+
+Optional features `persist` and `http-cache` are covered in the [Persistence](/query/latest/docs/guides/persistence/) and [HTTP caching](/query/latest/docs/guides/http-caching/) guides. Add `--features persist` when you want to save cached data to disk.
+:::
+
+## Run a zero-server app
+
+Start with a cached query that returns inline data. No backend or network host is needed yet.
+
+<!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
+```tsx
+import { Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
+
+function TodoList() {
+  const todos = createQuery<string[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: async () => ["Ship docs", "Verify samples"],
+    staleTime: 30_000,
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      <Text>{todos.isPending ? "Loading..." : todos.isError ? todos.error.message : ""}</Text>
+      {todos.data?.map((title) => (
+        <Text>{title}</Text>
+      ))}
+    </View>
+  );
+}
+
+export function QuickStartApp() {
+  return (
+    <QueryClientProvider client={client}>
+      <TodoList />
+    </QueryClientProvider>
+  );
+}
+```
+```rust
+use std::time::Duration;
+
+use nsh_core::prelude::*;
+use nsh_query::{QueryOptions, use_query_with};
+
+#[component]
+pub fn TodoList() -> impl IntoElement {
+    let todos = use_query_with::<Vec<String>, String, _, _>(
+        "todos",
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
+        |_ctx| async { Ok(vec!["Ship docs".to_owned(), "Verify samples".to_owned()]) },
+    );
+
+    view().gap_2().p_4().child(text(move || {
+        if todos.is_pending() {
+            "Loading...".to_owned()
+        } else if let Some(err) = todos.error() {
+            err
+        } else {
+            todos.with(|list| list.map_or(String::new(), |items| items.join(", ")))
+        }
+    }))
+}
+```
+
+When the query resolves, the screen displays `Ship docs` and `Verify samples`. While the request runs, it shows `Loading...`. If the request fails, it renders the error message.
+
+:::tsx
+Mount the screen with `mount(QuickStartApp)`. Always wrap the root in `QueryClientProvider`; calling a query hook without one throws `ERR_NSH_QUERY_NO_CLIENT`.
+:::
+
+:::rust
+Launch the window from `main()` with your platform crate's `run_app(AppSource::Rust(Root::of::<TodoList>()), AppOptions { title: "nsh-query".to_owned(), size: (480, 320), ..Default::default() })`. Each NSH surface owns its own `query_client()`, so no provider wrapper is needed.
+:::
+
+## Connect real data
+
+Replace the inline return value with a network call and convert non-OK HTTP statuses into errors.
+
+<!-- sample: examples/docs-tsx/src/quick_start_fetch.tsx -->
+```tsx
+import { Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
+
+function TodoList() {
+  const todos = createQuery<string[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }),
+    staleTime: 30_000,
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      <Text>{todos.isPending ? "Loading..." : todos.isError ? todos.error.message : ""}</Text>
+      {todos.data?.map((title) => (
+        <Text>{title}</Text>
+      ))}
+    </View>
+  );
+}
+
+export function QuickStartFetchApp() {
+  return (
+    <QueryClientProvider client={client}>
+      <TodoList />
+    </QueryClientProvider>
+  );
+}
+```
+
+Replace `https://api.example.com/todos` with your endpoint returning a JSON array of strings. Non-OK responses must throw so the cache records an error instead of storing an error payload.
+
+:::tsx
+Forward `signal` to `fetch` so leaving the screen or changing the key cancels the request.
+:::
+
+:::rust
+Call `fetch` from `nsh_core::prelude` (or another async HTTP client) inside `use_query_with`, check `ctx.signal.is_cancelled()` between async steps, convert non-OK status codes into `Err(...)`, and return `Ok(parsed)` on success.
+
+To reuse HTTP cache headers and conditional requests (`ETag` / `If-None-Match`), enable `http-cache` and wrap your client in `HttpCache`; see [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
+:::
+
+## How it works
+
+1. **Key:** Identifies the cache entry. Two components reading the same key share one request.
+2. **Stale window:** Both snippets stay fresh for 30 seconds, so remounting within that window skips refetching.
+3. **Reactive reads:** NSH components run once. Read pending, error, and data fields inside bindings so updates repaint the screen.
+4. **No early returns:** Branch on pending and error states inside your view tree. Returning early before the tree renders freezes the initial state.
+5. **Cancellation:** Each query function receives a cancellation signal so you can stop slow work early.
+
+:::tsx
+The `AbortSignal` aborts when the query key changes, the component unmounts, or `client.cancelQueries()` is called.
+:::
+
+:::rust
+`QuerySignal` cancels when you call `client.cancel(...)` / `client.cancel_queries(...)` or when `RequestPolicy::LatestWins` supersedes an active request. Unmounting calls `release()`, which only starts the GC timer; changing a reactive key does not abort the previous request.
+:::
+
+## Next steps
+
+- [Fetching data](/query/latest/docs/guides/fetching-data/)
+- [Retries and errors](/query/latest/docs/guides/errors/)
+- [Todo app example](/query/latest/docs/examples/basic/)
+- [Mutations](/query/latest/docs/guides/mutations/)

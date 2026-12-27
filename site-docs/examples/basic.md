@@ -1,16 +1,10 @@
 ---
 title: Todo App with Optimistic Updates
-summary: Complete runnable todo app with create, edit, toggle, delete, optimistic updates, and rollback.
+summary: Complete runnable todo app with create, toggle, rename, delete, optimistic updates, and rollback.
+kind: example
 ---
 
-Replace `https://api.example.com` with your API base URL. The TSX screen expects these endpoints:
-
-- `GET /todos` → `Todo[]` (`[{ "id": "1", "title": "Read the docs", "done": false }]`)
-- `POST /todos` with `{ "title": string }` → `Todo`
-- `PATCH /todos/:id` with `{ "done": boolean }` or `{ "title": string }` → `200 OK`
-- `DELETE /todos/:id` → `200 OK`
-
-Source files: `examples/docs-tsx/src/todo_app.tsx` and `examples/docs-rust/src/todo_app.rs`.
+This screen implements a full todo workflow using one cache entry for the list. Every mutation writes the predicted list immediately, rolls back on failure, and invalidates the list when settled.
 
 <!-- sample-pair: examples/docs-tsx/src/todo_app.tsx | examples/docs-rust/src/todo_app.rs -->
 ```tsx
@@ -424,16 +418,40 @@ pub fn TodoApp() -> impl IntoElement {
 }
 ```
 
-## What to notice
+## What you see on screen
 
-- **Create, edit, toggle, and delete** all follow the same optimistic cycle: write the predicted list immediately, roll back on failure, and invalidate `["todos"]` / `"todos"` when settled.
-- **TSX** snapshots `previous` inside `onMutate` and cancels in-flight reads first so stale responses do not overwrite the optimistic write.
-- **Rust** uses `todos.set_data(...)` / `client.update_query_data(...)` and calls `todos.rollback()` in `on_error`. Note that `.invalidates("todos")` runs only on `Ok` — use `.on_settled(...)` to invalidate on both success and failure. Every call runs its own callbacks and invalidation, also when a newer `mutate` starts first. `.scope("todos")` runs the calls one at a time.
-- **Row identity and edit state**: when rendering editable rows dynamically, use NSH's keyed `<List>` and lift edit state (for example, `editingId` and `draft` keyed by todo `id`) out of individual rows so editing one row survives additions, deletions, or reorders of other rows.
-- **Fine-grained UI**: reading `todos.isPending`, `todos.isError`, and `todos.data` inside bindings keeps unrelated nodes asleep.
+- Adding a todo prepends it immediately before the request finishes.
+- Toggling switches `[ ]` and `[x]`, renaming replaces the title, and deleting removes the row.
+- If a mutation fails, the previous list returns right away.
+- When a mutation settles, the app refetches the todos key so the screen matches the server state.
+- When rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
+
+## Language details
+
+:::tsx
+Call `mountTodoApp()` as your app entry point to wrap `TodoApp` in `<QueryClientProvider client={queryClient}>`.
+
+Replace `https://api.example.com` with your API base URL. This screen expects:
+
+- `GET /todos` returning `Todo[]` (`[{ "id": "1", "title": "Read the docs", "done": false }]`)
+- `POST /todos` with `{ "title": string }` returning `Todo`
+- `PATCH /todos/:id` with `{ "done": boolean }` or `{ "title": string }` returning `200 OK`
+- `DELETE /todos/:id` returning `200 OK`
+
+Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate` so stale responses cannot overwrite optimistic updates. Reading `todos.isPending`, `todos.isError`, and `todos.data` inside JSX bindings updates only those nodes.
+:::
+
+:::rust
+Pass `Root::of::<TodoApp>()` to your NSH engine to mount the screen.
+
+This screen keeps an in-memory store seeded with `Read the docs`, so it runs without a backend.
+
+Mutations update the cache with `todos.set_data(...)` or `client.update_query_data(...)` and restore it with `todos.rollback()` inside `on_error`. Use `.on_settled(...)` to invalidate on both success and failure; `.invalidates("todos")` runs only on `Ok`. Every call runs its own callbacks and invalidation, even when a newer `mutate` starts first. Add `.scope("todos")` to run calls one at a time.
+:::
 
 ## Next steps
 
-- [Optimistic updates with rollback](/query/latest/docs/guides/queries-and-mutations/)
-- [Invalidation and updating the cache](/query/latest/docs/guides/queries-and-mutations/)
-- [Mutations](/query/latest/docs/guides/queries-and-mutations/)
+- [Mutations](/query/latest/docs/guides/mutations/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
+- [Fetching data](/query/latest/docs/guides/fetching-data/)
+- [Retries and errors](/query/latest/docs/guides/errors/)

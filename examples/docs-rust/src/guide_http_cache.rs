@@ -6,10 +6,10 @@ use gpui_query_http::{BackendResponse, Conditionals};
 use nsh_core::prelude::*;
 use nsh_query::{HttpBackend, HttpCache, QueryOptions, use_query_with};
 
-struct FakeBackend;
+pub struct FakeBackend;
 
 #[derive(Debug)]
-struct FakeError;
+pub struct FakeError;
 
 impl fmt::Display for FakeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -35,9 +35,11 @@ impl HttpBackend for FakeBackend {
     }
 }
 
-#[component]
-pub fn HttpCachedText() -> impl IntoElement {
-    let cache = Rc::new(HttpCache::new(FakeBackend));
+pub fn create_http_cache() -> Rc<HttpCache<FakeBackend>> {
+    Rc::new(HttpCache::new(FakeBackend))
+}
+
+pub fn http_cached_text(cache: Rc<HttpCache<FakeBackend>>) -> impl IntoElement {
     let body =
         use_query_with::<String, String, _, _>("http-body", QueryOptions::new(), move |_| {
             let cache = cache.clone();

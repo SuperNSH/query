@@ -1,35 +1,42 @@
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, use_queries, use_query_with};
+use nsh_query::{QueryKey, QueryOptions, use_query_by};
 
 pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
-    let user = use_query_with::<String, String, _, _>(
-        "user",
+    let user = use_query_by::<String, String, _, _, _>(
+        move || QueryKey::new(["user".to_owned(), user_id.get().unwrap_or_default()]),
         QueryOptions::new().enabled(move || user_id.get().is_some()),
-        move |_ctx| {
-            let id = user_id.get_untracked();
-            async move {
-                let Some(id) = id else {
-                    return Err("missing user id".to_owned());
-                };
-                Ok(format!("Ada ({id})"))
+        |ctx| async move {
+            let id = ctx.key.parts().get(1).map_or("", |part| part.as_ref());
+            if id.is_empty() {
+                return Err("missing user id".to_owned());
             }
+            Ok(format!("Ada ({id})"))
         },
     );
 
-    let details = use_queries::<String, String, _, _, _>(
-        vec![
-            (
-                "summary",
-                QueryOptions::new().enabled(move || user.data().is_some()),
-            ),
-            (
-                "settings",
-                QueryOptions::new().enabled(move || user.data().is_some()),
-            ),
-        ],
-        |ctx| async move { Ok(ctx.key.parts()[0].to_string()) },
+    let summary = use_query_by::<String, String, _, _, _>(
+        move || {
+            QueryKey::new([
+                "user".to_owned(),
+                user_id.get().unwrap_or_default(),
+                "summary".to_owned(),
+            ])
+        },
+        QueryOptions::new().enabled(move || user_id.get().is_some() && user.data().is_some()),
+        |ctx| async move { Ok(ctx.key.parts()[2].to_string()) },
     );
-    let (summary, settings) = (details[0], details[1]);
+
+    let settings = use_query_by::<String, String, _, _, _>(
+        move || {
+            QueryKey::new([
+                "user".to_owned(),
+                user_id.get().unwrap_or_default(),
+                "settings".to_owned(),
+            ])
+        },
+        QueryOptions::new().enabled(move || user_id.get().is_some() && user.data().is_some()),
+        |ctx| async move { Ok(ctx.key.parts()[2].to_string()) },
+    );
 
     view()
         .child(text(move || {

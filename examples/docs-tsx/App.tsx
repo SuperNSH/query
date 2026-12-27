@@ -1,7 +1,5 @@
 import { mount, signal, Text, View } from "nsh";
-import { QueryClient, QueryClientProvider } from "nsh-query";
-import { AuthenticatedProfile } from "./src/auth_refresh";
-import { DebouncedSearch } from "./src/debounced_search";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 import { QueryDebugPanel } from "./src/guide_diagnostics";
 import { UserProjects } from "./src/guide_dependent_parallel";
 import { ProfileWithBoundary } from "./src/guide_error_boundary";
@@ -14,7 +12,6 @@ import { ToggleTodo } from "./src/guide_optimistic";
 import { PersistedRoot } from "./src/guide_persistence";
 import { ArticleView } from "./src/guide_placeholder_initial";
 import { ArticleListItem } from "./src/guide_prefetch";
-import { AddTodoButton } from "./src/guide_queries_and_mutations";
 import { UserProfile } from "./src/guide_query_fn";
 import { OpenTodoCount } from "./src/guide_query_keys";
 import { ResilientProfile } from "./src/guide_retries";
@@ -22,8 +19,6 @@ import { ProfileNameOnly } from "./src/guide_select_fine";
 import { LiveMetrics } from "./src/guide_stale_refetch";
 import { StatusScreen } from "./src/guide_status";
 import { TodosScreen } from "./src/hero";
-import { InfiniteFeed } from "./src/infinite_feed";
-import { OfflineNotesApp } from "./src/offline_notes";
 import { QuickStartApp } from "./src/quick_start";
 import { QuickStartFetchApp } from "./src/quick_start_fetch";
 import { TodoApp } from "./src/todo_app";
@@ -34,15 +29,31 @@ const screens = [
   "quick-start",
   "quick-start-fetch",
   "todo-app",
-  "infinite-feed",
-  "debounced-search",
-  "offline-notes",
-  "auth-refresh",
+  "optimistic-list",
   "hero",
   "guides",
 ] as const;
 
 type Screen = (typeof screens)[number];
+
+function OptimisticTodoList() {
+  const todos = createQuery<{ id: string; title: string; done: boolean }[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: async () => {
+      const res = await fetch("https://api.example.com/todos");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    },
+  }));
+
+  return (
+    <View>
+      {todos.data?.map((todo) => (
+        <ToggleTodo todo={todo} />
+      ))}
+    </View>
+  );
+}
 
 function GuideGallery() {
   return (
@@ -65,7 +76,6 @@ function GuideGallery() {
       <PersistedRoot><Text>persisted</Text></PersistedRoot>
       <ProfileWithBoundary />
       <QueryDebugPanel />
-      <AddTodoButton />
     </View>
   );
 }
@@ -88,14 +98,8 @@ function DocsHarness() {
         <QuickStartFetchApp />
       ) : active() === "todo-app" ? (
         <TodoApp />
-      ) : active() === "infinite-feed" ? (
-        <InfiniteFeed />
-      ) : active() === "debounced-search" ? (
-        <DebouncedSearch />
-      ) : active() === "offline-notes" ? (
-        <OfflineNotesApp />
-      ) : active() === "auth-refresh" ? (
-        <AuthenticatedProfile />
+      ) : active() === "optimistic-list" ? (
+        <OptimisticTodoList />
       ) : active() === "hero" ? (
         <TodosScreen />
       ) : (

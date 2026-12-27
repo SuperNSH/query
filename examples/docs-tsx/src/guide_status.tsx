@@ -4,8 +4,11 @@ import { createQuery } from "nsh-query";
 export function StatusScreen() {
   const items = createQuery<string[], Error>(() => ({
     queryKey: ["items"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/items", { signal }).then((r) => r.json() as Promise<string[]>),
+    queryFn: async ({ signal }) => {
+      const res = await fetch("https://api.example.com/items", { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<string[]>;
+    },
   }));
 
   return (

@@ -44,32 +44,35 @@
       "tab": "get-started",
       "items": [
         { "slug": "overview", "file": "overview.md", "title": "Overview", "lang": "both" },
-        { "slug": "get-started/installation", "file": "get-started/installation.md", "title": "Install & Quick Start", "lang": "both" },
-        { "slug": "get-started/differences", "file": "get-started/differences.md", "title": "Differences & Defaults", "lang": "both" }
+        { "slug": "get-started/quick-start", "file": "get-started/quick-start.md", "title": "Quick start", "lang": "both" }
       ]
     },
     {
       "label": "Guides",
       "tab": "guides",
       "items": [
-        { "slug": "guides/queries-and-mutations", "file": "guides/queries-and-mutations.md", "title": "Queries & Mutations", "lang": "both" },
-        { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Offline & Persistence", "lang": "both" },
-        { "slug": "guides/errors-and-testing", "file": "guides/errors-and-testing.md", "title": "Errors, Testing & Ops", "lang": "both" }
+        { "slug": "guides/fetching-data", "file": "guides/fetching-data.md", "title": "Fetching data", "lang": "both" },
+        { "slug": "guides/errors", "file": "guides/errors.md", "title": "Retries and errors", "lang": "both" },
+        { "slug": "guides/keep-data-fresh", "file": "guides/keep-data-fresh.md", "title": "Keep data fresh", "lang": "both" },
+        { "slug": "guides/related-data", "file": "guides/related-data.md", "title": "Load related data", "lang": "both" },
+        { "slug": "guides/lists", "file": "guides/lists.md", "title": "Load paginated lists", "lang": "both" },
+        { "slug": "guides/mutations", "file": "guides/mutations.md", "title": "Create, update, and delete data", "lang": "both" },
+        { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Handle offline mode and persistence", "lang": "both" },
+        { "slug": "guides/http-caching", "file": "guides/http-caching.md", "title": "HTTP caching in Rust", "lang": "rust" },
+        { "slug": "guides/troubleshooting", "file": "guides/troubleshooting.md", "title": "Troubleshooting", "lang": "both" }
       ]
     },
     {
       "label": "Examples",
       "tab": "examples",
       "items": [
-        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo App (CRUD)", "lang": "both" },
-        { "slug": "examples/recipes", "file": "examples/recipes.md", "title": "More Examples", "lang": "both" }
+        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo App with Optimistic Updates", "lang": "both" }
       ]
     },
     {
       "label": "API Reference",
       "tab": "api",
       "items": [
-        { "slug": "api/rust-and-tsx", "file": "api/rust-and-tsx.md", "title": "API Index", "lang": "both" },
         { "slug": "api/rust", "file": "api/rust/reference.md", "title": "Rust API", "lang": "rust" },
         { "slug": "api/tsx", "file": "api/tsx/reference.md", "title": "TSX API", "lang": "tsx" }
       ]

@@ -1,9 +1,10 @@
 ---
 title: Overview
-summary: What nsh-query is, when to use it, and how the Rust and TSX packages fit together.
+summary: Cache, deduplicate, retry, and persist async server state in Native Shell apps.
+kind: overview
 ---
 
-`nsh-query` manages async server state for Native Shell (NSH) apps in both Rust and TypeScript. It caches responses by key, deduplicates concurrent fetches, retries failures, runs mutations, paginates infinite lists, and optionally persists cached data to NSH `Storage`.
+`nsh-query` manages async server state for Native Shell (NSH) apps. It caches responses by key, deduplicates concurrent requests, retries failures, runs mutations, paginates lists, and optionally saves cached data to NSH `Storage`.
 
 <!-- sample-pair: examples/docs-tsx/src/hero.tsx | examples/docs-rust/src/hero.rs -->
 ```tsx
@@ -48,37 +49,66 @@ pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
 }
 ```
 
-## Two implementations, one mental model
+## Platforms and install
 
-- **TSX (`tsx/`)**: runs unmodified `@tanstack/query-core` 5.107.1, `@tanstack/query-persist-client-core` 5.107.1, and `@tanstack/query-async-storage-persister` 5.107.1 vendored in `tsx/vendor/`, with a thin NSH adapter for signals, lifecycle focus, batching, and `Storage`.
-- **Rust (`src/`)**: a hand-written snake_case port of TanStack Query behavior built on `gpui-query` 0.3.1's `core` state machines and NSH signals, tasks, and timers.
+`nsh-query` contains no native module, so it runs on macOS, iOS, Android, Windows, Linux, and Web.
 
-The repository root has no `#[native_module]`, so TSX apps that run `nsh add github:SuperNSH/query` never compile the Rust crate.
+:::tsx
+Runs unmodified `@tanstack/query-core` with an NSH adapter for signals, lifecycle focus, batching, and `Storage`. Add it from your app directory:
+
+```bash
+nsh add github:SuperNSH/query
+```
+:::
+
+:::rust
+Ports TanStack Query behavior to `snake_case` using NSH signals, tasks, and timers. Add the crate:
+
+```bash
+cargo add nsh-query
+```
+:::
 
 ## When to use it
 
-- Data comes from a server, database, or async API and can go stale.
-- Multiple components read the same resource and should share one request.
+- Your data comes from a server, database, or async API and can go stale.
+- Multiple components read the same key and should share one request.
 - You need retries, background refresh, pagination, optimistic updates, or offline pausing.
 
 ## When not to use it
 
-- Local UI state (selected tab, open modal, draft text). Use NSH `signal()`.
+- Local UI state such as the selected tab, open modal, or draft text. Use NSH `signal()`.
 - Derived synchronous values. Use NSH `computed()`.
-- One-off static config read once at startup.
-- Apps that require React Suspense boundaries. NSH has no Suspense boundary, so the `useSuspense*` hooks and `suspense: true` throw `ERR_NSH_QUERY_NO_SUSPENSE`.
+- One-off static config loaded once at startup.
 
-## Supported targets
+## Intentionally unsupported
 
-Because `nsh-query` is pure Rust and TypeScript with no native module, it runs on macOS, iOS, Android, Windows, Linux, and Web.
+- **No Suspense boundaries.** Check pending state inside your view instead of throwing promises.
+- **Manual online state.** Connectivity starts online and stays online until your app reports a change.
+- **No DevTools overlay.** Read diagnostics directly if you want to build your own inspector.
+- **No server rendering.** NSH apps run on the client, so client defaults apply everywhere.
 
-- CI tests Rust on macOS, Linux, and Windows, and tests TSX on Linux (`ubuntu-latest`).
-- CI cross-checks Rust for `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android`, and `wasm32-unknown-unknown`.
-- CI packages the TSX demo for macOS, Linux, Windows, iOS simulator, Android, and Web on `master`.
+:::tsx
+Suspense hooks and `suspense: true` throw `ERR_NSH_QUERY_NO_SUSPENSE`. Call `onlineManager.setOnline(false)` from your connectivity listener, and read cache state with `useQueryDiagnostics()`.
+:::
+
+:::rust
+Call `online_manager().set_online(false)` from your connectivity listener, and read cache state with `use_diagnostics()`.
+:::
+
+## Key defaults
+
+:::tsx
+Queries default to a `0` ms `staleTime` (stale immediately) and a 5-minute `gcTime`.
+:::
+
+:::rust
+Queries default to a 60-second `stale_time` and a 5-minute `gc_time`. Pass `Duration::ZERO` to mark data stale immediately.
+:::
 
 ## Next steps
 
-- [Installation](/query/latest/docs/get-started/installation/)
-- [Quick start](/query/latest/docs/get-started/installation/)
-- [Coming from TanStack Query](/query/latest/docs/get-started/differences/)
-- [Rust and TSX differences](/query/latest/docs/get-started/differences/)
+- [Quick start](/query/latest/docs/get-started/quick-start/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
+- [Todo app example](/query/latest/docs/examples/basic/)
+- [Troubleshooting](/query/latest/docs/guides/troubleshooting/)

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use nsh_core::prelude::*;
@@ -12,10 +14,21 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
                 Duration::from_millis(ms)
             });
 
-    let profile =
-        use_query_config::<String, String, _, _>(["profile", id.as_str()], config, |_ctx| async {
-            Ok("Ada".to_owned())
-        });
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let profile = use_query_config::<String, String, _, _>(
+        ["profile", id.as_str()],
+        config,
+        move |_ctx| {
+            let attempts = attempts.clone();
+            async move {
+                let attempt = attempts.fetch_add(1, Ordering::Relaxed) + 1;
+                if attempt < 3 {
+                    return Err(format!("transient failure {attempt}"));
+                }
+                Ok("Ada".to_owned())
+            }
+        },
+    );
 
     text(move || match profile.error() {
         Some(err) => err,

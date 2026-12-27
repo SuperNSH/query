@@ -9,21 +9,23 @@ interface Article {
 export function ArticleListItem(props: { id: string }) {
   const client = useQueryClient();
 
-  usePrefetchQuery(() => ({
+  const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
-    queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/articles/${props.id}`, { signal }).then(
-        (r) => r.json() as Promise<Article>,
-      ),
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`https://api.example.com/articles/${props.id}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<Article>;
+    },
     staleTime: 60_000,
   }));
 
-  const article = createQuery<Article>(() => ({
-    queryKey: ["article", props.id],
-    queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/articles/${props.id}`, { signal }).then(
-        (r) => r.json() as Promise<Article>,
-      ),
+  usePrefetchQuery(() => ({
+    queryKey: ["article-detail", props.id],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`https://api.example.com/articles/${props.id}/detail`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<Article>;
+    },
     staleTime: 60_000,
   }));
 
@@ -31,13 +33,18 @@ export function ArticleListItem(props: { id: string }) {
     <Text
       role="button"
       onPress={() =>
-        void client.prefetchQuery({
-          queryKey: ["article-comments", props.id],
-          queryFn: ({ signal }) =>
-            fetch(`https://api.example.com/articles/${props.id}/comments`, { signal }).then((r) =>
-              r.json(),
-            ),
-        })
+        void client
+          .query({
+            queryKey: ["article-comments", props.id],
+            queryFn: async ({ signal }) => {
+              const res = await fetch(`https://api.example.com/articles/${props.id}/comments`, {
+                signal,
+              });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              return res.json();
+            },
+          })
+          .catch(() => {})
       }
     >
       {article.data?.title ?? "Loading..."}

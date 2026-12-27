@@ -22,7 +22,10 @@ pub fn OfflineBanner() -> impl IntoElement {
                 format!("{} notes", notes.with(|n| n.map_or(0, Vec::len)))
             }
         }))
-        .child(text("Go offline").on_press(|| online_manager().set_online(false)))
+        .child(text("Go offline").on_press(move || {
+            online_manager().set_online(false);
+            notes.refetch();
+        }))
         .child(text("Go online").on_press(|| {
             online_manager().set_online(true);
             query_client().resume_paused_mutations();

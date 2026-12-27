@@ -161,7 +161,7 @@ Both versions follow NSH's rule that only the bindings that read a changed value
 
 ## Where it differs from TanStack
 
-**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.11.1 has no Suspense boundary. See [Coming from TanStack Query](https://supernsh.dev/query/latest/docs/get-started/from-tanstack-query/) (in `site-docs/`) for the rest.
+**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.11.1 has no Suspense boundary. See the [Overview](https://supernsh.dev/query/latest/docs/overview/) and [Troubleshooting](https://supernsh.dev/query/latest/docs/guides/troubleshooting/) (in `site-docs/`) for the rest.
 
 **Rust:** these are deliberate:
 
@@ -179,7 +179,7 @@ Following TanStack changed these for code written against earlier versions of th
 - `is_pending()`, `is_success()` and `is_failure()` follow TanStack's status, so `is_success()` stays true during a refetch.
 - Entries made by `set_data`, `prefetch` or `fetch_query` leave the cache after `gc_time` if nothing observes them.
 
-See [Rust and TSX differences](https://supernsh.dev/query/latest/docs/get-started/rust-and-tsx-differences/) and the [API reference](https://supernsh.dev/query/latest/docs/api/rust-and-tsx/) (in `site-docs/`) for every TanStack and `gpui-query` export.
+See the [Rust API](https://supernsh.dev/query/latest/docs/api/rust/) and [TSX API](https://supernsh.dev/query/latest/docs/api/tsx/) references (in `site-docs/`) for every TanStack and `gpui-query` export.
 
 ## Docs
 
