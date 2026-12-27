@@ -82,8 +82,8 @@ pub fn profile_name_only(id: String) -> impl IntoElement {
 
 ## How fine-grained tracking works
 
-- **TSX (`tsx/result.ts`)**: `reactiveResult` exposes every result property as a getter backed by its own `computed()` memo. Reading `query.data` in one `<Text>` and `query.isFetching` in another keeps the `data` binding asleep when a background refetch starts. Do not destructure `const { data } = createQuery(...)` at the top of a component, or you read once and lose reactivity.
-- **Rust (`src/tracked.rs`, `src/query.rs`)**: each `Query`, `Mutation`, and `InfiniteQuery` field reads its own memo (`data_version`, `fetching`, `paused`, `failures`, `error_key`, and so on). Changing `fetch_status` does not wake a binding reading `data()`.
+- **TSX**: each result property is a getter backed by its own `computed()` memo. Reading `query.data` in one `<Text>` and `query.isFetching` in another keeps the `data` binding asleep when a background refetch starts. Do not destructure `const { data } = createQuery(...)` at the top of a component, or you read once and lose reactivity.
+- **Rust**: each `Query`, `Mutation`, and `InfiniteQuery` field reads its own memo, so changing fetch status does not wake a binding reading `data()`.
 
 This behavior is verified by run counters in `tests/fine_grained.rs` (Rust) and `examples/tsx-app/tests/fine.test.tsx` (TSX).
 

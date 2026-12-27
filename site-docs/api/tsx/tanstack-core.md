@@ -64,7 +64,7 @@ Full upstream documentation: [TanStack `QueryClient` reference](https://tanstack
 
 ## Constants and tokens (values)
 
-- `skipToken`, `isServer` (reads `true` on NSH because there is no `window`; core follows `environmentManager.isServer()`, which `tsx/nsh.ts` sets to `false`)
+- `skipToken`, `isServer` (reads `true` on NSH because there is no `window`; core follows `environmentManager.isServer()`, which `nsh-query` sets to `false`)
 - `dataTagSymbol`, `dataTagErrorSymbol`, `unsetMarker`
 
 ## Types

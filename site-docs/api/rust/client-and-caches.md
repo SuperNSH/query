@@ -26,8 +26,8 @@ Returns the `QueryClient` singleton for the current NSH surface, backed by NSH `
 | `refetch_queries` | `fn refetch_queries(&self, filters: impl Into<QueryFilters>)` | Forces refetch on all matching entries, active or inactive |
 | `reset_queries` | `fn reset_queries(&self, filters: impl Into<QueryFilters>)` | Resets matching entries to initial state and force-fetches observed ones |
 | `remove` | `fn remove(&self, prefix: impl Into<QueryKey>)` | Prefix shorthand for `remove_queries` |
-| `remove_queries` | `fn remove_queries(&self, filters: impl Into<QueryFilters>)` | Removes matching entries from cache; disposes entries with no observers/holders and emits `CacheEvent::Removed` |
-| `clear` | `fn clear(&self)` | Removes all queries and clears `store.mutations` (drops in-flight mutations too and emits `MutationCacheEvent::Removed` for each removed mutation) |
+| `remove_queries` | `fn remove_queries(&self, filters: impl Into<QueryFilters>)` | Removes matching entries (and matching unopened hydrated entries) from cache; disposes entries with no observers/holders and emits `CacheEvent::Removed` |
+| `clear` | `fn clear(&self)` | Removes all queries (including unopened hydrated entries) and clears queued/finished/in-flight mutations, emitting `MutationCacheEvent::Removed` for each removed mutation |
 
 ### Imperative queries and prefetching
 
@@ -53,7 +53,7 @@ Returns the `QueryClient` singleton for the current NSH surface, backed by NSH `
 | `get_query_data` | `fn get_query_data<T: Clone, E>(&self, key) -> Option<T>` | Alias of `data` |
 | `get_queries_data` | `fn get_queries_data<T: Clone, E>(&self, filters) -> Vec<(QueryKey, T)>` | Returns all matching entries of type `(T, E)` with data |
 | `with_query_data` | `fn with_query_data<T, E, R>(&self, key, f: impl FnOnce(&T) -> R) -> Option<R>` | Tracked borrow without `Clone` |
-| `set_data` | `fn set_data<T, E>(&self, key, data: T)` | Writes data with `Outcome::Success` at `now_ms()` without changing the entry's `CachePolicy` (fresh unless the existing policy is `NoCache` or `Ttl { ttl_ms: 0 }`). Skips reconfiguring existing entries. Re-registering via `configure` (`prefetch`, `fetch_query`, `query`, hooks) preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta`; note that client or prefix defaults for `gc`, `retry`, `refetch_on_reconnect`, and `network_mode` still apply when reconfiguring an existing entry. |
+| `set_data` | `fn set_data<T, E>(&self, key, data: T)` | Writes data with `Outcome::Success` at `now_ms()` without changing the entry's `CachePolicy` (fresh unless the existing policy is `NoCache` or `Ttl { ttl_ms: 0 }`). Skips reconfiguring existing entries. Re-registering via `configure` (`prefetch`, `fetch_query`, `query`, hooks) preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta` when omitted (a later `Some(...)` replaces them); client or prefix defaults for `gc`, `retry`, `refetch_on_reconnect`, and `network_mode` still apply when reconfiguring an existing entry. |
 | `set_data_of` | `fn set_data_of<T>(&self, key, data: T)` | Shorthand for `set_data::<T, QueryError>(key, data)` |
 | `set_query_data` | `fn set_query_data<T, E>(&self, key, data: T)` | Alias of `set_data` |
 | `update_query_data` | `fn update_query_data<T: Clone, E>(&self, key, updater: impl FnOnce(Option<&T>) -> Option<T>) -> bool` | Updates existing entry if present and updater returns `Some`; returns `false` otherwise |

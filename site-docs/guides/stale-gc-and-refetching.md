@@ -52,7 +52,7 @@ pub fn LiveMetrics() -> impl IntoElement {
 
 ## Stale time vs GC time
 
-- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs. In Rust, the first user of a key fixes its `stale_time` unless overridden later by another options value.
+- **`staleTime` / `stale_time`** controls **freshness**: while data is fresh, mounting a new observer or refocusing the app reuses the cached value without fetching. Once stale, the cached value is still shown immediately while a background refetch runs. In Rust, the first user of a key fixes its `stale_time`; later calls passing `.stale_time(...)` do not replace it (only `Fetched::with_policy` on a successful fetch changes the policy).
 - **`gcTime` / `gc_time`** controls **retention**: while at least one observer is mounted, the entry stays in memory forever. When the last observer unmounts (or for unobserved `set_data`, `prefetch`, `fetch_query`, or infinite entries immediately upon creation), a timer removes it after `gcTime` (default 5 minutes).
 
 ## Focus refetching

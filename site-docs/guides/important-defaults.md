@@ -5,7 +5,7 @@ summary: Every default value for queries, mutations, infinite queries, and persi
 
 ## Query defaults
 
-| Option | TSX (`@tanstack/query-core`) | Rust (`src/options.rs`) |
+| Option | TSX (`@tanstack/query-core`) | Rust |
 |---|---|---|
 | `staleTime` / `stale_time` | `0` (always stale immediately) | `CachePolicy::default()` (**60 seconds**) |
 | `gcTime` / `gc_time` | `300_000` ms (5 minutes) | `Duration::from_secs(300)` (5 minutes) |
@@ -34,7 +34,7 @@ summary: Every default value for queries, mutations, infinite queries, and persi
 
 ## Infinite query defaults
 
-| Option | TSX | Rust (`src/infinite.rs`) |
+| Option | TSX | Rust |
 |---|---|---|
 | `maxPages` / `max_pages` | `undefined` (unbounded) | `None` (unbounded; overrides `gpui-query` core's 50-page default) |
 | `gcTime` / `gc` | `300_000` ms (configurable) | Fixed `Duration::from_secs(300)` (not configurable) |
@@ -56,7 +56,7 @@ summary: Every default value for queries, mutations, infinite queries, and persi
 
 - **Focus**: `active` and `inactive` count as focused; only `background` counts as unfocused.
 - **Online**: starts `true` in both TSX and Rust until your app calls `onlineManager.setOnline(false)` or `online_manager().set_online(false)`.
-- **Server detection (TSX)**: `tsx/nsh.ts` calls `environmentManager.setIsServer(() => false)` so client defaults apply even though NSH has no `window`.
+- **Server detection (TSX)**: `nsh-query` calls `environmentManager.setIsServer(() => false)` so client defaults apply even though NSH has no `window`.
 
 ## Next steps
 

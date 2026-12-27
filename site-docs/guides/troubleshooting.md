@@ -30,7 +30,7 @@ summary: Real symptoms, their exact causes in the codebase, and how to fix them.
 ## Rust `use_is_restoring()` is always `false`
 
 - **Symptom**: loading fallback guarded by `use_is_restoring()` never shows in Rust.
-- **Cause**: `restore_from_storage` is synchronous; the restoring signal is never set to `true`.
+- **Cause**: `restore_from_storage` is synchronous, so Rust never enters an async restoring state.
 - **Fix**: call `restore_from_storage` before mounting your root screen.
 
 ## Queries never pause when the device loses connectivity

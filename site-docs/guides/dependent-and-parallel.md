@@ -97,12 +97,12 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
 Wait for prerequisite data or user input before firing a request:
 
 - **TSX**: pass `enabled: Boolean(id())` or pass `queryFn: id() ? (...) => ... : skipToken` (type-safe when `id` may be nullish).
-- **Rust**: pass `QueryOptions::new().enabled(move || id.get().is_some())`. Reading a signal inside the `enabled` closure makes it reactive — the query starts as soon as the closure returns `true`. Disabled queries report `is_enabled() == false` and `is_stale() == false`. Note that `enabled(false)` in Rust gates automatic triggers (invalidation, reconnect, foreground, and interval); keep your fetcher safe when prerequisite IDs are missing in case of manual `refetch()` or a race right as inputs change.
+- **Rust**: pass `QueryOptions::new().enabled(move || id.get().is_some())`. Reading a signal inside the `enabled` closure makes it reactive — the query starts as soon as the closure returns `true`. Disabled queries report `is_enabled() == false` and `is_stale() == false`. Note that `enabled(false)` in Rust gates automatic triggers (invalidation, reset, reconnect, foreground, and interval); keep your fetcher safe when prerequisite IDs are missing in case of manual `refetch()` or a race right as inputs change.
 
 If you want to observe a cache entry and **never** fetch automatically (even when enabled), use:
 
 - **TSX**: `enabled: false` with manual `refetch()`.
-- **Rust**: `use_query_manual` / `use_query_manual_opts` (runs its fetcher only when `refetch()` is called), or `QueryOptions::new().subscribed(false)` (reads the cache without observing or stopping GC).
+- **Rust**: `use_query_manual` / `use_query_manual_opts` (runs its fetcher only when `refetch()` is called), or `QueryOptions::new().subscribed(false)` (reads the cache without observing or stopping cache-map eviction, though it holds the entry from disposal until unmount).
 
 ## Parallel queries
 
