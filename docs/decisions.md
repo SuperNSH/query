@@ -1,6 +1,6 @@
 # Decisions
 
-Each entry says what was chosen and why. [goals.md](goals.md) holds the acceptance criteria; [parity.md](parity.md) indexes the detailed parity tables.
+Each entry says what was chosen and why. [goals.md](goals.md) holds the acceptance criteria; `site-docs/` holds the user documentation and API reference.
 
 ## Decided
 
@@ -14,11 +14,11 @@ Rust apps cannot run the JavaScript core, so the crate ports its behavior in sna
 
 ### Parity is the contract
 
-A name in the TanStack API either works the same way in both versions or is recorded as a deliberate difference with its reason in `docs/parity-rust.md` or `docs/parity-typescript.md`. A behavior change lands in both, with a test in both. The detailed parity tables name the test that covers each row.
+A name in the TanStack API either works the same way in both versions or is recorded as a deliberate difference with its reason in `site-docs/get-started/rust-and-tsx-differences.md`. A behavior change lands in both, with a test in both. `scripts/check-docs-exports.mjs` checks that every Rust and TSX export is documented in `site-docs/api/`.
 
 ### The default Rust `stale_time` stays 60 seconds
 
-TanStack's default is 0. The Rust crate shipped with 60 seconds before it followed TanStack, and changing it would silently stop existing screens from refetching as often as they expect. The difference is recorded in `docs/parity-rust.md`; the TypeScript package keeps TanStack's default because it is TanStack's own code.
+TanStack's default is 0. The Rust crate shipped with 60 seconds before it followed TanStack, and changing it would silently stop existing screens from refetching as often as they expect. The difference is recorded in `site-docs/get-started/rust-and-tsx-differences.md`; the TypeScript package keeps TanStack's default because it is TanStack's own code.
 
 ### The TypeScript package is not on npm
 

@@ -22,6 +22,24 @@ pub enum PageDirection {
     Previous,
 }
 
+const SET_CACHE: u32 = 1 << 0;
+const SET_RETRY: u32 = 1 << 1;
+const SET_REQUEST: u32 = 1 << 2;
+const SET_GC: u32 = 1 << 3;
+const SET_REFETCH_INTERVAL: u32 = 1 << 4;
+const SET_REFETCH_INTERVAL_FN: u32 = 1 << 5;
+const SET_REFETCH_INTERVAL_IN_BACKGROUND: u32 = 1 << 6;
+const SET_REFETCH_ON_FOREGROUND: u32 = 1 << 7;
+const SET_REFETCH_ON_MOUNT: u32 = 1 << 8;
+const SET_REFETCH_ON_RECONNECT: u32 = 1 << 9;
+const SET_RETRY_ON_MOUNT: u32 = 1 << 10;
+const SET_NETWORK_MODE: u32 = 1 << 11;
+const SET_INITIAL_DATA_UPDATED_AT: u32 = 1 << 12;
+const SET_KEEP_PREVIOUS_DATA: u32 = 1 << 13;
+const SET_SUBSCRIBED: u32 = 1 << 14;
+const SET_META: u32 = 1 << 15;
+const SET_ENABLED: u32 = 1 << 16;
+
 #[derive(Clone)]
 pub struct QueryOptions {
     pub cache: CachePolicy,
@@ -41,6 +59,7 @@ pub struct QueryOptions {
     pub(crate) keep_previous_data: bool,
     pub(crate) meta: Option<JsonValue>,
     pub(crate) subscribed: bool,
+    pub(crate) set: u32,
 }
 
 impl Default for QueryOptions {
@@ -63,6 +82,7 @@ impl Default for QueryOptions {
             keep_previous_data: false,
             meta: None,
             subscribed: true,
+            set: 0,
         }
     }
 }
@@ -74,6 +94,7 @@ impl QueryOptions {
 
     pub fn cache(mut self, policy: CachePolicy) -> Self {
         self.cache = policy;
+        self.set |= SET_CACHE;
         self
     }
 
@@ -96,16 +117,19 @@ impl QueryOptions {
 
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
+        self.set |= SET_RETRY;
         self
     }
 
     pub fn request(mut self, policy: RequestPolicy) -> Self {
         self.request = policy;
+        self.set |= SET_REQUEST;
         self
     }
 
     pub fn gc(mut self, after: Duration) -> Self {
         self.gc = after;
+        self.set |= SET_GC;
         self
     }
 
@@ -115,21 +139,25 @@ impl QueryOptions {
 
     pub fn refetch_interval(mut self, every: Duration) -> Self {
         self.refetch_interval = Some(every);
+        self.set |= SET_REFETCH_INTERVAL;
         self
     }
 
     pub fn refetch_interval_fn(mut self, every: impl Fn() -> Option<Duration> + 'static) -> Self {
         self.refetch_interval_fn = Some(Rc::new(every));
+        self.set |= SET_REFETCH_INTERVAL_FN;
         self
     }
 
     pub fn refetch_interval_in_background(mut self, on: bool) -> Self {
         self.refetch_interval_in_background = on;
+        self.set |= SET_REFETCH_INTERVAL_IN_BACKGROUND;
         self
     }
 
     pub fn refetch_on_foreground(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground = trigger;
+        self.set |= SET_REFETCH_ON_FOREGROUND;
         self
     }
 
@@ -139,102 +167,114 @@ impl QueryOptions {
 
     pub fn refetch_on_mount(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_mount = trigger;
+        self.set |= SET_REFETCH_ON_MOUNT;
         self
     }
 
     pub fn refetch_on_reconnect(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_reconnect = trigger;
+        self.set |= SET_REFETCH_ON_RECONNECT;
         self
     }
 
     pub fn retry_on_mount(mut self, on: bool) -> Self {
         self.retry_on_mount = on;
+        self.set |= SET_RETRY_ON_MOUNT;
         self
     }
 
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network_mode = mode;
+        self.set |= SET_NETWORK_MODE;
         self
     }
 
     pub fn initial_data_updated_at(mut self, at_ms: u64) -> Self {
         self.initial_data_updated_at = Some(at_ms);
+        self.set |= SET_INITIAL_DATA_UPDATED_AT;
         self
     }
 
     pub fn keep_previous_data(mut self) -> Self {
         self.keep_previous_data = true;
+        self.set |= SET_KEEP_PREVIOUS_DATA;
         self
     }
 
     pub fn subscribed(mut self, on: bool) -> Self {
         self.subscribed = on;
+        self.set |= SET_SUBSCRIBED;
         self
     }
 
     pub fn meta(mut self, meta: JsonValue) -> Self {
         self.meta = Some(meta);
+        self.set |= SET_META;
         self
     }
 
     pub fn enabled(mut self, when: impl Fn() -> bool + 'static) -> Self {
         self.enabled = Some(Rc::new(when));
+        self.set |= SET_ENABLED;
         self
     }
 
     pub(crate) fn over(mut self, base: &QueryOptions) -> Self {
         let d = QueryOptions::default();
-        if self.cache == d.cache {
+        if self.set & SET_CACHE == 0 && self.cache == d.cache {
             self.cache = base.cache;
         }
-        if self.retry == d.retry {
+        if self.set & SET_RETRY == 0 && self.retry == d.retry {
             self.retry = base.retry.clone();
         }
-        if self.request == d.request {
+        if self.set & SET_REQUEST == 0 && self.request == d.request {
             self.request = base.request;
         }
-        if self.gc == d.gc {
+        if self.set & SET_GC == 0 && self.gc == d.gc {
             self.gc = base.gc;
         }
-        if self.refetch_interval.is_none() {
+        if self.set & SET_REFETCH_INTERVAL == 0 && self.refetch_interval == d.refetch_interval {
             self.refetch_interval = base.refetch_interval;
         }
-        if self.refetch_on_foreground == d.refetch_on_foreground {
+        if self.set & SET_REFETCH_ON_FOREGROUND == 0
+            && self.refetch_on_foreground == d.refetch_on_foreground
+        {
             self.refetch_on_foreground = base.refetch_on_foreground;
         }
-        if self.enabled.is_none() {
+        if self.set & SET_ENABLED == 0 {
             self.enabled = base.enabled.clone();
         }
-        if self.refetch_interval_fn.is_none() {
+        if self.set & SET_REFETCH_INTERVAL_FN == 0 {
             self.refetch_interval_fn = base.refetch_interval_fn.clone();
         }
-        if !self.refetch_interval_in_background {
+        if self.set & SET_REFETCH_INTERVAL_IN_BACKGROUND == 0 {
             self.refetch_interval_in_background = base.refetch_interval_in_background;
         }
-        if self.refetch_on_mount == d.refetch_on_mount {
+        if self.set & SET_REFETCH_ON_MOUNT == 0 {
             self.refetch_on_mount = base.refetch_on_mount;
         }
-        if self.refetch_on_reconnect == d.refetch_on_reconnect {
+        if self.set & SET_REFETCH_ON_RECONNECT == 0 {
             self.refetch_on_reconnect = base.refetch_on_reconnect;
         }
-        if self.retry_on_mount == d.retry_on_mount {
+        if self.set & SET_RETRY_ON_MOUNT == 0 {
             self.retry_on_mount = base.retry_on_mount;
         }
-        if self.network_mode == d.network_mode {
+        if self.set & SET_NETWORK_MODE == 0 {
             self.network_mode = base.network_mode;
         }
-        if self.initial_data_updated_at.is_none() {
+        if self.set & SET_INITIAL_DATA_UPDATED_AT == 0 {
             self.initial_data_updated_at = base.initial_data_updated_at;
         }
-        if !self.keep_previous_data {
+        if self.set & SET_KEEP_PREVIOUS_DATA == 0 {
             self.keep_previous_data = base.keep_previous_data;
         }
-        if self.meta.is_none() {
+        if self.set & SET_META == 0 {
             self.meta = base.meta.clone();
         }
-        if self.subscribed == d.subscribed {
+        if self.set & SET_SUBSCRIBED == 0 {
             self.subscribed = base.subscribed;
         }
+        self.set |= base.set;
         self
     }
 }

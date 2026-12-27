@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::client::{MutationFilters, QueryClient, QueryFilters, QueryState, query_client};
 use crate::mutation::MutationState;
 use crate::options::QueryOptions;
-use crate::status::Status;
+use crate::status::{FetchStatus, Status};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedQuery {
@@ -40,7 +40,7 @@ pub struct DehydrateOptions {
 impl Default for DehydrateOptions {
     fn default() -> Self {
         Self {
-            should_dehydrate_query: Rc::new(|state: &QueryState| state.status == Status::Success),
+            should_dehydrate_query: Rc::new(|state: &QueryState| state.has_data),
             should_dehydrate_mutation: Rc::new(|state: &MutationState| state.is_paused),
         }
     }
@@ -116,7 +116,7 @@ impl PersistOptions {
 
 pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState {
     let states = client.query_states(QueryFilters::default());
-    let queries = client
+    let mut queries: Vec<DehydratedQuery> = client
         .dehydrated()
         .into_iter()
         .filter_map(|(key, value, updated_at)| {
@@ -128,6 +128,32 @@ pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> Dehyd
             })
         })
         .collect();
+    for (key, value, updated_at) in client.hydrated_pending() {
+        if queries.iter().any(|q| q.key == key) {
+            continue;
+        }
+        let state = QueryState {
+            key: key.clone(),
+            status: Status::Success,
+            fetch_status: FetchStatus::Idle,
+            data_updated_at: updated_at,
+            error_updated_at: 0,
+            data_update_count: 0,
+            error_update_count: 0,
+            failure_count: 0,
+            is_invalidated: false,
+            is_stale: false,
+            observers: 0,
+            has_data: true,
+        };
+        if (options.should_dehydrate_query)(&state) {
+            queries.push(DehydratedQuery {
+                key,
+                value,
+                updated_at,
+            });
+        }
+    }
     let mutations = client
         .mutation_states(&MutationFilters::default())
         .into_iter()
@@ -163,9 +189,16 @@ pub fn persist_to_storage_with(
     options: &PersistOptions,
 ) -> Result<(), StorageFull> {
     let state = dehydrate(client);
+    let live = client.query_states(QueryFilters::default());
+    let now = crate::now_ms();
+    let max_age = options.max_age.as_millis() as u64;
     let queries: Vec<Value> = state
         .queries
         .iter()
+        .filter(|q| {
+            now.saturating_sub(q.updated_at) <= max_age
+                || live.iter().any(|s| s.key == q.key && s.has_data)
+        })
         .map(|q| {
             json!({
                 "key": serde_json::to_value(&q.key).unwrap_or(Value::Null),
@@ -177,7 +210,7 @@ pub fn persist_to_storage_with(
     let mut root = Map::new();
     root.insert("queries".to_owned(), Value::Array(queries));
     root.insert("buster".to_owned(), Value::String(options.buster.clone()));
-    root.insert("timestamp".to_owned(), json!(crate::now_ms()));
+    root.insert("timestamp".to_owned(), json!(now));
     Storage::set_item(storage_key, Value::Object(root).to_string())
 }
 

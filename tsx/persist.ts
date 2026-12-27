@@ -19,7 +19,7 @@ export interface PersistQueryClientProviderProps {
   client: QueryClient;
   persistOptions: Omit<PersistQueryClientOptions, "queryClient">;
   onSuccess?: () => unknown;
-  onError?: () => unknown;
+  onError?: (error: unknown) => unknown;
   children?: JSX.Element;
 }
 
@@ -31,7 +31,7 @@ export function PersistQueryClientProvider(props: PersistQueryClientProviderProp
 
   persistQueryClientRestore(options)
     .then(() => props.onSuccess?.())
-    .catch(() => props.onError?.())
+    .catch((error) => props.onError?.(error))
     .finally(() => {
       restoring.set(false);
       if (!stopped) unsubscribe = persistQueryClientSubscribe(options);

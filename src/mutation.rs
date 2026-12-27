@@ -72,10 +72,13 @@ type Mutator<V, T, E> = Rc<dyn Fn(V, QuerySignal) -> Pin<Box<dyn Future<Output =
 
 pub struct MutationOptions<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     retry: RetryPolicy,
+    retry_set: bool,
     retry_delay: Option<RetryDelayFn<E>>,
     throw: Option<fn(&E) -> String>,
     network: NetworkMode,
+    network_set: bool,
     gc: Duration,
+    gc_set: bool,
     mutation_key: Option<QueryKey>,
     scope: Option<String>,
     invalidates: Vec<QueryKey>,
@@ -92,10 +95,13 @@ impl<V, T, E> Default for MutationOptions<V, T, E, ()> {
     fn default() -> Self {
         Self {
             retry: RetryPolicy::no_retries(),
+            retry_set: false,
             retry_delay: None,
             throw: None,
             network: NetworkMode::Online,
+            network_set: false,
             gc: Duration::from_secs(300),
+            gc_set: false,
             mutation_key: None,
             scope: None,
             invalidates: Vec::new(),
@@ -121,10 +127,13 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
     ) -> MutationOptions<V, T, E, C> {
         MutationOptions {
             retry: self.retry,
+            retry_set: self.retry_set,
             retry_delay: self.retry_delay,
             throw: self.throw,
             network: self.network,
+            network_set: self.network_set,
             gc: self.gc,
+            gc_set: self.gc_set,
             mutation_key: self.mutation_key,
             scope: self.scope,
             invalidates: self.invalidates,
@@ -142,6 +151,7 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
 impl<V, T, E, C> MutationOptions<V, T, E, C> {
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
+        self.retry_set = true;
         self
     }
 
@@ -160,11 +170,13 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
 
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network = mode;
+        self.network_set = true;
         self
     }
 
     pub fn gc_time(mut self, after: Duration) -> Self {
         self.gc = after;
+        self.gc_set = true;
         self
     }
 
@@ -259,6 +271,7 @@ struct Shared<V: 'static, T: 'static, E: 'static, C: 'static> {
     generation: u64,
     in_flight: usize,
     unmounted: bool,
+    signals: Vec<(u64, QuerySignal)>,
 }
 
 #[derive(Clone, Copy)]
@@ -293,7 +306,7 @@ pub struct Mutation<V: 'static, T: 'static, E: 'static = QueryError, C: 'static 
     id: u64,
     resource: Tracked<MutationResource<V, T, E>>,
     meta: Tracked<MutMeta<E>>,
-    context: Tracked<Option<C>>,
+    context: Tracked<Option<Rc<C>>>,
     fields: MFields,
     shared: Stored<Shared<V, T, E, C>>,
     owner: Owner,
@@ -399,11 +412,14 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
             let scope = scope.to_owned();
             poll_fn(|cx| query_client().poll_scope(&scope, cx.waker())).await;
         }
-        let own = self.execute(generation, &variables, per_call, dup).await;
+        let own = self
+            .execute(generation, now, &variables, per_call, dup)
+            .await;
         if let Some(scope) = scope.as_deref() {
             query_client().release_scope(scope);
         }
         let retire = self.shared.with(|s| {
+            s.signals.retain(|(call, _)| *call != generation);
             s.in_flight -= 1;
             s.unmounted && s.in_flight == 0
         });
@@ -424,9 +440,30 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         }
     }
 
+    fn call_state(
+        &self,
+        status: MutationStatus,
+        is_paused: bool,
+        submitted_at: u64,
+        failure_count: u32,
+    ) -> MutationState {
+        let (mutation_key, scope) = self
+            .shared
+            .with(|s| (s.options.mutation_key.clone(), s.options.scope.clone()));
+        MutationState {
+            status,
+            is_paused,
+            submitted_at,
+            failure_count,
+            mutation_key,
+            scope,
+        }
+    }
+
     async fn execute(
         &self,
         generation: u64,
+        submitted_at: u64,
         variables: &V,
         per_call: Option<MutateOptions<V, T, E>>,
         dup: Option<Dup<T, E>>,
@@ -440,10 +477,14 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
                 s.options.on_mutate.clone(),
             )
         });
+        let context = on_mutate.as_ref().map(|f| Rc::new(f(variables)));
+        let signal = QuerySignal::new();
+        self.shared
+            .with(|s| s.signals.push((generation, signal.clone())));
         if self.is_latest(generation) {
-            let context = on_mutate.as_ref().map(|f| f(variables));
+            let shown = context.clone();
             batch(|| {
-                self.context.update(|c| *c = context);
+                self.context.update(|c| *c = shown);
                 self.meta.update(|m| {
                     m.context_epoch += 1;
                     m.variables_epoch += 1;
@@ -452,10 +493,8 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
             });
             query_client().touch();
         }
-
-        if self.is_latest(generation) {
-            query_client().notify_mutation(&self.state(), MutationEvent::Mutate);
-        }
+        let started = self.call_state(MutationStatus::Loading, false, submitted_at, 0);
+        query_client().notify_mutation(&started, MutationEvent::Mutate);
         let mut failures = 0_u32;
         let outcome: Result<T, E> = loop {
             let pause = !online_manager().is_online()
@@ -470,10 +509,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
                 wait_online(true).await;
                 self.set_paused(generation, false);
             }
-            let signal = self
-                .resource
-                .with_untracked(|r| r.signal().cloned().unwrap_or_default());
-            match mutator(variables.clone(), signal).await {
+            match mutator(variables.clone(), signal.clone()).await {
                 Ok(data) => break Ok(data),
                 Err(error) => {
                     failures += 1;
@@ -508,10 +544,8 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
             (Err(error), Some((_, copy))) => Some(Err(copy(error))),
             _ => None,
         };
-        if !self.is_latest(generation) {
-            return own;
-        }
-        let alive = self.shared.with(|s| !s.unmounted);
+        let per_call =
+            per_call.filter(|_| self.is_latest(generation) && self.shared.with(|s| !s.unmounted));
         let (on_success, on_success_ctx, on_error, on_error_ctx, prefixes) =
             self.shared.with(|s| {
                 (
@@ -528,26 +562,22 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
                 if let Some(on_success) = on_success {
                     on_success(&data, variables);
                 }
-                if let Some(hook) = on_success_ctx {
-                    self.context.with_untracked(|c| {
-                        if let Some(c) = c {
-                            hook(&data, variables, c);
-                        }
-                    });
+                if let (Some(hook), Some(c)) = (on_success_ctx, context.as_deref()) {
+                    hook(&data, variables, c);
                 }
-                if let (Some(call), true) =
-                    (per_call.as_ref().and_then(|p| p.on_success.clone()), alive)
-                {
+                if let Some(call) = per_call.as_ref().and_then(|p| p.on_success.clone()) {
                     call(&data, variables);
                 }
-                batch(|| {
-                    self.resource.update(|r| r.complete_success(data));
-                    self.meta.update(|m| {
-                        m.data_epoch += 1;
-                        m.failure_count = failures;
-                        m.failure_reason = None;
+                if self.is_latest(generation) {
+                    batch(|| {
+                        self.resource.update(|r| r.complete_success(data));
+                        self.meta.update(|m| {
+                            m.data_epoch += 1;
+                            m.failure_count = failures;
+                            m.failure_reason = None;
+                        });
                     });
-                });
+                }
                 let client = query_client();
                 for prefix in prefixes {
                     client.invalidate(prefix);
@@ -557,26 +587,22 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
                 if let Some(on_error) = on_error {
                     on_error(&error, variables);
                 }
-                if let Some(hook) = on_error_ctx {
-                    self.context.with_untracked(|c| {
-                        if let Some(c) = c {
-                            hook(&error, variables, c);
-                        }
-                    });
+                if let (Some(hook), Some(c)) = (on_error_ctx, context.as_deref()) {
+                    hook(&error, variables, c);
                 }
-                if let (Some(call), true) =
-                    (per_call.as_ref().and_then(|p| p.on_error.clone()), alive)
-                {
+                if let Some(call) = per_call.as_ref().and_then(|p| p.on_error.clone()) {
                     call(&error, variables);
                 }
-                batch(|| {
-                    self.resource.update(|r| r.complete_failure(error));
-                    self.meta.update(|m| {
-                        m.data_epoch += 1;
-                        m.failure_count = failures;
-                        m.failure_reason = None;
+                if self.is_latest(generation) {
+                    batch(|| {
+                        self.resource.update(|r| r.complete_failure(error));
+                        self.meta.update(|m| {
+                            m.data_epoch += 1;
+                            m.failure_count = failures;
+                            m.failure_reason = None;
+                        });
                     });
-                });
+                }
             }
         }
         let (on_settled, on_settled_ctx) = self.shared.with(|s| {
@@ -588,22 +614,18 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         if let Some(on_settled) = on_settled {
             on_settled(variables);
         }
-        if let Some(hook) = on_settled_ctx {
-            self.context.with_untracked(|c| {
-                if let Some(c) = c {
-                    hook(variables, c);
-                }
-            });
+        if let (Some(hook), Some(c)) = (on_settled_ctx, context.as_deref()) {
+            hook(variables, c);
         }
-        if let (Some(call), true) = (per_call.as_ref().and_then(|p| p.on_settled.clone()), alive) {
+        if let Some(call) = per_call.as_ref().and_then(|p| p.on_settled.clone()) {
             call(variables);
         }
-        let state = self.state();
-        let outcome_event = if succeeded {
-            MutationEvent::Success
+        let (status, outcome_event) = if succeeded {
+            (MutationStatus::Success, MutationEvent::Success)
         } else {
-            MutationEvent::Error
+            (MutationStatus::Failure, MutationEvent::Error)
         };
+        let state = self.call_state(status, false, submitted_at, failures);
         query_client().notify_mutation(&state, outcome_event);
         query_client().notify_mutation(&state, MutationEvent::Settled);
         query_client().touch();
@@ -692,7 +714,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         C: Clone,
     {
         self.fields.context_epoch.get();
-        self.context.with_untracked(|c| c.clone())
+        self.context.with_untracked(|c| c.as_deref().cloned())
     }
 
     pub fn variables(&self) -> Option<V>
@@ -704,7 +726,13 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
     }
 
     pub fn reset(&self) {
-        self.shared.with(|s| s.generation += 1);
+        let signals = self.shared.with(|s| {
+            s.generation += 1;
+            s.signals.clone()
+        });
+        for (_, signal) in signals {
+            signal.cancel();
+        }
         batch(|| self.reset_cells());
         query_client().touch();
     }
@@ -767,17 +795,19 @@ where
     if let Some(key) = options.mutation_key.clone()
         && let Some(defaults) = client.mutation_defaults_for(&key)
     {
-        if options.retry == RetryPolicy::no_retries()
+        if !options.retry_set
             && let Some(retry) = defaults.retry
         {
             options.retry = retry;
         }
-        if options.network == NetworkMode::Online
+        if !options.network_set
             && let Some(network) = defaults.network_mode
         {
             options.network = network;
         }
-        if let Some(gc) = defaults.gc_time {
+        if !options.gc_set
+            && let Some(gc) = defaults.gc_time
+        {
             options.gc = gc;
         }
     }
@@ -791,7 +821,7 @@ where
         (
             resource,
             meta,
-            Tracked::new(None::<C>),
+            Tracked::new(None::<Rc<C>>),
             MFields::new(resource, meta),
             stored(Shared {
                 mutator,
@@ -799,6 +829,7 @@ where
                 generation: 0,
                 in_flight: 0,
                 unmounted: false,
+                signals: Vec::new(),
             }),
         )
     });

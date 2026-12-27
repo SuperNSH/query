@@ -1,6 +1,7 @@
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
+use std::fmt::Write;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
 
@@ -140,14 +141,22 @@ pub fn hash_key(key: &QueryKey) -> String {
         .parts()
         .iter()
         .map(|part| {
-            let escaped: String = part
-                .chars()
-                .flat_map(|c| match c {
-                    '"' => vec!['\\', '"'],
-                    '\\' => vec!['\\', '\\'],
-                    c => vec![c],
-                })
-                .collect();
+            let mut escaped = String::with_capacity(part.len());
+            for c in part.chars() {
+                match c {
+                    '"' => escaped.push_str("\\\""),
+                    '\\' => escaped.push_str("\\\\"),
+                    '\u{08}' => escaped.push_str("\\b"),
+                    '\u{0C}' => escaped.push_str("\\f"),
+                    '\n' => escaped.push_str("\\n"),
+                    '\r' => escaped.push_str("\\r"),
+                    '\t' => escaped.push_str("\\t"),
+                    c if c < ' ' => {
+                        let _ = write!(escaped, "\\u{:04x}", c as u32);
+                    }
+                    c => escaped.push(c),
+                }
+            }
             format!("\"{escaped}\"")
         })
         .collect();
@@ -280,6 +289,12 @@ impl QueryClient {
             }
         });
         let key = removed.as_ref().map(|entry| entry.state().key);
+        if let Some(entry) = &removed
+            && let Some(key) = key.clone()
+            && let Some((value, at)) = entry.dehydrate()
+        {
+            self.push_hydrated(key, value, at);
+        }
         if let Some(entry) = removed
             && !entry.is_held()
         {
@@ -343,24 +358,45 @@ impl QueryClient {
     }
 
     pub fn reset_queries(&self, filters: impl Into<QueryFilters>) {
-        for entry in self.matching(&filters.into()) {
+        let filters = filters.into();
+        let saved = self.hydrated_matching(&filters);
+        self.0.with_untracked(|store| {
+            store
+                .hydrated
+                .borrow_mut()
+                .retain(|(key, _, _)| !saved.contains(key));
+        });
+        for entry in self.matching(&filters) {
             entry.reset();
         }
     }
 
     pub fn remove_queries(&self, filters: impl Into<QueryFilters>) {
-        let matched = self.matching(&filters.into());
-        if matched.is_empty() {
+        let filters = filters.into();
+        let matched = self.matching(&filters);
+        let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
+        let mut keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
+        let dropped_hydrated = self.hydrated_matching(&filters);
+        if matched.is_empty() && dropped_hydrated.is_empty() {
             return;
         }
-        let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
-        let keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
         self.0.with_untracked(|store| {
             store
                 .entries
                 .borrow_mut()
                 .retain(|_, e| !uids.contains(&e.uid()));
+            if !dropped_hydrated.is_empty() {
+                store
+                    .hydrated
+                    .borrow_mut()
+                    .retain(|(key, _, _)| !dropped_hydrated.contains(key));
+            }
         });
+        for key in dropped_hydrated {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
         for entry in matched {
             if !entry.is_held() {
                 entry.dispose();
@@ -372,11 +408,47 @@ impl QueryClient {
         }
     }
 
+    fn hydrated_matching(&self, filters: &QueryFilters) -> Vec<QueryKey> {
+        let hydrated_snapshot = self
+            .0
+            .with_untracked(|store| store.hydrated.borrow().clone());
+        hydrated_snapshot
+            .into_iter()
+            .filter_map(|(key, _, updated_at)| {
+                let state = QueryState {
+                    key: key.clone(),
+                    status: crate::status::Status::Success,
+                    fetch_status: FetchStatus::Idle,
+                    data_updated_at: updated_at,
+                    error_updated_at: 0,
+                    data_update_count: 0,
+                    error_update_count: 0,
+                    failure_count: 0,
+                    is_invalidated: false,
+                    is_stale: false,
+                    observers: 0,
+                    has_data: true,
+                };
+                filters.matches_state(&state).then_some(key)
+            })
+            .collect()
+    }
+
     pub fn clear(&self) {
         self.remove_queries(QueryFilters::default());
-        self.0
-            .with_untracked(|store| store.mutations.borrow_mut().clear());
+        let removed: Vec<MutationState> = self.0.with_untracked(|store| {
+            store.hydrated.borrow_mut().clear();
+            store
+                .mutations
+                .borrow_mut()
+                .drain(..)
+                .map(|(_, m)| m.state())
+                .collect()
+        });
         self.touch();
+        for state in removed {
+            self.emit_mutation(MutationCacheEvent::Removed(state));
+        }
     }
 
     pub fn get_query_state(&self, key: impl Into<QueryKey>) -> Option<QueryState> {
@@ -443,6 +515,10 @@ impl QueryClient {
 
     pub fn set_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         let key = key.into();
+        if let Some(entry) = Entry::<T, E>::find(self, &key) {
+            entry.write(data, crate::now_ms(), true);
+            return;
+        }
         let config = self.resolve_query_config::<T, E>(&key, &QueryConfig::default());
         Entry::<T, E>::get_or_create(self, &key, &config).write(data, crate::now_ms(), true);
     }
@@ -492,8 +568,7 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &QueryConfig::from(options));
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.set_fetcher(plain_fetcher(fetcher));
-        entry.fetch(gpui_query::QueryFetchMode::Normal);
+        entry.fetch_for_call(plain_fetcher(fetcher), false);
     }
 
     pub fn set_default_options(&self, options: QueryOptions) {
@@ -585,6 +660,11 @@ impl QueryClient {
             let (_, value, at) = hydrated.remove(index);
             Some((value, at))
         })
+    }
+
+    #[cfg_attr(not(feature = "persist"), allow(dead_code))]
+    pub(crate) fn hydrated_pending(&self) -> Vec<(QueryKey, JsonValue, u64)> {
+        self.0.with_untracked(|s| s.hydrated.borrow().clone())
     }
 
     #[cfg_attr(not(feature = "persist"), allow(dead_code))]

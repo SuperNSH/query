@@ -14,6 +14,15 @@ import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
 import { reactiveResult } from "./result";
 
+export function assertNoSuspense(options: { suspense?: unknown }): void {
+  if (options.suspense) {
+    throw new NshQueryError(
+      errorCodes.noSuspense,
+      "nsh-query: suspense is not supported, because NSH has no Suspense boundary. Read isPending instead.",
+    );
+  }
+}
+
 export function useBaseQuery<TResult>(
   options: Accessor<QueryObserverOptions<any, any, any, any, any, any>> | QueryObserverOptions<any, any, any, any, any, any>,
   Observer: typeof QueryObserver | typeof InfiniteQueryObserver,
@@ -31,12 +40,7 @@ export function useBaseQuery<TResult>(
   };
 
   const initial = untracked(defaulted);
-  if (initial.suspense) {
-    throw new NshQueryError(
-      errorCodes.noSuspense,
-      "nsh-query: suspense is not supported, because NSH has no Suspense boundary. Read isPending instead.",
-    );
-  }
+  assertNoSuspense(initial);
 
   const observer = new (Observer as typeof QueryObserver)(client, initial) as QueryObserver<any, any, any, any, any>;
   const current = signal<QueryObserverResult<any, any>>(observer.getOptimisticResult(initial));
@@ -54,6 +58,7 @@ export function useBaseQuery<TResult>(
 
   effect(() => {
     const next = defaulted();
+    assertNoSuspense(next);
     untracked(() => {
       observer.setOptions(next);
       current.set(observer.getOptimisticResult(next));

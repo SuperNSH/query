@@ -4,10 +4,13 @@ import {
   type QueryObserverOptions,
   type QueryObserverResult,
   QueriesObserver,
+  shouldThrowError,
 } from "./vendor/query-core/index.js";
 import { type Accessor, batch, cleanup, computed, effect, signal, untracked } from "nsh";
 import { useIsRestoring } from "./isRestoring";
+import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
+import { assertNoSuspense } from "./useBaseQuery";
 
 type AnyOptions = QueryObserverOptions<any, any, any, any, any, any>;
 
@@ -28,25 +31,37 @@ export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResu
 ): TCombinedResult {
   const client = resolveQueryClient(queryClient);
   const isRestoring = useIsRestoring();
+  const errorReset = useQueryErrorResetBoundary();
   const readOptions = typeof options === "function" ? options : () => options;
   const readCombine = () => readOptions().combine as ((results: unknown) => unknown) | undefined;
 
   const defaulted = () =>
     ([...readOptions().queries] as AnyOptions[]).map((query) => {
       const resolved = client.defaultQueryOptions(query);
+      assertNoSuspense(resolved);
       resolved._optimisticResults = isRestoring() ? "isRestoring" : "optimistic";
       return resolved;
     });
 
-  const observer = new QueriesObserver<unknown>(client, untracked(defaulted), untracked(() => ({ combine: readCombine() })));
+  const initialQueries = untracked(defaulted);
+  const initialCombine = untracked(readCombine);
+  const observer = new QueriesObserver<unknown>(client, initialQueries, { combine: initialCombine });
+  const [initialRaw, initialCombineResult] = observer.getOptimisticResult(initialQueries, initialCombine as never);
+  const rawResults = signal<QueryObserverResult[]>(initialRaw);
   const combinedNow = (raw?: QueryObserverResult[]) =>
     observer.getOptimisticResult(untracked(defaulted), untracked(readCombine) as never)[1](raw) as unknown;
-  const current = signal<unknown>(untracked(() => combinedNow()));
+  const current = signal<unknown>(initialCombineResult(initialRaw));
 
   let unsubscribe: (() => void) | undefined;
   const subscribeUnlessRestoring = () => {
     if (unsubscribe || untracked(isRestoring)) return;
-    unsubscribe = observer.subscribe((raw) => current.set(combinedNow(raw as QueryObserverResult[])));
+    unsubscribe = observer.subscribe((raw) => {
+      const list = raw as QueryObserverResult[];
+      batch(() => {
+        rawResults.set(list);
+        current.set(combinedNow(list));
+      });
+    });
   };
   subscribeUnlessRestoring();
   cleanup(() => {
@@ -59,12 +74,36 @@ export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResu
     const combine = readCombine();
     untracked(() => {
       observer.setQueries(queries, { combine: combine as never });
-      current.set(combinedNow());
+      const [raw, combineResult] = observer.getOptimisticResult(queries, combine as never);
+      batch(() => {
+        rawResults.set(raw);
+        current.set(combineResult(raw));
+      });
       subscribeUnlessRestoring();
     });
   });
 
-  if (untracked(readCombine)) return valueView(current) as TCombinedResult;
+  effect(() => {
+    const results = rawResults();
+    if (errorReset.isReset()) return;
+    const queries = observer.getQueries();
+    const observers = observer.getObservers();
+    for (let index = 0; index < results.length; index++) {
+      const result = results[index];
+      const query = queries[index];
+      const queryObserver = observers[index];
+      if (
+        result?.isError &&
+        query &&
+        queryObserver &&
+        shouldThrowError(queryObserver.options.throwOnError, [result.error as Error, query])
+      ) {
+        throw result.error;
+      }
+    }
+  });
+
+  if (initialCombine) return valueView(current) as TCombinedResult;
 
   const results = (): QueryObserverResult[] => current() as QueryObserverResult[];
   const count = computed(() => results().length);

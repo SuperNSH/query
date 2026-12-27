@@ -98,6 +98,7 @@ struct Shared<T: 'static, E: 'static> {
     meta: Option<JsonValue>,
     observers: usize,
     holders: usize,
+    enabled_observers: usize,
     gc_timer: Option<Spawned<()>>,
     running: Option<Spawned<()>>,
     waiters: Vec<std::task::Waker>,
@@ -118,6 +119,7 @@ impl<T: 'static, E: 'static> Shared<T, E> {
             meta: config.options.meta.clone(),
             observers: 0,
             holders: 0,
+            enabled_observers: 0,
             gc_timer: None,
             running: None,
             waiters: Vec::new(),
@@ -149,7 +151,6 @@ pub(crate) struct Fields {
     pub(crate) error_count: Memo<u32>,
     pub(crate) invalidated: Memo<bool>,
     pub(crate) core_status: Memo<gpui_query::QueryStatus>,
-    pub(crate) core_pending: Memo<bool>,
     pub(crate) retries: Memo<u32>,
     pub(crate) last_updated: Memo<Option<u64>>,
 }
@@ -178,7 +179,6 @@ impl Fields {
             error_count: computed(move || meta.with(|m| m.error_update_count)),
             invalidated: computed(move || meta.with(|m| m.invalidated)),
             core_status: computed(move || resource.with(|r| r.status())),
-            core_pending: computed(move || resource.with(|r| r.is_pending())),
             retries: computed(move || resource.with(|r| r.retry_count())),
             last_updated: computed(move || resource.with(|r| r.last_updated_at_ms())),
         }
@@ -238,7 +238,7 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
         self.resource.update(QueryResource::invalidate);
         self.meta.update(|m| m.invalidated = true);
         query_client().touch();
-        if self.shared.with(|s| s.observers) > 0 {
+        if self.shared.with(|s| s.observers) > 0 && self.is_enabled() {
             self.reload();
         }
     }
@@ -256,13 +256,15 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
             m.data_version = version + 1;
         });
         query_client().touch();
-        if self.shared.with(|s| s.observers) > 0 {
+        if self.shared.with(|s| s.observers) > 0 && self.is_enabled() {
             self.fetch(QueryFetchMode::Force);
         }
     }
 
     fn refetch(&self) {
-        self.fetch(QueryFetchMode::Force);
+        if self.is_enabled() {
+            self.fetch(QueryFetchMode::Force);
+        }
     }
 
     fn dispose(&self) {
@@ -366,20 +368,55 @@ impl<T: 'static, E: 'static> Entry<T, E> {
 
     fn configure(&self, config: &QueryConfig<T, E>) {
         self.shared.with(|s| {
-            s.retry = config.options.retry.clone();
-            s.retry_if = config.retry_if.clone();
-            s.retry_delay = config.retry_delay.clone();
-            s.network = config.options.network_mode;
-            s.reconnect = config.options.refetch_on_reconnect;
-            s.persist = config.persist;
-            s.equal = config.equal.clone();
-            s.gc = config.options.gc;
-            s.meta = config.options.meta.clone();
+            // Mirrors SET_RETRY, SET_GC, SET_REFETCH_ON_RECONNECT, SET_NETWORK_MODE in options.rs.
+            if config.options.set & (1 << 1) != 0 {
+                s.retry = config.options.retry.clone();
+            }
+            if config.retry_if.is_some() {
+                s.retry_if = config.retry_if.clone();
+            }
+            if config.retry_delay.is_some() {
+                s.retry_delay = config.retry_delay.clone();
+            }
+            if config.options.set & (1 << 11) != 0 {
+                s.network = config.options.network_mode;
+            }
+            if config.options.set & (1 << 9) != 0 {
+                s.reconnect = config.options.refetch_on_reconnect;
+            }
+            if config.persist.is_some() {
+                s.persist = config.persist;
+            }
+            if config.equal.is_some() {
+                s.equal = config.equal.clone();
+            }
+            if config.options.set & (1 << 3) != 0 {
+                s.gc = config.options.gc;
+            }
+            if config.options.meta.is_some() {
+                s.meta = config.options.meta.clone();
+            }
         });
     }
 
     pub(crate) fn set_fetcher(&self, fetcher: Fetcher<T, E>) {
         self.shared.with(|s| s.fetcher = Some(fetcher));
+    }
+
+    pub(crate) fn update_enabled(&self, prev: Option<bool>, next: Option<bool>) {
+        self.shared.with(|s| {
+            if prev == Some(true) {
+                s.enabled_observers = s.enabled_observers.saturating_sub(1);
+            }
+            if next == Some(true) {
+                s.enabled_observers += 1;
+            }
+        });
+    }
+
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.shared
+            .with(|s| s.observers == 0 || s.enabled_observers > 0)
     }
 
     pub(crate) fn data_untracked(&self) -> Option<T>
@@ -501,7 +538,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         effect(move || {
             let now = online_manager().is_online();
             let before = was.replace(now);
-            if now && !before {
+            if now && !before && self.is_enabled() {
                 untracked(|| match self.shared.with(|s| s.reconnect) {
                     RefetchTrigger::Always => self.fetch(QueryFetchMode::Force),
                     RefetchTrigger::IfStale => self.fetch(QueryFetchMode::Normal),
@@ -512,7 +549,22 @@ impl<T: 'static, E: 'static> Entry<T, E> {
     }
 
     pub(crate) fn fetch(&self, mode: QueryFetchMode) {
-        if !self.shared.with(|s| s.fetcher.is_some()) {
+        self.fetch_with(mode, None, false);
+    }
+
+    pub(crate) fn fetch_for_call(&self, fetcher: Fetcher<T, E>, single_attempt: bool) {
+        let observed = self.shared.with(|s| s.observers > 0);
+        let own = if observed {
+            Some(fetcher)
+        } else {
+            self.set_fetcher(fetcher);
+            None
+        };
+        self.fetch_with(QueryFetchMode::Normal, own, single_attempt);
+    }
+
+    fn fetch_with(&self, mode: QueryFetchMode, own: Option<Fetcher<T, E>>, single_attempt: bool) {
+        if own.is_none() && !self.shared.with(|s| s.fetcher.is_some()) {
             return;
         }
         let now = now_ms();
@@ -544,7 +596,7 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 m.failure_reason = None;
             });
             query_client().touch();
-            self.run(request_id);
+            self.run(request_id, own, single_attempt);
         }
     }
 
@@ -556,11 +608,11 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.resource.update(|r| r.set_request_policy(policy));
     }
 
-    fn run(&self, request_id: RequestId) {
+    fn run(&self, request_id: RequestId, own: Option<Fetcher<T, E>>, single_attempt: bool) {
         let entry = *self;
         let task = self
             .owner
-            .run(|| spawn(async move { entry.attempts(request_id).await }));
+            .run(|| spawn(async move { entry.attempts(request_id, own, single_attempt).await }));
         let previous = self.shared.with(|s| s.running.replace(task));
         if let Some(previous) = previous {
             previous.cancel();
@@ -653,12 +705,17 @@ impl<T: 'static, E: 'static> Entry<T, E> {
         self.wake_waiters();
     }
 
-    async fn attempts(self, request_id: RequestId) {
-        let Some(fetcher) = self.shared.with(|s| s.fetcher.clone()) else {
+    async fn attempts(
+        self,
+        request_id: RequestId,
+        own: Option<Fetcher<T, E>>,
+        single_attempt: bool,
+    ) {
+        let Some(fetcher) = own.or_else(|| self.shared.with(|s| s.fetcher.clone())) else {
             self.abandon(request_id);
             return;
         };
-        let (retry, retry_if, retry_delay, network) = self.shared.with(|s| {
+        let (mut retry, mut retry_if, retry_delay, network) = self.shared.with(|s| {
             (
                 s.retry.clone(),
                 s.retry_if.clone(),
@@ -666,6 +723,10 @@ impl<T: 'static, E: 'static> Entry<T, E> {
                 s.network,
             )
         });
+        if single_attempt {
+            retry = RetryPolicy::no_retries();
+            retry_if = None;
+        }
         loop {
             let failures = self.meta.with_untracked(|m| m.failure_count);
             let pause = !online_manager().is_online()
@@ -774,7 +835,7 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<T, E>> + 'static,
     {
-        self.fetch_query_with(key, options, plain_fetcher(fetcher))
+        self.fetch_query_with(key, options, plain_fetcher(fetcher), false)
             .await
     }
 
@@ -790,7 +851,7 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<Fetched<T>, E>> + 'static,
     {
-        self.fetch_query_with(key, options, policy_fetcher(fetcher))
+        self.fetch_query_with(key, options, policy_fetcher(fetcher), false)
             .await
     }
 
@@ -799,6 +860,7 @@ impl QueryClient {
         key: impl Into<QueryKey>,
         options: impl Into<QueryConfig<T, E>>,
         fetcher: Fetcher<T, E>,
+        single_attempt: bool,
     ) -> Result<T, FetchQueryError<E>>
     where
         T: Clone + 'static,
@@ -807,8 +869,7 @@ impl QueryClient {
         let key = key.into();
         let config = self.resolve_query_config::<T, E>(&key, &options.into());
         let entry = Entry::<T, E>::get_or_create(self, &key, &config);
-        entry.set_fetcher(fetcher);
-        entry.fetch(QueryFetchMode::Normal);
+        entry.fetch_for_call(fetcher, single_attempt);
         entry.wait_idle().await;
         settled_result(entry)
     }
@@ -825,11 +886,11 @@ impl QueryClient {
         F: Fn(QueryContext) -> Fut + 'static,
         Fut: Future<Output = Result<T, E>> + 'static,
     {
-        let mut config: QueryConfig<T, E> = config.into();
-        if config.options.retry == RetryPolicy::default() {
-            config.options.retry = RetryPolicy::no_retries();
-        }
-        self.fetch_query(key, config, fetcher).await
+        let config: QueryConfig<T, E> = config.into();
+        let single_attempt =
+            config.options.retry == RetryPolicy::default() && config.retry_if.is_none();
+        self.fetch_query_with(key, config, plain_fetcher(fetcher), single_attempt)
+            .await
     }
 
     pub async fn query_selected<T, E, U, F, Fut>(
@@ -955,6 +1016,13 @@ impl<T: 'static, E: 'static> Query<T, E> {
     {
         let entry = self.entry();
         entry.fields.error_key.get();
+        if let Some(message) = self.throw
+            && entry.fields.outcome.get() == Outcome::Error
+            && !entry.fields.fetching.get()
+            && let Some(text) = entry.resource.with_untracked(|r| r.error().map(message))
+        {
+            panic!("{text}");
+        }
         entry.resource.with_untracked(|r| r.error().cloned())
     }
 
@@ -975,7 +1043,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
     }
 
     pub fn is_pending(&self) -> bool {
-        self.entry().fields.core_pending.get()
+        self.status_v5() == Status::Pending
     }
 
     pub fn is_fetching(&self) -> bool {
@@ -1260,19 +1328,24 @@ where
 {
     let client = query_client();
     let config = Rc::new(config);
-    if !config.options.subscribed {
-        return unsubscribed_query(client, key, config, fetcher);
-    }
     let enabled_now =
         |cfg: &QueryConfig<T, E>| cfg.options.enabled.as_ref().is_none_or(|when| when());
 
     let initial: QueryKey = untracked(|| key().into());
     let first_config = client.resolve_query_config(&initial, &config);
+    if !first_config.options.subscribed {
+        return unsubscribed_query(client, key, config, fetcher);
+    }
     let first = Entry::<T, E>::get_or_create(&client, &initial, &first_config);
     first.set_fetcher(fetcher.clone());
     first.observe();
     let current = signal_with(first, SignalEquals::Never);
-    let enabled = signal(untracked(|| enabled_now(&first_config)));
+    let first_on = untracked(|| enabled_now(&first_config));
+    first.update_enabled(None, Some(first_on && autoload));
+    let enabled = signal(first_on);
+    let obs_enabled = Rc::new(Cell::new(first_on && autoload));
+    let obs_enabled_effect = obs_enabled.clone();
+    let obs_enabled_cleanup = obs_enabled.clone();
     let keep_previous = first_config.options.keep_previous_data;
     let placeholder = Tracked::new(None::<T>);
     let previous = Tracked::new(None::<Entry<T, E>>);
@@ -1298,11 +1371,16 @@ where
             let shown = current.get_untracked();
             enabled.set(on);
             let entry = if shown.key() == next_key {
+                let prev = obs_enabled_effect.replace(on && autoload);
+                shown.update_enabled(Some(prev), Some(on && autoload));
                 shown
             } else {
+                let prev = obs_enabled_effect.replace(on && autoload);
+                shown.update_enabled(Some(prev), None);
                 let next = Entry::<T, E>::get_or_create(&client, &next_key, &next_config);
                 next.set_fetcher(fetcher.clone());
                 next.observe();
+                next.update_enabled(None, Some(on && autoload));
                 if next.resource.with_untracked(|r| r.data().is_none()) {
                     let value = shown
                         .resource
@@ -1342,22 +1420,27 @@ where
         });
     });
 
-    cleanup(move || released.get().release());
+    cleanup(move || {
+        let entry = released.get();
+        entry.update_enabled(Some(obs_enabled_cleanup.get()), None);
+        entry.release();
+    });
 
-    let in_background = config.options.refetch_interval_in_background;
-    if let Some(every) = config.options.refetch_interval {
+    let in_background = first_config.options.refetch_interval_in_background;
+    if let Some(every) = first_config.options.refetch_interval {
         drop(set_interval(every, move || {
-            if in_background || focus_manager().is_focused() {
-                current.get_untracked().fetch(QueryFetchMode::Force);
+            let entry = current.get_untracked();
+            if entry.is_enabled() && (in_background || focus_manager().is_focused()) {
+                entry.fetch(QueryFetchMode::Force);
             }
         }));
     }
-    if let Some(next_delay) = config.options.refetch_interval_fn.clone() {
+    if let Some(next_delay) = first_config.options.refetch_interval_fn.clone() {
         drop(spawn(async move {
             while let Some(delay) = next_delay() {
                 timer(delay).await;
-                if in_background || focus_manager().is_focused() {
-                    let entry = current.get_untracked();
+                let entry = current.get_untracked();
+                if entry.is_enabled() && (in_background || focus_manager().is_focused()) {
                     entry.fetch(QueryFetchMode::Force);
                     entry.wait_idle().await;
                 }
@@ -1365,8 +1448,8 @@ where
         }));
     }
 
-    if config.options.refetch_on_foreground != RefetchTrigger::Never {
-        let trigger = config.options.refetch_on_foreground;
+    if first_config.options.refetch_on_foreground != RefetchTrigger::Never {
+        let trigger = first_config.options.refetch_on_foreground;
         let was = stored(untracked(|| focus_manager().is_focused()));
         effect(move || {
             let now = focus_manager().is_focused();
@@ -1376,7 +1459,12 @@ where
                     RefetchTrigger::Always => QueryFetchMode::Force,
                     _ => QueryFetchMode::Normal,
                 };
-                untracked(|| current.get_untracked().fetch(mode));
+                untracked(|| {
+                    let entry = current.get_untracked();
+                    if entry.is_enabled() {
+                        entry.fetch(mode);
+                    }
+                });
             }
         });
     }
