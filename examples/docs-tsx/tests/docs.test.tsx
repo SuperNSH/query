@@ -106,12 +106,19 @@ test("offline notes persist queued mutation across restart", async () => {
   ).toBe(true);
 });
 
-test("infinite feed loads additional pages", async () => {
+test("infinite feed loads additional pages and refreshes", async () => {
+  let feedCalls = 0;
   const app = await open("../App.tsx", {
     clock: {},
     network: {
-      [`GET ${API}/feed`]: {
-        body: { items: [{ id: "1", title: "Post 1" }], nextCursor: "2" },
+      [`GET ${API}/feed`]: () => {
+        feedCalls += 1;
+        return {
+          body: {
+            items: [{ id: "1", title: feedCalls > 1 ? "Post 1 (refreshed)" : "Post 1" }],
+            nextCursor: "2",
+          },
+        };
       },
       [`GET ${API}/feed?cursor=2`]: {
         body: { items: [{ id: "2", title: "Post 2" }], nextCursor: null },
@@ -123,9 +130,27 @@ test("infinite feed loads additional pages", async () => {
   await app.press("id:load-more");
   await app.waitFor("text:Post 2");
   await app.waitFor("text:End of feed");
+  await app.press("id:refresh-feed");
+  await app.waitFor("text:Post 1 (refreshed)");
+  expect(feedCalls).toBe(2);
 });
 
-test("auth refresh retries once after 401", async () => {
+test("debounced search waits for debounce window", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/search?q=nsh`]: { body: [{ id: "1", title: "Result for nsh" }] },
+    },
+  });
+  await app.press("id:open-debounced-search");
+  await app.waitFor("text:Type to search");
+  await app.type("label:Search", "nsh");
+  expect(app.requests().length).toBe(0);
+  await app.runFor(260);
+  await app.waitFor("text:Result for nsh");
+});
+
+test("auth refresh retries once after 401 and signs out cleanly", async () => {
   let refreshed = false;
   const app = await open("../App.tsx", {
     clock: {},
@@ -139,4 +164,6 @@ test("auth refresh retries once after 401", async () => {
   });
   await app.press("id:open-auth-refresh");
   await app.waitFor("text:Ada");
+  await app.press("id:sign-out");
+  await app.waitFor("text:Signed out");
 });
