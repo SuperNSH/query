@@ -31,7 +31,7 @@ Untyped options struct (`Clone`, `Default`, `new()`). The defaults in this table
 | `meta` (private field `Option<JsonValue>`) | builder takes `JsonValue` | `None` |
 | `enabled` | `Fn() -> bool` | `None` (treated as `true`) |
 
-Note: `QueryOptions::over` tracks fields set explicitly on the overriding options, so explicit built-in defaults override non-default client and prefix defaults.
+Note: explicitly set options override client and prefix defaults, including when set back to a built-in default.
 
 ## `QueryConfig`
 

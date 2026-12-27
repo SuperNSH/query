@@ -3,7 +3,7 @@ title: Quick Start
 summary: Build a working cached query screen from scratch in TSX and Rust.
 ---
 
-Start with a cached query that returns inline data in both TSX and Rust:
+Start with a cached query that returns inline data in both TSX and Rust (to run standalone, mount with `mount(QuickStartApp)` in TSX or `Root::of::<TodoList>()` in Rust):
 
 <!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
 ```tsx

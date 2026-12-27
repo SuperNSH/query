@@ -58,7 +58,10 @@ async function addNoteRequest(body: string): Promise<Note> {
   return res.json() as Promise<Note>;
 }
 
-queryClient.setMutationDefaults(["notes", "add"], { mutationFn: addNoteRequest });
+queryClient.setMutationDefaults(["notes", "add"], {
+  mutationFn: addNoteRequest,
+  onSettled: () => void queryClient.invalidateQueries({ queryKey: ["notes"] }),
+});
 
 const persister = createStoragePersister({
   key: "notes-cache",

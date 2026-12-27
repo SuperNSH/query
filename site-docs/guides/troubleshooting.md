@@ -18,7 +18,7 @@ summary: Real symptoms, their exact causes in the codebase, and how to fix them.
 ## Rust query does not refetch on remount or focus
 
 - **Symptom**: data stays cached for a minute after remounting, unlike TSX.
-- **Cause**: Rust's default `stale_time` is **60 seconds** (`CachePolicy::default()`), whereas TSX defaults to `0`.
+- **Cause**: Rust's default `stale_time` is **60 seconds**, whereas TSX defaults to `0`.
 - **Fix**: pass `.stale_time(Duration::ZERO)` on `QueryOptions` (or via `query_client().set_default_options(...)`) for TanStack's default behavior.
 
 ## Rust query is not persisted by `persist_to_storage`
@@ -30,7 +30,7 @@ summary: Real symptoms, their exact causes in the codebase, and how to fix them.
 ## Rust `use_is_restoring()` is always `false`
 
 - **Symptom**: loading fallback guarded by `use_is_restoring()` never shows in Rust.
-- **Cause**: `restore_from_storage` is synchronous; nothing in `src/` ever sets the `restoring` signal to `true`.
+- **Cause**: `restore_from_storage` is synchronous; the restoring signal is never set to `true`.
 - **Fix**: call `restore_from_storage` before mounting your root screen.
 
 ## Queries never pause when the device loses connectivity
@@ -42,7 +42,7 @@ summary: Real symptoms, their exact causes in the codebase, and how to fix them.
 ## TSX `isServer` constant reads `true`
 
 - **Symptom**: importing `isServer` from `"nsh-query"` returns `true` even though retries and timers behave like a client.
-- **Cause**: `isServer` checks `typeof window`, and NSH has no `window`. `tsx/nsh.ts` calls `environmentManager.setIsServer(() => false)` so `query-core` itself uses client mode.
+- **Cause**: `isServer` checks `typeof window`, and NSH has no `window`. `nsh-query` configures `environmentManager.setIsServer(() => false)` so `query-core` itself uses client mode.
 - **Fix**: check `environmentManager.isServer()` instead of the `isServer` constant.
 
 ## Next steps

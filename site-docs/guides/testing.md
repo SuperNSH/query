@@ -68,6 +68,9 @@ fn infinite_feed_loads_pages() {
     app.press("text:Load more").unwrap();
     app.run_for(Duration::from_millis(25)).unwrap();
     app.wait_for("text:Post 1, Post 2").unwrap();
+    app.press("text:Refresh").unwrap();
+    app.run_for(Duration::from_millis(50)).unwrap();
+    app.wait_for("text:Post 1, Post 2").unwrap();
 }
 
 #[component]

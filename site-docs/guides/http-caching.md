@@ -1,5 +1,5 @@
 ---
-title: HTTP Caching (Rust)
+title: HTTP Caching
 summary: Use the optional http-cache Cargo feature to feed HTTP cache semantics into Rust queries.
 ---
 

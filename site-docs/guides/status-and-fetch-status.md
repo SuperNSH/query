@@ -53,7 +53,10 @@ pub fn StatusScreen() -> impl IntoElement {
                     "Loading...".to_owned()
                 }
             }
-            Status::Error => format!("Error: {}", items.error().unwrap_or_default()),
+            Status::Error => match items.error() {
+                Some(err) if !err.is_empty() => format!("Error: {err}"),
+                _ => "Request failed".to_owned(),
+            },
             Status::Success => items.with(|list| match list {
                 Some(v) if v.is_empty() => "No items yet.".to_owned(),
                 Some(v) => format!("{} items", v.len()),

@@ -5,7 +5,7 @@ summary: Every behavioral and API difference between the Rust crate and the TSX 
 
 ## Side-by-side differences
 
-| Behavior | TSX (`@tanstack/query-core`) | Rust (`src/`) |
+| Behavior | TSX (`@tanstack/query-core`) | Rust |
 |---|---|---|
 | Default `staleTime` / `stale_time` | `0` (immediately stale) | **60 seconds** (kept from pre-TanStack `gpui-query` default). Pass `stale_time(Duration::ZERO)` for TanStack behavior. |
 | Default `retry` (queries) | `3` (4 attempts total) | `RetryPolicy::default()` from `gpui-query` |
@@ -25,7 +25,7 @@ summary: Every behavioral and API difference between the Rust crate and the TSX 
 | Infinite query options | Full `QueryObserverOptions` (`staleTime`, `gcTime`, `enabled`, etc.) | Only `meta`, `get_previous`, `max_pages`, `unbounded_pages`, `retry`; `gc` is hardcoded to 300 seconds |
 | Infinite persistence | Dehydrated like any query | Never persisted by `persist_to_storage` |
 | Persistence API | Async `PersistQueryClientProvider` + `createStoragePersister` (throttled at 1000 ms) | Synchronous `persist_to_storage` / `restore_from_storage` behind `persist` feature; only queries with `QueryConfig::persist()` are saved |
-| `hydrate` mutations | Restores paused mutations as state | `hydrate_with` ignores `state.mutations` |
+| `hydrate` mutations | Restores paused mutations as state | `hydrate_with` ignores persisted mutations |
 | `use_is_restoring()` | `true` while async restore runs; queries wait before subscribing | Always `false` in practice because Rust restores are synchronous |
 | `QueryErrorResetBoundary` | Context provider tracking a reset boolean | `use_query_error_reset_boundary().reset()` refetches every query in `Status::Error` |
 | Resetting boolean options | Pass `false` / `undefined` | `refetch_interval_in_background` can be reset to `false`; `keep_previous_data()` takes no argument so it cannot be turned back off on an existing options value |
