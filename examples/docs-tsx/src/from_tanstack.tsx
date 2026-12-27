@@ -1,25 +1,38 @@
 import { mount, Text, View } from "nsh";
-import { createQuery, QueryClient, QueryClientProvider, useIsFetching } from "nsh-query";
+import { QueryClient, QueryClientProvider, useIsFetching, useIsRestoring, useQuery } from "nsh-query";
 
 const client = new QueryClient();
 
 function User() {
-  const query = createQuery<{ name: string }>(() => ({
+  const query = useQuery<{ name: string }>(() => ({
     queryKey: ["user"],
-    queryFn: async () => ({ name: "Ada" }),
+    queryFn: () => new Promise((resolve) => setTimeout(() => resolve({ name: "Ada" }), 500)),
   }));
-  const fetching = useIsFetching();
 
   return (
-    <View class="gap-2 p-4">
-      <Text>{query.isPending ? "Loading..." : (query.data?.name ?? "No user")}</Text>
+    <View class="gap-2">
+      {query.isPending ? <Text>Loading...</Text> : <Text>{query.data?.name ?? "No user"}</Text>}
+    </View>
+  );
+}
+
+function Banner() {
+  const fetching = useIsFetching();
+  const restoring = useIsRestoring();
+
+  return (
+    <View class="gap-2">
       <Text>{fetching() > 0 ? "Fetching" : "Idle"}</Text>
+      <Text>{restoring() ? "Restoring..." : "Ready"}</Text>
     </View>
   );
 }
 
 mount(() => (
   <QueryClientProvider client={client}>
-    <User />
+    <View class="gap-2 p-4">
+      <User />
+      <Banner />
+    </View>
   </QueryClientProvider>
 ));

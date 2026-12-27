@@ -37,8 +37,12 @@ test("quick start with fetch shows the error after its retries", async () => {
 
 test("the TanStack Query comparison screen updates after loading", async () => {
   const app = await start("from_tanstack");
+  await app.waitFor("text:Loading...");
+  await app.waitFor("text:Fetching");
+  await app.clock!.runFor(500);
   await app.waitFor("text:Ada");
   await app.waitFor("text:Idle");
+  await app.waitFor("text:Ready");
 });
 
 test("todo app creates, renames and toggles", async () => {

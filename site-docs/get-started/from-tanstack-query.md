@@ -69,6 +69,52 @@ const isRestoring = useIsRestoring();
 return <Text>{isRestoring() ? "Restoring..." : "Ready"}</Text>;
 ```
 
+### The complete screen
+
+Both fixes in one app. It shows "Loading..." and "Fetching", then the name and "Idle".
+
+<!-- sample: examples/docs-tsx/src/from_tanstack.tsx -->
+```tsx
+import { mount, Text, View } from "nsh";
+import { QueryClient, QueryClientProvider, useIsFetching, useIsRestoring, useQuery } from "nsh-query";
+
+const client = new QueryClient();
+
+function User() {
+  const query = useQuery<{ name: string }>(() => ({
+    queryKey: ["user"],
+    queryFn: () => new Promise((resolve) => setTimeout(() => resolve({ name: "Ada" }), 500)),
+  }));
+
+  return (
+    <View class="gap-2">
+      {query.isPending ? <Text>Loading...</Text> : <Text>{query.data?.name ?? "No user"}</Text>}
+    </View>
+  );
+}
+
+function Banner() {
+  const fetching = useIsFetching();
+  const restoring = useIsRestoring();
+
+  return (
+    <View class="gap-2">
+      <Text>{fetching() > 0 ? "Fetching" : "Idle"}</Text>
+      <Text>{restoring() ? "Restoring..." : "Ready"}</Text>
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <View class="gap-2 p-4">
+      <User />
+      <Banner />
+    </View>
+  </QueryClientProvider>
+));
+```
+
 ## What is missing or unsupported
 
 - **Suspense hooks**: `useSuspenseQuery`, `useSuspenseInfiniteQuery`, and `useSuspenseQueries` exist only to throw `NshQueryError` with code `ERR_NSH_QUERY_NO_SUSPENSE`. Passing `suspense: true` to `useQuery`, `useInfiniteQuery`, or `useQueries` (including via a reactive options update) throws the same error. NSH has no Suspense boundary; check `isPending` instead.
