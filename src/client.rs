@@ -358,7 +358,15 @@ impl QueryClient {
     }
 
     pub fn reset_queries(&self, filters: impl Into<QueryFilters>) {
-        for entry in self.matching(&filters.into()) {
+        let filters = filters.into();
+        let saved = self.hydrated_matching(&filters);
+        self.0.with_untracked(|store| {
+            store
+                .hydrated
+                .borrow_mut()
+                .retain(|(key, _, _)| !saved.contains(key));
+        });
+        for entry in self.matching(&filters) {
             entry.reset();
         }
     }
@@ -368,29 +376,7 @@ impl QueryClient {
         let matched = self.matching(&filters);
         let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
         let mut keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
-        let hydrated_snapshot = self
-            .0
-            .with_untracked(|store| store.hydrated.borrow().clone());
-        let dropped_hydrated: Vec<QueryKey> = hydrated_snapshot
-            .into_iter()
-            .filter_map(|(key, _, updated_at)| {
-                let state = QueryState {
-                    key: key.clone(),
-                    status: crate::status::Status::Success,
-                    fetch_status: FetchStatus::Idle,
-                    data_updated_at: updated_at,
-                    error_updated_at: 0,
-                    data_update_count: 0,
-                    error_update_count: 0,
-                    failure_count: 0,
-                    is_invalidated: false,
-                    is_stale: false,
-                    observers: 0,
-                    has_data: true,
-                };
-                filters.matches_state(&state).then_some(key)
-            })
-            .collect();
+        let dropped_hydrated = self.hydrated_matching(&filters);
         if matched.is_empty() && dropped_hydrated.is_empty() {
             return;
         }
@@ -420,6 +406,32 @@ impl QueryClient {
         for key in keys {
             self.emit_query(CacheEvent::Removed(key));
         }
+    }
+
+    fn hydrated_matching(&self, filters: &QueryFilters) -> Vec<QueryKey> {
+        let hydrated_snapshot = self
+            .0
+            .with_untracked(|store| store.hydrated.borrow().clone());
+        hydrated_snapshot
+            .into_iter()
+            .filter_map(|(key, _, updated_at)| {
+                let state = QueryState {
+                    key: key.clone(),
+                    status: crate::status::Status::Success,
+                    fetch_status: FetchStatus::Idle,
+                    data_updated_at: updated_at,
+                    error_updated_at: 0,
+                    data_update_count: 0,
+                    error_update_count: 0,
+                    failure_count: 0,
+                    is_invalidated: false,
+                    is_stale: false,
+                    observers: 0,
+                    has_data: true,
+                };
+                filters.matches_state(&state).then_some(key)
+            })
+            .collect()
     }
 
     pub fn clear(&self) {

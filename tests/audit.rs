@@ -489,6 +489,7 @@ mod persisted {
             }))
             .child(text("seed").on_press(seed))
             .child(text("clear").on_press(|| query_client().clear()))
+            .child(text("reset").on_press(|| query_client().reset_queries(QueryFilters::default())))
             .child(text("toggle").on_press(move || shown.update(|s| *s = !*s)))
             .child(
                 text("save").on_press(move || count.set(dehydrate(&query_client()).queries.len())),
@@ -516,6 +517,20 @@ mod persisted {
         app.run_for(seconds(5)).unwrap();
         app.press("text:save").unwrap();
         app.wait_for("text:saved 1").unwrap();
+    }
+
+    #[test]
+    fn a3_reset_queries_forgets_a_collected_query() {
+        let mut app = start(Root::of::<SavedApp>());
+        app.wait_for("text:saved 0").unwrap();
+        app.press("text:toggle").unwrap();
+        app.run_for(ms(150)).unwrap();
+        app.press("text:toggle").unwrap();
+        app.run_for(seconds(5)).unwrap();
+        app.press("text:reset").unwrap();
+        app.press("text:save").unwrap();
+        app.run_for(ms(10)).unwrap();
+        assert!(app.shows("saved 0"));
     }
 
     #[test]
