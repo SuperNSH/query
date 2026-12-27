@@ -49,12 +49,12 @@ pub fn InfiniteFeed() -> impl IntoElement {
                     .join(", ")
             }
         }))
-        .child(text(move || {
-            if feed.is_fetch_next_page_error() {
-                format!("Next page failed: {}", feed.error().unwrap_or_default())
-            } else {
-                String::new()
+        .child(text(move || match feed.error() {
+            Some(err) if feed.is_fetch_next_page_error() => {
+                format!("Next page failed: {err}")
             }
+            Some(err) => format!("Refresh failed: {err}"),
+            None => String::new(),
         }))
         .child(
             text(move || {

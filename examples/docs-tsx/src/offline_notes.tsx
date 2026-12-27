@@ -31,6 +31,18 @@ const queryClient = new QueryClient({
   },
 });
 
+async function addNoteRequest(body: string): Promise<Note> {
+  const res = await fetch(`${API}/notes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<Note>;
+}
+
+queryClient.setMutationDefaults(["notes", "add"], { mutationFn: addNoteRequest });
+
 const persister = createStoragePersister({
   key: "notes-cache",
   throttleTime: 500,
@@ -53,15 +65,7 @@ export function OfflineNotes() {
 
   const addNote = createMutation<Note, Error, string, { previous?: Note[] }>(() => ({
     mutationKey: ["notes", "add"],
-    mutationFn: async (body) => {
-      const res = await fetch(`${API}/notes`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Note>;
-    },
+    mutationFn: addNoteRequest,
     onMutate: async (body) => {
       await client.cancelQueries({ queryKey: ["notes"] });
       const previous = client.getQueryData<Note[]>(["notes"]);
@@ -95,6 +99,7 @@ export function OfflineNotes() {
       </View>
       <View class="flex-row gap-2">
         <Input
+          testID="note-input"
           accessibilityLabel="New note"
           placeholder="Write a note"
           value={draft()}
@@ -118,8 +123,8 @@ export function OfflineNotes() {
   );
 }
 
-export function mountOfflineNotes() {
-  mount(() => (
+export function OfflineNotesApp() {
+  return (
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{
@@ -127,8 +132,13 @@ export function mountOfflineNotes() {
         maxAge: 1000 * 60 * 60 * 24,
         buster: "v1",
       }}
+      onSuccess={() => void queryClient.resumePausedMutations()}
     >
       <OfflineNotes />
     </PersistQueryClientProvider>
-  ));
+  );
+}
+
+export function mountOfflineNotes() {
+  mount(() => <OfflineNotesApp />);
 }

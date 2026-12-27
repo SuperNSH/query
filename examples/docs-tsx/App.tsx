@@ -6,6 +6,7 @@ import { QueryDebugPanel } from "./src/guide_diagnostics";
 import { UserProjects } from "./src/guide_dependent_parallel";
 import { ProfileWithBoundary } from "./src/guide_error_boundary";
 import { PagedFeed } from "./src/guide_infinite";
+import { ArticleInitialDataView } from "./src/guide_initial_data";
 import { AddAndPatchTodo } from "./src/guide_invalidation";
 import { RenameUser } from "./src/guide_mutations";
 import { OfflineBanner } from "./src/guide_offline";
@@ -22,14 +23,16 @@ import { LiveMetrics } from "./src/guide_stale_refetch";
 import { StatusScreen } from "./src/guide_status";
 import { TodosScreen } from "./src/hero";
 import { InfiniteFeed } from "./src/infinite_feed";
-import { OfflineNotes } from "./src/offline_notes";
+import { OfflineNotesApp } from "./src/offline_notes";
 import { QuickStartApp } from "./src/quick_start";
+import { QuickStartFetchApp } from "./src/quick_start_fetch";
 import { TodoApp } from "./src/todo_app";
 
 const client = new QueryClient();
 
 const screens = [
   "quick-start",
+  "quick-start-fetch",
   "todo-app",
   "infinite-feed",
   "debounced-search",
@@ -51,7 +54,8 @@ function GuideGallery() {
       <ResilientProfile id="1" />
       <UserProjects userId="1" />
       <ProfileNameOnly id="1" />
-      <ArticleView id="1" seededAt={Date.now()} />
+      <ArticleView id="1" />
+      <ArticleInitialDataView id="1" seededAt={Date.now()} />
       <PagedFeed />
       <RenameUser id="1" />
       <AddAndPatchTodo />
@@ -80,6 +84,8 @@ function DocsHarness() {
         </View>
       ) : active() === "quick-start" ? (
         <QuickStartApp />
+      ) : active() === "quick-start-fetch" ? (
+        <QuickStartFetchApp />
       ) : active() === "todo-app" ? (
         <TodoApp />
       ) : active() === "infinite-feed" ? (
@@ -87,7 +93,7 @@ function DocsHarness() {
       ) : active() === "debounced-search" ? (
         <DebouncedSearch />
       ) : active() === "offline-notes" ? (
-        <OfflineNotes />
+        <OfflineNotesApp />
       ) : active() === "auth-refresh" ? (
         <AuthenticatedProfile />
       ) : active() === "hero" ? (

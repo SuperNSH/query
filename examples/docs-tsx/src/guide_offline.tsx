@@ -1,7 +1,8 @@
-import { Text, View } from "nsh";
+import { effect, network, Text, View } from "nsh";
 import { createQuery, onlineManager, useQueryClient } from "nsh-query";
 
 export function OfflineBanner() {
+  effect(() => onlineManager.setOnline(network().online));
   const client = useQueryClient();
   const data = createQuery<string[]>(() => ({
     queryKey: ["notes"],

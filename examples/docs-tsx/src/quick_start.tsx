@@ -6,11 +6,7 @@ const client = new QueryClient();
 function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/todos", { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      }),
+    queryFn: async () => ["Ship docs", "Verify samples"],
     staleTime: 30_000,
   }));
 

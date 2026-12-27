@@ -5,7 +5,15 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
     let user = use_query_with::<String, String, _, _>(
         "user",
         QueryOptions::new().enabled(move || user_id.get().is_some()),
-        |_ctx| async { Ok("Ada".to_owned()) },
+        move |_ctx| {
+            let id = user_id.get_untracked();
+            async move {
+                let Some(id) = id else {
+                    return Err("missing user id".to_owned());
+                };
+                Ok(format!("Ada ({id})"))
+            }
+        },
     );
 
     let details = use_queries::<String, String, _, _, _>(

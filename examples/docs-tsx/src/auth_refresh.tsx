@@ -11,14 +11,17 @@ const API = "https://api.example.com";
 const queryClient = new QueryClient();
 
 let accessToken: string | null = "expired-token";
+let sessionEpoch = 0;
 let refreshInFlight: Promise<string | null> | null = null;
 
 async function refreshToken(): Promise<string | null> {
   if (!refreshInFlight) {
+    const epoch = sessionEpoch;
     refreshInFlight = fetch(`${API}/auth/refresh`, { method: "POST" })
       .then(async (res) => {
         if (!res.ok) return null;
         const body = (await res.json()) as { accessToken: string };
+        if (epoch !== sessionEpoch) return null;
         accessToken = body.accessToken;
         return accessToken;
       })
@@ -58,8 +61,10 @@ export function AuthenticatedProfile() {
   }));
 
   const signOut = () => {
+    sessionEpoch += 1;
     accessToken = null;
     signedOut.set(true);
+    void client.cancelQueries();
     client.clear();
   };
 

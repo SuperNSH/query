@@ -9,7 +9,7 @@ test("quick start loads todos", async () => {
       [`GET ${API}/todos`]: { body: ["Ship docs", "Verify samples"] },
     },
   });
-  await app.press("id:open-quick-start");
+  await app.press("id:open-quick-start-fetch");
   await app.waitFor("text:Ship docs");
   expect(app.texts()).toContain("Verify samples");
 });
@@ -34,6 +34,76 @@ test("todo app deletes optimistically", async () => {
   await app.waitFor("text:First");
   await app.press("id:delete-1");
   await app.waitFor("text:No todos yet.");
+});
+
+test("todo app preserves edit state when another row is toggled or deleted", async () => {
+  let todos = [
+    { id: "1", title: "First", done: false },
+    { id: "2", title: "Second", done: false },
+  ];
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/todos`]: () => ({ body: todos }),
+      [`PATCH ${API}/todos/1`]: () => {
+        todos = todos.map((item) => (item.id === "1" ? { ...item, done: !item.done } : item));
+        return { body: {} };
+      },
+      [`DELETE ${API}/todos/1`]: () => {
+        todos = todos.filter((item) => item.id !== "1");
+        return { body: {} };
+      },
+    },
+  });
+  await app.press("id:open-todo-app");
+  await app.waitFor("text:Second");
+  await app.press("id:edit-2");
+  await app.type("id:edit-input-2", " draft");
+  await app.press("id:toggle-1");
+  await app.waitFor("text:[x]");
+  expect(app.value("id:edit-input-2")).toBe("Second draft");
+  await app.press("id:delete-1");
+  await app.waitFor("text:1 todos");
+  expect(app.value("id:edit-input-2")).toBe("Second draft");
+});
+
+test("offline notes persist queued mutation across restart", async () => {
+  let notes: { id: string; body: string }[] = [];
+  const network = {
+    [`GET ${API}/notes`]: () => ({ body: notes }),
+    [`POST ${API}/notes`]: (request: { body?: string | null }) => {
+      const payload = JSON.parse(request.body ?? "{}") as { body: string };
+      const created = { id: `server-${notes.length + 1}`, body: payload.body };
+      notes = [created, ...notes];
+      return { body: created };
+    },
+  };
+
+  const first = await open("../App.tsx", { clock: {}, network });
+  await first.press("id:open-offline-notes");
+  await first.waitFor("text:Ready");
+  await first.press("id:toggle-online");
+  await first.type("id:note-input", "Saved offline");
+  await first.press("id:save-note");
+  await first.waitFor("text:Queued offline");
+  await first.waitUntil(() => {
+    const raw = first.storage()["notes-cache"];
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { clientState?: { mutations?: unknown[] } };
+    return (parsed.clientState?.mutations?.length ?? 0) > 0;
+  });
+  const stored = first.storage();
+  first.dispose();
+
+  const restarted = await open("../App.tsx", { clock: {}, storage: stored, network });
+  await restarted.press("id:open-offline-notes");
+  await restarted.waitUntil(() =>
+    restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
+  );
+  await restarted.waitFor("text:Saved offline");
+  expect(
+    restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
+  ).toBe(true);
 });
 
 test("infinite feed loads additional pages", async () => {

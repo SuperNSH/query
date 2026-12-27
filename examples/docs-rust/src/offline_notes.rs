@@ -24,6 +24,7 @@ pub fn OfflineNotes() -> impl IntoElement {
     let persist_opts = PersistOptions::new()
         .max_age(Duration::from_secs(24 * 60 * 60))
         .buster("v1");
+    // Unsent paused mutations are not restored across restarts in Rust.
     let _ = restore_from_storage_with(
         &client,
         NOTES_CACHE_KEY,
@@ -63,7 +64,19 @@ pub fn OfflineNotes() -> impl IntoElement {
                     Some(list)
                 });
             })
-            .on_success(move |_, _| {
+            .on_success(move |server: &Note, _body: &String| {
+                client.update_query_data::<Vec<Note>, String>("notes", |old| {
+                    let mut list = old.cloned().unwrap_or_default();
+                    if let Some(item) = list
+                        .iter_mut()
+                        .find(|item| item.id.starts_with("local-") && item.body == server.body)
+                    {
+                        *item = server.clone();
+                    } else if !list.iter().any(|item| item.id == server.id) {
+                        list.insert(0, server.clone());
+                    }
+                    Some(list)
+                });
                 let _ = persist_to_storage_with(
                     &client,
                     NOTES_CACHE_KEY,

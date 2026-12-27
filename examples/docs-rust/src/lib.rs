@@ -5,6 +5,7 @@ pub mod guide_diagnostics;
 pub mod guide_error_boundary;
 pub mod guide_http_cache;
 pub mod guide_infinite;
+pub mod guide_initial_data;
 pub mod guide_invalidation;
 pub mod guide_mutations;
 pub mod guide_offline;

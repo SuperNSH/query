@@ -42,6 +42,7 @@ pub fn TodoApp() -> impl IntoElement {
     let add = use_mutation_with::<String, Todo, String, _, _>(
         MutationOptions::new()
             .on_mutate(move |title: &String| {
+                query_client().cancel("todos");
                 let optimistic = Todo {
                     id: format!("temp-{title}"),
                     title: title.clone(),
@@ -56,7 +57,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _title: &String| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |title, _signal| {
             let store = add_store.clone();
             let id_counter = add_id.clone();
@@ -82,6 +83,7 @@ pub fn TodoApp() -> impl IntoElement {
     let edit = use_mutation_with::<TodoEdit, (), String, _, _>(
         MutationOptions::new()
             .on_mutate(move |change: &TodoEdit| {
+                query_client().cancel("todos");
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     let mut next = old.cloned()?;
                     match change {
@@ -102,7 +104,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _change: &TodoEdit| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |change, _signal| {
             let store = edit_store.clone();
             async move {
@@ -128,6 +130,7 @@ pub fn TodoApp() -> impl IntoElement {
     let remove = use_mutation_with::<String, (), String, _, _>(
         MutationOptions::new()
             .on_mutate(move |id: &String| {
+                query_client().cancel("todos");
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     Some(
                         old.cloned()
@@ -141,7 +144,7 @@ pub fn TodoApp() -> impl IntoElement {
             .on_error(move |_err: &String, _id: &String| {
                 todos.rollback();
             })
-            .invalidates("todos"),
+            .on_settled(|_| query_client().invalidate("todos")),
         move |id, _signal| {
             let store = delete_store.clone();
             async move {

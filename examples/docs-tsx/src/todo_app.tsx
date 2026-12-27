@@ -1,4 +1,4 @@
-import { mount, signal, Text, View } from "nsh";
+import { List, mount, signal, type Signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   createMutation,
@@ -17,10 +17,12 @@ interface Todo {
 const API = "https://api.example.com";
 const queryClient = new QueryClient();
 
-function TodoRow(props: { todo: Todo }) {
+function TodoRow(props: {
+  todo: () => Todo;
+  editingId: Signal<string | null>;
+  editDraft: Signal<string>;
+}) {
   const client = useQueryClient();
-  const editing = signal(false);
-  const draft = signal(props.todo.title);
 
   const toggle = createMutation<void, Error, Todo, { previous?: Todo[] }>(() => ({
     mutationFn: async (todo) => {
@@ -45,29 +47,31 @@ function TodoRow(props: { todo: Todo }) {
     onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
   }));
 
-  const rename = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
-    mutationFn: async (title) => {
-      const res = await fetch(`${API}/todos/${props.todo.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    },
-    onMutate: async (title) => {
-      await client.cancelQueries({ queryKey: ["todos"] });
-      const previous = client.getQueryData<Todo[]>(["todos"]);
-      client.setQueryData<Todo[]>(["todos"], (old) =>
-        old?.map((item) => (item.id === props.todo.id ? { ...item, title } : item)),
-      );
-      editing.set(false);
-      return { previous };
-    },
-    onError: (_err, _title, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-  }));
+  const rename = createMutation<void, Error, { id: string; title: string }, { previous?: Todo[] }>(
+    () => ({
+      mutationFn: async ({ id, title }) => {
+        const res = await fetch(`${API}/todos/${id}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ title }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      },
+      onMutate: async ({ id, title }) => {
+        await client.cancelQueries({ queryKey: ["todos"] });
+        const previous = client.getQueryData<Todo[]>(["todos"]);
+        client.setQueryData<Todo[]>(["todos"], (old) =>
+          old?.map((item) => (item.id === id ? { ...item, title } : item)),
+        );
+        if (props.editingId() === id) props.editingId.set(null);
+        return { previous };
+      },
+      onError: (_err, _variables, context) => {
+        if (context?.previous) client.setQueryData(["todos"], context.previous);
+      },
+      onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
+    }),
+  );
 
   const remove = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
     mutationFn: async (id) => {
@@ -78,6 +82,7 @@ function TodoRow(props: { todo: Todo }) {
       await client.cancelQueries({ queryKey: ["todos"] });
       const previous = client.getQueryData<Todo[]>(["todos"]);
       client.setQueryData<Todo[]>(["todos"], (old) => old?.filter((item) => item.id !== id));
+      if (props.editingId() === id) props.editingId.set(null);
       return { previous };
     },
     onError: (_err, _id, context) => {
@@ -88,22 +93,27 @@ function TodoRow(props: { todo: Todo }) {
 
   return (
     <View class="flex-row items-center gap-2 border border-border p-2">
-      <Text role="button" testID={`toggle-${props.todo.id}`} onPress={() => toggle.mutate(props.todo)}>
-        {props.todo.done ? "[x]" : "[ ]"}
+      <Text
+        role="button"
+        testID={`toggle-${props.todo().id}`}
+        onPress={() => toggle.mutate(props.todo())}
+      >
+        {props.todo().done ? "[x]" : "[ ]"}
       </Text>
-      {editing() ? (
+      {props.editingId() === props.todo().id ? (
         <View class="flex-1 flex-row gap-2">
           <Input
+            testID={`edit-input-${props.todo().id}`}
             accessibilityLabel="Edit todo"
-            value={draft()}
-            onChange={(event) => draft.set(event.value)}
+            value={props.editDraft()}
+            onChange={(event) => props.editDraft.set(event.value)}
           />
           <Text
             role="button"
-            testID={`save-${props.todo.id}`}
+            testID={`save-${props.todo().id}`}
             onPress={() => {
-              const title = draft().trim();
-              if (title) rename.mutate(title);
+              const title = props.editDraft().trim();
+              if (title) rename.mutate({ id: props.todo().id, title });
             }}
           >
             Save
@@ -112,17 +122,21 @@ function TodoRow(props: { todo: Todo }) {
       ) : (
         <Text
           role="button"
-          testID={`edit-${props.todo.id}`}
+          testID={`edit-${props.todo().id}`}
           onPress={() => {
-            draft.set(props.todo.title);
-            editing.set(true);
+            props.editDraft.set(props.todo().title);
+            props.editingId.set(props.todo().id);
           }}
           class="flex-1"
         >
-          {props.todo.title}
+          {props.todo().title}
         </Text>
       )}
-      <Text role="button" testID={`delete-${props.todo.id}`} onPress={() => remove.mutate(props.todo.id)}>
+      <Text
+        role="button"
+        testID={`delete-${props.todo().id}`}
+        onPress={() => remove.mutate(props.todo().id)}
+      >
         Delete
       </Text>
     </View>
@@ -132,6 +146,8 @@ function TodoRow(props: { todo: Todo }) {
 export function TodoApp() {
   const client = useQueryClient();
   const draft = signal("");
+  const editingId = signal<string | null>(null);
+  const editDraft = signal("");
 
   const todos = createQuery<Todo[], Error>(() => ({
     queryKey: ["todos"],
@@ -194,9 +210,9 @@ export function TodoApp() {
               ? "No todos yet."
               : `${todos.data.length} todos`}
       </Text>
-      {todos.data?.map((todo) => (
-        <TodoRow todo={todo} />
-      ))}
+      <List class="flex-1" each={todos.data ?? []} keyExtractor={(todo) => todo.id}>
+        {(todo) => <TodoRow todo={todo} editingId={editingId} editDraft={editDraft} />}
+      </List>
     </View>
   );
 }
