@@ -361,18 +361,16 @@ impl QueryClient {
         let filters = filters.into();
         let matched = self.matching(&filters);
         let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
-        let keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
-        self.0.with_untracked(|store| {
-            store
-                .entries
-                .borrow_mut()
-                .retain(|_, e| !uids.contains(&e.uid()));
-            store.hydrated.borrow_mut().retain(|(key, _, _)| {
+        let mut keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
+        let hydrated_snapshot = self.0.with_untracked(|store| store.hydrated.borrow().clone());
+        let dropped_hydrated: Vec<QueryKey> = hydrated_snapshot
+            .into_iter()
+            .filter_map(|(key, _, updated_at)| {
                 let state = QueryState {
                     key: key.clone(),
                     status: crate::status::Status::Success,
                     fetch_status: FetchStatus::Idle,
-                    data_updated_at: 0,
+                    data_updated_at: updated_at,
                     error_updated_at: 0,
                     data_update_count: 0,
                     error_update_count: 0,
@@ -382,11 +380,28 @@ impl QueryClient {
                     observers: 0,
                     has_data: true,
                 };
-                !filters.matches_state(&state)
-            });
-        });
-        if matched.is_empty() {
+                filters.matches_state(&state).then_some(key)
+            })
+            .collect();
+        if matched.is_empty() && dropped_hydrated.is_empty() {
             return;
+        }
+        self.0.with_untracked(|store| {
+            store
+                .entries
+                .borrow_mut()
+                .retain(|_, e| !uids.contains(&e.uid()));
+            if !dropped_hydrated.is_empty() {
+                store
+                    .hydrated
+                    .borrow_mut()
+                    .retain(|(key, _, _)| !dropped_hydrated.contains(key));
+            }
+        });
+        for key in dropped_hydrated {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
         }
         for entry in matched {
             if !entry.is_held() {

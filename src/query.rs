@@ -256,7 +256,7 @@ impl<T: 'static, E: 'static> AnyEntry for Entry<T, E> {
             m.data_version = version + 1;
         });
         query_client().touch();
-        if self.shared.with(|s| s.observers) > 0 {
+        if self.shared.with(|s| s.observers) > 0 && self.is_enabled() {
             self.fetch(QueryFetchMode::Force);
         }
     }
