@@ -46,14 +46,14 @@ Call `on_mutate` before any `*_ctx` builder.
 - `on_error(Fn(&E, &V))`
 - `on_settled(Fn(&V))`
 
-Per-call callbacks run only for the latest call and only while the component is still mounted. Calling `mutate` / `mutate_with` / `mutate_async` again supersedes the older call's callbacks and `.invalidates(...)` (even when `.scope(...)` serializes execution).
+Per-call callbacks run only for the latest call and only while the component is still mounted. `MutationOptions` callbacks and `.invalidates(...)` run for every call, also when a newer call has started.
 
 ## `Mutation`
 
 `Mutation<V, T, E = QueryError, C = ()>` is `Clone + Copy`. All methods require `V: Clone`.
 
 - Actions:
-  - `mutate(&self, variables: V)` (a newer call supersedes the older call's callbacks and `.invalidates(...)`, even with `.scope(...)`)
+  - `mutate(&self, variables: V)` (a newer call takes over the handle's state; the older call still runs its `MutationOptions` callbacks and `.invalidates(...)`)
   - `mutate_by_ref(&self, variables: &V)` (clones once)
   - `mutate_arc(&self, variables: Arc<V>)` (avoids cloning if uniquely owned)
   - `mutate_with(&self, variables: V, options: MutateOptions<V, T, E>)`

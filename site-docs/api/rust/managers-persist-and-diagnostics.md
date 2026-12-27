@@ -27,12 +27,12 @@ Covers `src/managers.rs`, `src/persist.rs` (`persist` feature), `src/diagnostics
 
 | Function | Signature | Defaults | Behavior & return / errors |
 |---|---|---|---|
-| `dehydrate` | `fn dehydrate(client: &QueryClient) -> DehydratedState` | `DehydrateOptions::default()` (`status == Status::Success` for queries; `is_paused` for mutations) | Shorthand for `dehydrate_with`. Returns `DehydratedState` containing serializable queries configured with `QueryConfig::persist()` and matching mutations. |
-| `dehydrate_with` | `fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState` | Caller-supplied `DehydrateOptions` | Filters queries by `should_dehydrate_query` and mutations by `should_dehydrate_mutation`. Unopened hydrated entries are preserved on save; GC'd entries and initial-load errors (which have no cached data) are always omitted. A failed refetch that kept prior data can be included if `should_dehydrate_query` allows it. Infinite queries always return `None`. |
+| `dehydrate` | `fn dehydrate(client: &QueryClient) -> DehydratedState` | `DehydrateOptions::default()` (queries that have data; `is_paused` for mutations) | Shorthand for `dehydrate_with`. Returns `DehydratedState` containing serializable queries configured with `QueryConfig::persist()` and matching mutations. |
+| `dehydrate_with` | `fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState` | Caller-supplied `DehydrateOptions` | Filters queries by `should_dehydrate_query` and mutations by `should_dehydrate_mutation`. Unopened and garbage-collected persisted entries are included. Initial-load errors have no data and are omitted. A failed refetch keeps its last good data. Infinite queries always return `None`. |
 | `hydrate` | `fn hydrate(client: &QueryClient, state: DehydratedState)` | `HydrateOptions::default()` | Shorthand for `hydrate_with`. Queues dehydrated queries for restoration when opened with `QueryConfig::persist()`. |
 | `hydrate_with` | `fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &HydrateOptions)` | Caller-supplied `HydrateOptions` | Applies `options.query_defaults` per query key if set, then queues each query into the hydrated buffer (replacing any prior entry for that key). Ignores `state.mutations`. |
 | `persist_to_storage` | `fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull>` | `PersistOptions::default()` (`max_age`: 24 h, `buster`: `""`) | Shorthand for `persist_to_storage_with`. Returns `Err(StorageFull)` if `Storage::set_item` reports storage is full. |
-| `persist_to_storage_with` | `fn persist_to_storage_with(client: &QueryClient, storage_key: &str, options: &PersistOptions) -> Result<(), StorageFull>` | Caller-supplied `PersistOptions` | Dehydrates `client` with default `DehydrateOptions`, wraps queries with `buster` and current `timestamp` (Unix ms), and writes JSON to `Storage::set_item`. Unopened hydrated entries are preserved on save; GC'd or errored entries are omitted. Returns `Err(StorageFull)` on quota failure. |
+| `persist_to_storage_with` | `fn persist_to_storage_with(client: &QueryClient, storage_key: &str, options: &PersistOptions) -> Result<(), StorageFull>` | Caller-supplied `PersistOptions` | Dehydrates `client` with default `DehydrateOptions`, wraps queries with `buster` and current `timestamp` (Unix ms), and writes JSON to `Storage::set_item`. Entries without data in memory (unopened or garbage-collected) are written while they are younger than `max_age`. Returns `Err(StorageFull)` on quota failure. |
 | `restore_from_storage` | `fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool` | `PersistOptions::default()`, `HydrateOptions::default()` | Shorthand for `restore_from_storage_with`. Returns `false` if missing, invalid, busted, or expired; `true` once queued. |
 | `restore_from_storage_with` | `fn restore_from_storage_with(client: &QueryClient, storage_key: &str, options: &PersistOptions, hydrate_options: &HydrateOptions) -> bool` | Caller-supplied `PersistOptions` and `HydrateOptions` | Reads `Storage::get_item(storage_key)`, verifies JSON shape, matching `buster`, and `now_ms() - timestamp <= max_age`, skips items whose `key` fails to deserialize, and calls `hydrate_with`. Returns `false` without throwing on missing/malformed/busted/expired payloads. |
 | `use_is_restoring` | `fn use_is_restoring() -> Memo<bool>` | — | Reactive memo reading the client's restoring signal (always `false` in practice; restores are synchronous). |
@@ -44,7 +44,7 @@ Covers `src/managers.rs`, `src/persist.rs` (`persist` feature), `src/diagnostics
 - `DehydratedState`: `queries: Vec<DehydratedQuery>`, `mutations: Vec<DehydratedMutation>`.
 - `DehydrateOptions` (`#[non_exhaustive]`, `pub` fields):
   - `new()` / `Default`
-  - `should_dehydrate_query(Fn(&QueryState) -> bool)` (default: `state.status == Status::Success`)
+  - `should_dehydrate_query(Fn(&QueryState) -> bool)` (default: `state.has_data`)
   - `should_dehydrate_mutation(Fn(&MutationState) -> bool)` (default: `state.is_paused`)
 - `HydrateOptions` (`#[non_exhaustive]`, `pub` fields):
   - `new()` / `Default`
@@ -54,7 +54,7 @@ Covers `src/managers.rs`, `src/persist.rs` (`persist` feature), `src/diagnostics
   - `max_age(Duration)` (default: 24 hours)
   - `buster(impl Into<String>)` (default: `""`)
 
-Only queries built with `QueryConfig::persist()` are included in `dehydrate`. Unopened hydrated entries are preserved on save; entries that have been garbage-collected or settled in error are omitted. Infinite queries always return `None` from `dehydrate`.
+Only queries built with `QueryConfig::persist()` are included in `dehydrate`. Unopened and garbage-collected persisted entries stay in the saved state. Entries that never loaded are omitted. Infinite queries always return `None` from `dehydrate`.
 
 ## HTTP Cache (`#[cfg(feature = "http-cache")]`)
 

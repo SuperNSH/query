@@ -91,7 +91,7 @@ An in-flight mutation finishes even if its component unmounts before the request
 
 If you call `mutate` twice before the first finishes:
 
-- **Rust**: only the latest call updates the mutation handle's state, runs callbacks, and triggers `.invalidates(...)` — even when using `.scope(...)`, which only serializes execution order. Note that `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate on both success and failure. A replaced `mutate_async` call still resolves with its own `Result`.
+- **Rust**: every call runs the `MutationOptions` callbacks and `.invalidates(...)` with its own variables and context. Only the latest call updates the mutation handle's state and runs `mutate_with` callbacks. A newer call does not cancel the older call's signal. `reset()` cancels the signals of all running calls, and their `MutationOptions` callbacks still run. Note that `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate on both success and failure. A replaced `mutate_async` call still resolves with its own `Result`.
 - **TSX**: `MutationObserver` similarly surfaces the latest call's state and runs per-call callbacks only for the latest call while mounted.
 
 ## Resetting state

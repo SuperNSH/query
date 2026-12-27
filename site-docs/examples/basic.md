@@ -428,7 +428,7 @@ pub fn TodoApp() -> impl IntoElement {
 
 - **Create, edit, toggle, and delete** all follow the same optimistic cycle: write the predicted list immediately, roll back on failure, and invalidate `["todos"]` / `"todos"` when settled.
 - **TSX** snapshots `previous` inside `onMutate` and cancels in-flight reads first so stale responses do not overwrite the optimistic write.
-- **Rust** uses `todos.set_data(...)` / `client.update_query_data(...)` and calls `todos.rollback()` in `on_error`. Note that `.invalidates("todos")` runs only on `Ok` — use `.on_settled(...)` to invalidate on both success and failure. Also, a newer `mutate` supersedes the older call's callbacks and invalidation even with `.scope("todos")` (which only serializes execution).
+- **Rust** uses `todos.set_data(...)` / `client.update_query_data(...)` and calls `todos.rollback()` in `on_error`. Note that `.invalidates("todos")` runs only on `Ok` — use `.on_settled(...)` to invalidate on both success and failure. Every call runs its own callbacks and invalidation, also when a newer `mutate` starts first. `.scope("todos")` runs the calls one at a time.
 - **Row identity and edit state**: when rendering editable rows dynamically, use NSH's keyed `<List>` and lift edit state (for example, `editingId` and `draft` keyed by todo `id`) out of individual rows so editing one row survives additions, deletions, or reorders of other rows.
 - **Fine-grained UI**: reading `todos.isPending`, `todos.isError`, and `todos.data` inside bindings keeps unrelated nodes asleep.
 

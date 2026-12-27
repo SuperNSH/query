@@ -491,12 +491,26 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             return;
         }
         let now = now_ms();
-        let mut began = None;
-        self.resource
-            .update(|r| began = r.begin_fetch_next_with_id(None, now));
-        if let Some(request_id) = began {
+        if let Some(request_id) = self.begin(|r| r.begin_fetch_next_with_id(None, now)) {
             self.start(request_id, param, Side::Next);
         }
+    }
+
+    fn begin(
+        &self,
+        fetch: impl FnOnce(&mut InfiniteQueryResource<T, E>) -> Option<RequestId>,
+    ) -> Option<RequestId> {
+        let idle = !self.meta.with_untracked(|m| m.fetching);
+        let mut began = None;
+        self.resource.update(|r| {
+            // why: gpui-query keeps the fetching direction after a cancel and ignores that side.
+            if idle {
+                r.set_request_policy(RequestPolicy::LatestWins);
+            }
+            began = fetch(r);
+            r.set_request_policy(RequestPolicy::IgnoreWhileLoading);
+        });
+        began
     }
 
     fn fetch_previous(&self) {
@@ -507,10 +521,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             return;
         }
         let now = now_ms();
-        let mut began = None;
-        self.resource
-            .update(|r| began = r.begin_fetch_previous_with_id(None, now));
-        if let Some(request_id) = began {
+        if let Some(request_id) = self.begin(|r| r.begin_fetch_previous_with_id(None, now)) {
             self.start(request_id, param, Side::Previous);
         }
     }

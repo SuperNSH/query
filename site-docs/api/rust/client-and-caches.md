@@ -23,7 +23,7 @@ Returns the `QueryClient` singleton for the current NSH surface, backed by NSH `
 | `invalidate_queries` | `fn invalidate_queries(&self, filters: impl Into<QueryFilters>)` | Marks matching entries stale/invalidated; observed normal queries reload with `RequestPolicy::LatestWins`, while observed infinite queries cancel and call `refetch_all()` |
 | `cancel` | `fn cancel(&self, prefix: impl Into<QueryKey>)` | Prefix shorthand for `cancel_queries` |
 | `cancel_queries` | `fn cancel_queries(&self, filters: impl Into<QueryFilters>)` | Cancels running task and signal, clears `fetch_status`, keeps cached data |
-| `refetch_queries` | `fn refetch_queries(&self, filters: impl Into<QueryFilters>)` | Forces refetch on all matching entries, active or inactive |
+| `refetch_queries` | `fn refetch_queries(&self, filters: impl Into<QueryFilters>)` | Forces refetch on all matching entries, active or inactive. Skips entries whose observers are all disabled or manual |
 | `reset_queries` | `fn reset_queries(&self, filters: impl Into<QueryFilters>)` | Resets matching entries to initial state and force-fetches observed ones |
 | `remove` | `fn remove(&self, prefix: impl Into<QueryKey>)` | Prefix shorthand for `remove_queries` |
 | `remove_queries` | `fn remove_queries(&self, filters: impl Into<QueryFilters>)` | Removes matching entries (and matching unopened hydrated entries) from cache; disposes entries with no observers/holders and emits `CacheEvent::Removed` |
@@ -31,11 +31,13 @@ Returns the `QueryClient` singleton for the current NSH surface, backed by NSH `
 
 ### Imperative queries and prefetching
 
+On a mounted query, `prefetch`, `fetch_query` and `query` use their fetcher for that call only. The observer's fetcher stays.
+
 | Method | Signature | Behavior |
 |---|---|---|
 | `fetch_query` | `async fn fetch_query<T: Clone, E: Clone, F, Fut>(&self, key, options: impl Into<QueryConfig<T, E>>, fetcher) -> Result<T, FetchQueryError<E>>` | Fetches if stale/missing; keeps the retry policy resolved from `options` and client/prefix defaults |
 | `fetch_query_with_policy` | `async fn fetch_query_with_policy<T: Clone, E: Clone, F, Fut>(&self, key, options, fetcher: F) -> Result<T, FetchQueryError<E>>` (`Fut: Future<Output = Result<Fetched<T>, E>>`) | Same as `fetch_query`, applying returned `Fetched::cache_policy` on success |
-| `query` | `async fn query<T: Clone, E: Clone, F, Fut>(&self, key, config: impl Into<QueryConfig<T, E>>, fetcher) -> Result<T, FetchQueryError<E>>` | Returns fresh cached data without fetching; overrides `RetryPolicy::default()` to `no_retries()` |
+| `query` | `async fn query<T: Clone, E: Clone, F, Fut>(&self, key, config: impl Into<QueryConfig<T, E>>, fetcher) -> Result<T, FetchQueryError<E>>` | Returns fresh cached data without fetching; with `RetryPolicy::default()` and no `retry_if`, this call makes one attempt and leaves the entry's retry setting alone |
 | `query_selected` | `async fn query_selected<T: Clone, E: Clone, U, F, Fut>(&self, key, config, fetcher, select: impl Fn(&T) -> U) -> Result<U, FetchQueryError<E>>` | Calls `query` and maps the result with `select` |
 | `ensure_query_data` | `async fn ensure_query_data<T: Clone, E: Clone, F, Fut>(&self, key, options, fetcher) -> Result<T, FetchQueryError<E>>` | Returns cached data immediately if present (even if stale), else calls `fetch_query` |
 | `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key, options: QueryOptions, fetcher)` | Starts a non-observed fetch; entry starts its `gc_time` timer immediately |

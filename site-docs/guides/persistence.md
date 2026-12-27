@@ -103,7 +103,7 @@ nsh-query = { version = "0.5", features = ["persist"] }
 Key differences from TSX:
 
 - **Opt-in per query**: only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`) are included in `dehydrate` / `persist_to_storage`. Note that `set_data` skips reconfiguring existing entries, and subsequent configuration preserves existing `persist`, `retry_if`, `retry_delay`, `equal`, and `meta` settings.
-- **Unopened hydrated entries**: Rust persistence preserves hydrated entries that have not been opened yet, but omits entries that were garbage-collected or ended in `Error` on the next save.
+- **Unopened hydrated entries**: a save keeps restored entries that were not opened, persisted entries that were garbage-collected, and the last good data of an entry whose refetch failed. An entry that never loaded is left out. Entries that are no longer in memory as data are dropped once they are older than `max_age`. A collected persisted entry that is opened again shows that data, then refetches if it is stale. `clear`, `remove_queries` and `reset_queries` drop it. TanStack Query differs: it does not save an entry that is collected or in the error state.
 - **Synchronous storage**: `persist_to_storage` and `restore_from_storage` call NSH's `Storage::set_item` / `Storage::get_item` synchronously. `persist_to_storage` returns `Result<(), StorageFull>`; `restore_from_storage` returns `bool`.
 - **No automatic subscription**: call `persist_to_storage` / `persist_to_storage_with` when you want to save, and `restore_from_storage` / `restore_from_storage_with` before mounting queries.
 - **No infinite query persistence**: infinite queries are never persisted by `persist_to_storage`.
