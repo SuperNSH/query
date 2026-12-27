@@ -362,7 +362,9 @@ impl QueryClient {
         let matched = self.matching(&filters);
         let uids: Vec<u64> = matched.iter().map(|e| e.uid()).collect();
         let mut keys: Vec<QueryKey> = matched.iter().map(|e| e.state().key).collect();
-        let hydrated_snapshot = self.0.with_untracked(|store| store.hydrated.borrow().clone());
+        let hydrated_snapshot = self
+            .0
+            .with_untracked(|store| store.hydrated.borrow().clone());
         let dropped_hydrated: Vec<QueryKey> = hydrated_snapshot
             .into_iter()
             .filter_map(|(key, _, updated_at)| {

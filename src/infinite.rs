@@ -104,7 +104,7 @@ struct IFields {
     fetching_next: Memo<bool>,
     fetching_previous: Memo<bool>,
     core_status: Memo<QueryStatus>,
-    error_key: Memo<(bool, u32)>,
+    error_key: Memo<(bool, bool, u32)>,
     data_at: Memo<u64>,
 }
 
@@ -130,6 +130,7 @@ impl IFields {
             error_key: computed(move || {
                 (
                     resource.with(|r| r.error().is_some()),
+                    meta.with(|m| m.failure_reason.is_some()),
                     meta.with(|m| m.error_update_count),
                 )
             }),
@@ -150,6 +151,7 @@ struct Shared<P: 'static, T: 'static, E: 'static> {
     running: Option<Spawned<()>>,
     refetch_gen: u64,
     refetch_signal: Option<gpui_query::QuerySignal>,
+    pending_had_next: Option<bool>,
     waiters: Vec<Waker>,
 }
 
@@ -322,6 +324,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
                     running: None,
                     refetch_gen: 0,
                     refetch_signal: None,
+                    pending_had_next: None,
                     waiters: Vec::new(),
                 }),
                 owner: Owner::current(),
@@ -430,9 +433,13 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
     }
 
     fn cancel_running(&self) {
-        let (running, refetch_signal) = self.shared.with(|s| {
+        let (running, refetch_signal, had_next) = self.shared.with(|s| {
             s.refetch_gen = s.refetch_gen.wrapping_add(1);
-            (s.running.take(), s.refetch_signal.take())
+            (
+                s.running.take(),
+                s.refetch_signal.take(),
+                s.pending_had_next.take(),
+            )
         });
         if let Some(task) = running {
             task.cancel();
@@ -447,6 +454,9 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             if let Some(id) = r.active_request_id() {
                 let _ = r.accept_current_request(id);
                 r.mark_ignored_result();
+            }
+            if let Some(had) = had_next {
+                r.set_has_next_page(had);
             }
         });
         self.pages.update(|p| p.fetching_side = None);
@@ -669,6 +679,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
         let generation = self.shared.with(|s| {
             s.refetch_gen = s.refetch_gen.wrapping_add(1);
             s.refetch_signal = fallback_signal.clone();
+            s.pending_had_next = Some(had_next);
             s.refetch_gen
         });
         self.pages.update(|p| p.fetching_side = None);
@@ -732,25 +743,30 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
             match result {
                 Ok(page) => loaded.push((param, page)),
                 Err(error) => {
-                    self.shared.with(|s| s.refetch_signal = None);
-                    self.resource.update(|r| {
-                        r.set_has_next_page(had_next);
-                        if let Some(id) = request_id {
-                            r.complete_page_failure(id, error);
-                        }
+                    self.shared.with(|s| {
+                        s.refetch_signal = None;
+                        s.pending_had_next = None;
                     });
-                    if request_id.is_none() {
+                    if let Some(id) = request_id {
+                        self.resource.update(|r| {
+                            r.set_has_next_page(had_next);
+                            r.complete_page_failure(id, error);
+                        });
+                        self.meta.update(|m| m.failure_reason = None);
+                    } else {
+                        self.resource.update(|r| r.set_has_next_page(had_next));
                         // Store error on meta because gpui-query requires a RequestId.
                         self.meta.update(|m| m.failure_reason = Some(error));
-                    } else {
-                        self.meta.update(|m| m.failure_reason = None);
                     }
                     self.finish(Outcome::Error);
                     return;
                 }
             }
         }
-        self.shared.with(|s| s.refetch_signal = None);
+        self.shared.with(|s| {
+            s.refetch_signal = None;
+            s.pending_had_next = None;
+        });
         let next = loaded.last().and_then(|(_, page)| get_next(page));
         let previous = loaded
             .first()
@@ -874,9 +890,9 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
     {
         self.entry.fields.error_key.get();
         self.entry
-            .resource
-            .with_untracked(|r| r.error().cloned())
-            .or_else(|| self.entry.meta.with_untracked(|m| m.failure_reason.clone()))
+            .meta
+            .with_untracked(|m| m.failure_reason.clone())
+            .or_else(|| self.entry.resource.with_untracked(|r| r.error().cloned()))
     }
 
     pub fn fetch_next_page(&self) {
@@ -1016,9 +1032,9 @@ fn settled_infinite<P: Clone + 'static, T: 'static, E: Clone + 'static>(
 ) -> Result<Vec<Arc<T>>, FetchQueryError<E>> {
     if entry.meta.with_untracked(|m| m.outcome) == Outcome::Error {
         let error = entry
-            .resource
-            .with_untracked(|r| r.error().cloned())
-            .or_else(|| entry.meta.with_untracked(|m| m.failure_reason.clone()));
+            .meta
+            .with_untracked(|m| m.failure_reason.clone())
+            .or_else(|| entry.resource.with_untracked(|r| r.error().cloned()));
         return Err(match error {
             Some(error) => FetchQueryError::Failed(error),
             None => FetchQueryError::Cancelled,
