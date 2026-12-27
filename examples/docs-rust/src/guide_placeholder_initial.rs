@@ -9,7 +9,10 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
         QueryOptions::new()
             .stale_time(Duration::from_secs(60))
             .keep_previous_data(),
-        |ctx| async move { Ok(format!("Article {}", ctx.key.parts()[1])) },
+        |ctx| async move {
+            timer(Duration::from_secs(1)).await;
+            Ok(format!("Article {}", ctx.key.parts()[1]))
+        },
     );
 
     view()
@@ -21,4 +24,15 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
                 "Current"
             }
         }))
+}
+
+#[component]
+pub fn ArticleScreen() -> impl IntoElement {
+    let id = signal("1".to_owned());
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(article_view(id))
+        .child(text("Next article").on_press(move || id.set("2".to_owned())))
 }

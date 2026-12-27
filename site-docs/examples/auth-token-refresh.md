@@ -65,7 +65,7 @@ async function fetchWithAuth<T>(path: string, signal: AbortSignal): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export function AuthenticatedProfile() {
+function AuthenticatedProfile() {
   const client = useQueryClient();
   const signedOut = signal(false);
 
@@ -98,17 +98,18 @@ export function AuthenticatedProfile() {
       <Text role="button" testID="sign-out" onPress={signOut}>
         Sign out
       </Text>
+      <Text role="button" testID="sign-in" onPress={() => signedOut.set(false)}>
+        Sign in again
+      </Text>
     </View>
   );
 }
 
-export function mountAuthApp() {
-  mount(() => (
-    <QueryClientProvider client={queryClient}>
-      <AuthenticatedProfile />
-    </QueryClientProvider>
-  ));
-}
+mount(() => (
+  <QueryClientProvider client={queryClient}>
+    <AuthenticatedProfile />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::cell::{Cell, RefCell};

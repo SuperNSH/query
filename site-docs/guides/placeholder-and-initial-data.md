@@ -7,15 +7,17 @@ Seed a query with `initialData` (stored in cache) when you already have a valid 
 
 <!-- sample-pair: examples/docs-tsx/src/guide_initial_data.tsx | examples/docs-rust/src/guide_initial_data.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 interface Article {
   id: string;
   title: string;
 }
 
-export function ArticleInitialDataView(props: { id: string; seededAt: number }) {
+function ArticleInitialDataView(props: { id: string; seededAt: number }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -34,6 +36,12 @@ export function ArticleInitialDataView(props: { id: string; seededAt: number }) 
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ArticleInitialDataView id="1" seededAt={Date.now()} />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::time::Duration;
@@ -69,15 +77,17 @@ Keep the previous key's value on screen with `placeholderData: keepPreviousData`
 
 <!-- sample-pair: examples/docs-tsx/src/guide_placeholder_initial.tsx | examples/docs-rust/src/guide_placeholder_initial.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createQuery, keepPreviousData } from "nsh-query";
+import { mount, signal, Text, View } from "nsh";
+import { createQuery, keepPreviousData, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 interface Article {
   id: string;
   title: string;
 }
 
-export function ArticleView(props: { id: string }) {
+function ArticleView(props: { id: string }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -95,6 +105,25 @@ export function ArticleView(props: { id: string }) {
     </View>
   );
 }
+
+function ArticleScreen() {
+  const id = signal("1");
+
+  return (
+    <View class="gap-2 p-4">
+      <ArticleView id={id()} />
+      <Text role="button" onPress={() => id.set("2")}>
+        Next article
+      </Text>
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ArticleScreen />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::time::Duration;

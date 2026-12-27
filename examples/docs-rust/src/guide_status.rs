@@ -1,9 +1,13 @@
+use std::time::Duration;
+
 use nsh_core::prelude::*;
-use nsh_query::{Status, use_query};
+use nsh_query::{Status, online_manager, use_query};
 
 #[component]
 pub fn StatusScreen() -> impl IntoElement {
+    effect(|| online_manager().set_online(network().online()));
     let items = use_query::<Vec<String>, String, _, _>("items", |_ctx| async {
+        timer(Duration::from_millis(100)).await;
         Ok(vec!["one".to_owned()])
     });
 
@@ -34,4 +38,5 @@ pub fn StatusScreen() -> impl IntoElement {
                 ""
             }
         }))
+        .child(text("Refresh").on_press(move || items.refetch()))
 }

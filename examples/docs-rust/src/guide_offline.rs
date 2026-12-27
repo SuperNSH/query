@@ -1,26 +1,46 @@
 use nsh_core::prelude::*;
-use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
+use nsh_query::{MutationOptions, online_manager, query_client, use_mutation_with, use_query};
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
-    let notes = use_query_with::<Vec<String>, String, _, _>(
-        "notes",
-        QueryOptions::new().network_mode(NetworkMode::Online),
-        |_ctx| async { Ok(vec!["Saved note".to_owned()]) },
+    effect(|| {
+        let online = network().online();
+        online_manager().set_online(online);
+        if online {
+            query_client().resume_paused_mutations();
+        }
+    });
+
+    let notes = use_query::<Vec<String>, String, _, _>("notes", |_ctx| async {
+        Ok(vec!["Saved note".to_owned()])
+    });
+    let add = use_mutation_with::<String, (), String, _, _>(
+        MutationOptions::new().invalidates("notes"),
+        |_body, _signal| async { Ok(()) },
     );
 
     view()
         .gap_2()
-        .child(text(move || {
-            if notes.is_paused() {
-                "Paused while offline".to_owned()
+        .p_4()
+        .child(text(|| {
+            if network().online() {
+                "Online"
             } else {
-                format!("{} notes", notes.with(|n| n.map_or(0, Vec::len)))
+                "Offline"
             }
         }))
-        .child(text("Go offline").on_press(|| online_manager().set_online(false)))
-        .child(text("Go online").on_press(|| {
-            online_manager().set_online(true);
-            query_client().resume_paused_mutations();
+        .child(text(move || {
+            format!("{} notes", notes.with(|list| list.map_or(0, Vec::len)))
         }))
+        .child(text(move || {
+            if add.is_paused() {
+                "Will be sent when back online"
+            } else if notes.is_paused() {
+                "Waiting for network"
+            } else {
+                ""
+            }
+        }))
+        .child(text("Add note").on_press(move || add.mutate("New note".to_owned())))
+        .child(text("Refresh").on_press(move || notes.refetch()))
 }

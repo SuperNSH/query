@@ -5,10 +5,19 @@ summary: Inspect live query and mutation cache state and build an in-app debug p
 
 <!-- sample-pair: examples/docs-tsx/src/guide_diagnostics.tsx | examples/docs-rust/src/guide_diagnostics.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { useIsFetching, useIsMutating, useQueryDiagnostics } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import {
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  useIsFetching,
+  useIsMutating,
+  useQueryDiagnostics,
+} from "nsh-query";
 
-export function QueryDebugPanel() {
+const client = new QueryClient();
+
+function QueryDebugPanel() {
   const diagnostics = useQueryDiagnostics();
   const fetching = useIsFetching();
   const mutating = useIsMutating();
@@ -23,6 +32,23 @@ export function QueryDebugPanel() {
     </View>
   );
 }
+
+function DiagnosticsScreen() {
+  const greeting = createQuery(() => ({ queryKey: ["greeting"], queryFn: async () => "Hello" }));
+
+  return (
+    <View class="gap-2 p-4">
+      <Text>{greeting.data ?? "..."}</Text>
+      <QueryDebugPanel />
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <DiagnosticsScreen />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

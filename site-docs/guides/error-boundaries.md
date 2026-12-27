@@ -5,12 +5,16 @@ summary: Propagate query and mutation errors to NSH error boundaries and recover
 
 <!-- sample-pair: examples/docs-tsx/src/guide_error_boundary.tsx | examples/docs-rust/src/guide_error_boundary.rs -->
 ```tsx
-import { ErrorBoundary, Text, View } from "nsh";
+import { ErrorBoundary, mount, Text, View } from "nsh";
 import {
   createQuery,
+  QueryClient,
+  QueryClientProvider,
   QueryErrorResetBoundary,
   useQueryErrorResetBoundary,
 } from "nsh-query";
+
+const client = new QueryClient();
 
 function UserPanel() {
   const user = createQuery<{ name: string }, Error>(() => ({
@@ -24,16 +28,7 @@ function UserPanel() {
     throwOnError: true,
   }));
 
-  return user.isError ? (
-    <View class="gap-2">
-      <Text>{user.error.message}</Text>
-      <Text role="button" onPress={() => void user.refetch()}>
-        Retry
-      </Text>
-    </View>
-  ) : (
-    <Text>{user.data?.name ?? "Loading..."}</Text>
-  );
+  return <Text>{user.data?.name ?? "Loading..."}</Text>;
 }
 
 function RetryButton(props: { reset: () => void }) {
@@ -51,7 +46,7 @@ function RetryButton(props: { reset: () => void }) {
   );
 }
 
-export function ProfileWithBoundary() {
+function ProfileWithBoundary() {
   return (
     <QueryErrorResetBoundary>
       <ErrorBoundary
@@ -67,6 +62,12 @@ export function ProfileWithBoundary() {
     </QueryErrorResetBoundary>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ProfileWithBoundary />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

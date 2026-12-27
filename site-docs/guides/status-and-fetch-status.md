@@ -5,18 +5,25 @@ summary: Render loading, paused, error, empty, and background refresh states acc
 
 <!-- sample-pair: examples/docs-tsx/src/guide_status.tsx | examples/docs-rust/src/guide_status.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
+import { effect, mount, network, Text, View } from "nsh";
+import { createQuery, onlineManager, QueryClient, QueryClientProvider } from "nsh-query";
 
-export function StatusScreen() {
+const client = new QueryClient();
+
+function StatusScreen() {
+  effect(() => onlineManager.setOnline(network().online));
   const items = createQuery<string[], Error>(() => ({
     queryKey: ["items"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/items", { signal }).then((r) => r.json() as Promise<string[]>),
+    queryFn: async ({ signal }) => {
+      const res = await fetch("https://api.example.com/items", { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<string[]>;
+    },
+    retry: 1,
   }));
 
   return (
-    <View class="gap-2">
+    <View class="gap-2 p-4">
       <Text>
         {items.isPending
           ? items.isPaused
@@ -29,9 +36,18 @@ export function StatusScreen() {
               : `${items.data.length} items`}
       </Text>
       <Text>{items.isRefetching ? "Refreshing..." : ""}</Text>
+      <Text role="button" onPress={() => void items.refetch()}>
+        Refresh
+      </Text>
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <StatusScreen />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

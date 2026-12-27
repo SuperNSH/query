@@ -43,3 +43,8 @@ pub fn profile_name_only(id: String) -> impl IntoElement {
             }
         }))
 }
+
+#[component]
+pub fn ProfileScreen() -> impl IntoElement {
+    profile_name_only("1".to_owned())
+}

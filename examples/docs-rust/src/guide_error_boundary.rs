@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use nsh_core::prelude::*;
 use nsh_query::{
     QueryConfig, QueryOptions, RetryPolicy, use_query_config, use_query_error_reset_boundary,
@@ -11,10 +13,11 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
         QueryConfig::<String, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
             .throw_on_error(),
         move |_ctx| async move {
-            let next = attempts.get_untracked() + 1;
-            attempts.set(next);
-            if next == 1 {
-                Err("boom".to_owned())
+            timer(Duration::from_millis(10)).await;
+            let attempt = attempts.get_untracked() + 1;
+            attempts.set(attempt);
+            if attempt <= 2 {
+                Err(format!("attempt {attempt}"))
             } else {
                 Ok("Ada".to_owned())
             }

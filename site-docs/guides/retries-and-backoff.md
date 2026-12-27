@@ -5,8 +5,10 @@ summary: Control retry counts, error-specific retry predicates, and exponential 
 
 <!-- sample-pair: examples/docs-tsx/src/guide_retries.tsx | examples/docs-rust/src/guide_retries.rs -->
 ```tsx
-import { Text } from "nsh";
-import { createQuery } from "nsh-query";
+import { mount, Text } from "nsh";
+import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+
+const client = new QueryClient();
 
 class HttpError extends Error {
   constructor(readonly status: number) {
@@ -14,7 +16,7 @@ class HttpError extends Error {
   }
 }
 
-export function ResilientProfile(props: { id: string }) {
+function ResilientProfile(props: { id: string }) {
   const profile = createQuery<{ name: string }, HttpError>(() => ({
     queryKey: ["profile", props.id],
     queryFn: async ({ signal }) => {
@@ -34,6 +36,12 @@ export function ResilientProfile(props: { id: string }) {
     </Text>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ResilientProfile id="1" />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::time::Duration;

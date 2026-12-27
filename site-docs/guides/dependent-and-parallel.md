@@ -5,15 +5,17 @@ summary: Gate queries on prerequisites and run dynamic query lists in parallel.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_dependent_parallel.tsx | examples/docs-rust/src/guide_dependent_parallel.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createQueries, createQuery, skipToken } from "nsh-query";
+import { mount, signal, Text, View } from "nsh";
+import { createQueries, createQuery, QueryClient, QueryClientProvider, skipToken } from "nsh-query";
+
+const client = new QueryClient();
 
 interface User {
   id: string;
   name: string;
 }
 
-export function UserProjects(props: { userId: string | null }) {
+function UserProjects(props: { userId: string | null }) {
   const user = createQuery<User>(() => ({
     queryKey: ["user", props.userId],
     queryFn: props.userId
@@ -44,6 +46,25 @@ export function UserProjects(props: { userId: string | null }) {
     </View>
   );
 }
+
+function ProjectsScreen() {
+  const userId = signal<string | null>(null);
+
+  return (
+    <View class="gap-2 p-4">
+      <Text role="button" onPress={() => userId.set("1")}>
+        Load user
+      </Text>
+      <UserProjects userId={userId()} />
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <ProjectsScreen />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

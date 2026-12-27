@@ -1,3 +1,5 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use nsh_core::prelude::*;
@@ -12,9 +14,18 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
                 Duration::from_millis(ms)
             });
 
+    let attempts = Rc::new(Cell::new(0_u32));
     let profile =
-        use_query_config::<String, String, _, _>(["profile", id.as_str()], config, |_ctx| async {
-            Ok("Ada".to_owned())
+        use_query_config::<String, String, _, _>(["profile", id.as_str()], config, move |_ctx| {
+            attempts.set(attempts.get() + 1);
+            let attempt = attempts.get();
+            async move {
+                if attempt <= 2 {
+                    Err("busy".to_owned())
+                } else {
+                    Ok("Ada".to_owned())
+                }
+            }
         });
 
     text(move || match profile.error() {
@@ -23,4 +34,9 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
             .data()
             .unwrap_or_else(|| format!("Attempt {}", profile.failure_count() + 1)),
     })
+}
+
+#[component]
+pub fn ProfileScreen() -> impl IntoElement {
+    resilient_profile("1".to_owned())
 }

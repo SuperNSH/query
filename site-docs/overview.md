@@ -7,7 +7,7 @@ summary: What nsh-query is, when to use it, and how the Rust and TSX packages fi
 
 <!-- sample-pair: examples/docs-tsx/src/hero.tsx | examples/docs-rust/src/hero.rs -->
 ```tsx
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { QueryClient, QueryClientProvider, createQuery } from "nsh-query";
 
 const client = new QueryClient();
@@ -26,13 +26,11 @@ function Todos() {
   );
 }
 
-export function TodosScreen() {
-  return (
-    <QueryClientProvider client={client}>
-      <Todos />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <Todos />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::time::Duration;

@@ -5,8 +5,16 @@ summary: Structure serializable keys for caching, deduplication, and prefix inva
 
 <!-- sample-pair: examples/docs-tsx/src/guide_query_keys.tsx | examples/docs-rust/src/guide_query_keys.rs -->
 ```tsx
-import { Text } from "nsh";
-import { createQuery, queryOptions, useQueryClient } from "nsh-query";
+import { mount, Text } from "nsh";
+import {
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  queryOptions,
+  useQueryClient,
+} from "nsh-query";
+
+const client = new QueryClient();
 
 export const todoListOptions = (filter: "all" | "open") =>
   queryOptions({
@@ -18,7 +26,7 @@ export const todoListOptions = (filter: "all" | "open") =>
     staleTime: 30_000,
   });
 
-export function OpenTodoCount() {
+function OpenTodoCount() {
   const client = useQueryClient();
   const todos = createQuery(() => todoListOptions("open"));
 
@@ -28,6 +36,12 @@ export function OpenTodoCount() {
     </Text>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <OpenTodoCount />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

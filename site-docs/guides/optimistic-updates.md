@@ -5,8 +5,16 @@ summary: Update the UI immediately on mutation and restore the previous cache va
 
 <!-- sample-pair: examples/docs-tsx/src/guide_optimistic.tsx | examples/docs-rust/src/guide_optimistic.rs -->
 ```tsx
-import { Text } from "nsh";
-import { createMutation, useQueryClient } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import {
+  createMutation,
+  createQuery,
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "nsh-query";
+
+const client = new QueryClient();
 
 interface Todo {
   id: string;
@@ -14,7 +22,7 @@ interface Todo {
   done: boolean;
 }
 
-export function ToggleTodo(props: { todo: Todo }) {
+function ToggleTodo(props: { todo: Todo }) {
   const client = useQueryClient();
 
   const toggle = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
@@ -46,6 +54,28 @@ export function ToggleTodo(props: { todo: Todo }) {
     </Text>
   );
 }
+
+function TodoScreen() {
+  const todos = createQuery<Todo[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => r.json() as Promise<Todo[]>),
+  }));
+
+  return (
+    <View class="gap-2 p-4">
+      {todos.data?.map((todo) => (
+        <ToggleTodo todo={todo} />
+      ))}
+    </View>
+  );
+}
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoScreen />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

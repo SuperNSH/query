@@ -1,5 +1,5 @@
 use nsh_core::prelude::*;
-use nsh_query::{QueryFilters, use_diagnostics, use_is_fetching, use_is_mutating};
+use nsh_query::{QueryFilters, use_diagnostics, use_is_fetching, use_is_mutating, use_query};
 
 #[component]
 pub fn QueryDebugPanel() -> impl IntoElement {
@@ -19,4 +19,16 @@ pub fn QueryDebugPanel() -> impl IntoElement {
                 snapshot.query_count, snapshot.mutation_count
             )
         }))
+}
+
+#[component]
+pub fn DiagnosticsScreen() -> impl IntoElement {
+    let greeting =
+        use_query::<String, String, _, _>("greeting", |_ctx| async { Ok("Hello".to_owned()) });
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(text(move || greeting.data().unwrap_or_default()))
+        .child(query_debug_panel())
 }

@@ -1,14 +1,21 @@
+use std::sync::Mutex;
 use std::time::Duration;
 
+use nsh_core::element::input;
 use nsh_core::prelude::*;
+use nsh_core::storage::Storage;
+use nsh_core::time::unix_ms;
 use nsh_query::{
-    HydrateOptions, MutationOptions, NetworkMode, PersistOptions, QueryConfig, QueryOptions,
-    online_manager, persist_to_storage_with, query_client, restore_from_storage_with,
-    use_mutation_with, use_query_config,
+    HydrateOptions, MutationOptions, PersistOptions, QueryConfig, QueryOptions, online_manager,
+    persist_to_storage_with, query_client, restore_from_storage_with, use_mutation_with,
+    use_query_config,
 };
 use serde::{Deserialize, Serialize};
 
 const NOTES_CACHE_KEY: &str = "notes-cache";
+const OUTBOX_KEY: &str = "notes-outbox";
+
+static SERVER: Mutex<Vec<Note>> = Mutex::new(Vec::new());
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {
@@ -16,15 +23,49 @@ pub struct Note {
     pub body: String,
 }
 
+async fn list_notes() -> Result<Vec<Note>, String> {
+    let mut notes = vec![Note {
+        id: "1".to_owned(),
+        body: "Initial note".to_owned(),
+    }];
+    notes.extend(SERVER.lock().map_err(|error| error.to_string())?.clone());
+    Ok(notes)
+}
+
+async fn post_note(note: Note) -> Result<(), String> {
+    let mut server = SERVER.lock().map_err(|error| error.to_string())?;
+    if !server.iter().any(|saved| saved.id == note.id) {
+        server.push(note);
+    }
+    Ok(())
+}
+
+fn load_outbox() -> Vec<Note> {
+    Storage::get_item(OUTBOX_KEY)
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_outbox(notes: &[Note]) {
+    if let Ok(raw) = serde_json::to_string(notes) {
+        let _ = Storage::set_item(OUTBOX_KEY, raw);
+    }
+}
+
 #[component]
 pub fn OfflineNotes() -> impl IntoElement {
     let client = query_client();
-    let offline = signal(false);
+    effect(move || {
+        let online = network().online();
+        online_manager().set_online(online);
+        if online {
+            client.resume_paused_mutations();
+        }
+    });
 
     let persist_opts = PersistOptions::new()
         .max_age(Duration::from_secs(24 * 60 * 60))
         .buster("v1");
-    // Unsent paused mutations are not restored across restarts in Rust.
     let _ = restore_from_storage_with(
         &client,
         NOTES_CACHE_KEY,
@@ -33,104 +74,78 @@ pub fn OfflineNotes() -> impl IntoElement {
     );
 
     let notes_config = QueryConfig::<Vec<Note>, String>::from(
-        QueryOptions::new()
-            .stale_time(Duration::from_secs(60))
-            .gc_time(Duration::from_secs(24 * 60 * 60))
-            .network_mode(NetworkMode::OfflineFirst),
+        QueryOptions::new().gc_time(Duration::from_secs(24 * 60 * 60)),
     )
     .persist();
-
-    let notes = use_query_config::<Vec<Note>, String, _, _>("notes", notes_config, |_ctx| async {
-        Ok(vec![Note {
-            id: "1".to_owned(),
-            body: "Initial note".to_owned(),
-        }])
+    let notes =
+        use_query_config::<Vec<Note>, String, _, _>("notes", notes_config, |_ctx| list_notes());
+    effect(move || {
+        if notes.data().is_some() {
+            let _ = persist_to_storage_with(
+                &client,
+                NOTES_CACHE_KEY,
+                &PersistOptions::new().buster("v1"),
+            );
+        }
     });
 
-    let add_note = use_mutation_with::<String, Note, String, _, _>(
-        MutationOptions::new()
-            .mutation_key(["notes", "add"])
-            .network_mode(NetworkMode::Online)
-            .on_mutate(move |body: &String| {
-                client.update_query_data::<Vec<Note>, String>("notes", |old| {
-                    let mut list = old.cloned().unwrap_or_default();
-                    list.insert(
-                        0,
-                        Note {
-                            id: format!("local-{}", list.len() + 1),
-                            body: body.clone(),
-                        },
-                    );
-                    Some(list)
-                });
-            })
-            .on_success(move |server: &Note, _body: &String| {
-                client.update_query_data::<Vec<Note>, String>("notes", |old| {
-                    let mut list = old.cloned().unwrap_or_default();
-                    if let Some(item) = list
-                        .iter_mut()
-                        .find(|item| item.id.starts_with("local-") && item.body == server.body)
-                    {
-                        *item = server.clone();
-                    } else if !list.iter().any(|item| item.id == server.id) {
-                        list.insert(0, server.clone());
-                    }
-                    Some(list)
-                });
-                let _ = persist_to_storage_with(
-                    &client,
-                    NOTES_CACHE_KEY,
-                    &PersistOptions::new().buster("v1"),
-                );
-            })
-            .on_error(move |_err: &String, _body: &String| {
-                notes.rollback();
-            })
-            .invalidates("notes"),
-        |body, _signal| async move {
-            Ok(Note {
-                id: "server-1".to_owned(),
-                body,
-            })
+    let outbox = signal(load_outbox());
+    let send = use_mutation_with::<Note, (), String, _, _>(
+        MutationOptions::new().scope("notes").invalidates("notes"),
+        move |note: Note, _signal| async move {
+            post_note(note.clone()).await?;
+            outbox.update(|waiting| waiting.retain(|item| item.id != note.id));
+            save_outbox(&outbox.get_untracked());
+            Ok(())
         },
     );
+    for note in outbox.get_untracked() {
+        send.mutate(note);
+    }
+
+    let draft = signal(String::new());
 
     view()
         .gap_3()
         .p_4()
         .child(
-            text(move || {
-                if offline.get() {
-                    "Go online"
-                } else {
-                    "Go offline"
-                }
-            })
-            .on_press(move || {
-                let next_offline = !offline.get_untracked();
-                offline.set(next_offline);
-                online_manager().set_online(!next_offline);
-                if !next_offline {
-                    client.resume_paused_mutations();
-                }
-            }),
+            input()
+                .test_id("note-input")
+                .placeholder("Write a note")
+                .value(draft)
+                .on_change(move |value: &str| draft.set(value.to_owned())),
         )
-        .child(text(move || {
-            if add_note.is_paused() {
-                "Queued offline"
-            } else {
-                "Ready"
+        .child(text("Save note").on_press(move || {
+            let body = draft.get_untracked().trim().to_owned();
+            if body.is_empty() {
+                return;
             }
+            let note = Note {
+                id: format!("{}-{}", unix_ms(), outbox.get_untracked().len()),
+                body,
+            };
+            outbox.update(|waiting| waiting.push(note.clone()));
+            save_outbox(&outbox.get_untracked());
+            draft.set(String::new());
+            send.mutate(note);
         }))
-        .child(text("Save note").on_press(move || add_note.mutate("Draft".to_owned())))
+        .child(text(move || match outbox.get().len() {
+            0 => "All sent".to_owned(),
+            waiting => format!("{waiting} waiting to be sent"),
+        }))
         .child(text(move || {
-            notes.with(|items| {
-                items.map_or(String::new(), |list| {
-                    list.iter()
-                        .map(|note| note.body.clone())
-                        .collect::<Vec<_>>()
-                        .join(" | ")
-                })
-            })
+            let waiting = outbox.get();
+            let saved = notes.data().unwrap_or_default();
+            saved
+                .iter()
+                .filter(|note| !waiting.iter().any(|item| item.id == note.id))
+                .map(|note| note.body.clone())
+                .chain(
+                    waiting
+                        .iter()
+                        .map(|note| format!("{} (not sent)", note.body)),
+                )
+                .collect::<Vec<_>>()
+                .join(" | ")
         }))
 }

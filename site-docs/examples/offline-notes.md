@@ -68,7 +68,7 @@ const persister = createStoragePersister({
   throttleTime: 500,
 });
 
-export function OfflineNotes() {
+function OfflineNotes() {
   const client = useQueryClient();
   const isRestoring = useIsRestoring();
   const offline = signal(false);
@@ -143,7 +143,7 @@ export function OfflineNotes() {
   );
 }
 
-export function OfflineNotesApp() {
+function OfflineNotesApp() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
@@ -159,9 +159,7 @@ export function OfflineNotesApp() {
   );
 }
 
-export function mountOfflineNotes() {
-  mount(() => <OfflineNotesApp />);
-}
+mount(() => <OfflineNotesApp />);
 ```
 ```rust
 use std::time::Duration;

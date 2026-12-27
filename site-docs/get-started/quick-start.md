@@ -7,7 +7,7 @@ Start with a cached query that returns inline data in both TSX and Rust (to run 
 
 <!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
 ```tsx
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
 const client = new QueryClient();
@@ -29,13 +29,11 @@ function TodoList() {
   );
 }
 
-export function QuickStartApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoList />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use std::time::Duration;
@@ -69,7 +67,7 @@ Replace the inline return value with `fetch` and forward `signal` so cancelled o
 
 <!-- sample: examples/docs-tsx/src/quick_start_fetch.tsx -->
 ```tsx
-import { Text, View } from "nsh";
+import { mount, Text, View } from "nsh";
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
 
 const client = new QueryClient();
@@ -77,11 +75,11 @@ const client = new QueryClient();
 function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) =>
-      fetch("https://api.example.com/todos", { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      }),
+    queryFn: async ({ signal }) => {
+      const res = await fetch("https://api.example.com/todos", { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<string[]>;
+    },
     staleTime: 30_000,
   }));
 
@@ -95,13 +93,11 @@ function TodoList() {
   );
 }
 
-export function QuickStartFetchApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoList />
+  </QueryClientProvider>
+));
 ```
 
 ## How it works

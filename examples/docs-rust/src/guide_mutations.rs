@@ -25,3 +25,8 @@ pub fn rename_user(id: String) -> impl IntoElement {
         }))
         .child(text("Reset").on_press(move || rename.reset()))
 }
+
+#[component]
+pub fn RenameScreen() -> impl IntoElement {
+    rename_user("1".to_owned())
+}

@@ -5,10 +5,12 @@ summary: Execute writes, serialize calls with scopes, handle retries, and choose
 
 <!-- sample-pair: examples/docs-tsx/src/guide_mutations.tsx | examples/docs-rust/src/guide_mutations.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createMutation } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import { createMutation, QueryClient, QueryClientProvider } from "nsh-query";
 
-export function RenameUser(props: { id: string }) {
+const client = new QueryClient();
+
+function RenameUser(props: { id: string }) {
   const rename = createMutation<{ name: string }, Error, string>(() => ({
     mutationFn: (name) =>
       fetch(`https://api.example.com/users/${props.id}`, {
@@ -34,6 +36,12 @@ export function RenameUser(props: { id: string }) {
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <RenameUser id="1" />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;

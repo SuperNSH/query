@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use nsh_core::prelude::*;
 use nsh_query::{MutationOptions, query_client, use_mutation_with, use_query};
 
@@ -15,7 +17,10 @@ pub fn LikeButton() -> impl IntoElement {
                 liked.rollback();
             })
             .on_settled(|_| query_client().invalidate("liked")),
-        |_next, _signal| async { Err("offline".to_owned()) },
+        |_next, _signal| async {
+            timer(Duration::from_millis(500)).await;
+            Err("server refused".to_owned())
+        },
     );
 
     text(move || {

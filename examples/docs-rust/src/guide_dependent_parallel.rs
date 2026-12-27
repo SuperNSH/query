@@ -42,3 +42,14 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
             settings.data().unwrap_or_else(|| "...".to_owned())
         }))
 }
+
+#[component]
+pub fn ProjectsScreen() -> impl IntoElement {
+    let user_id = signal(None::<String>);
+
+    view()
+        .gap_2()
+        .p_4()
+        .child(text("Load user").on_press(move || user_id.set(Some("1".to_owned()))))
+        .child(user_projects(user_id))
+}

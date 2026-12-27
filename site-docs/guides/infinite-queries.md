@@ -5,15 +5,22 @@ summary: Load cursor or page-based lists in both directions, cap memory with max
 
 <!-- sample-pair: examples/docs-tsx/src/guide_infinite.tsx | examples/docs-rust/src/guide_infinite.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createInfiniteQuery, type InfiniteData } from "nsh-query";
+import { mount, Text, View } from "nsh";
+import {
+  createInfiniteQuery,
+  type InfiniteData,
+  QueryClient,
+  QueryClientProvider,
+} from "nsh-query";
+
+const client = new QueryClient();
 
 interface FeedPage {
   items: string[];
   nextCursor: number | null;
 }
 
-export function PagedFeed() {
+function PagedFeed() {
   const feed = createInfiniteQuery<FeedPage, Error, InfiniteData<FeedPage, number>, readonly string[], number>(() => ({
     queryKey: ["feed"],
     initialPageParam: 1,
@@ -43,6 +50,12 @@ export function PagedFeed() {
     </View>
   );
 }
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <PagedFeed />
+  </QueryClientProvider>
+));
 ```
 ```rust
 use nsh_core::prelude::*;
