@@ -39,3 +39,21 @@ test("PersistQueryClientProvider passes the thrown error to onError", async () =
   const app = await show("persist-fail-error", {});
   await app.waitFor("text:restore error corrupt");
 });
+
+test("useQueries with throwOnError throws again after a reset, and a second retry works", async () => {
+  let attempts = 0;
+  const app = await show("queries-reset", {
+    network: { [`GET ${API}/queries-reset`]: () => (++attempts < 3 ? { status: 500 } : { body: 7 }) },
+  });
+  await app.waitFor("text:queries reset failed status 500");
+  await app.press("id:retry");
+  await app.waitUntil(() => attempts === 2 && app.shows("text:queries reset failed status 500"));
+  await app.press("id:retry");
+  await app.waitFor("text:queries reset 7");
+  expect(attempts).toBe(3);
+});
+
+test("useQueries throws ERR_NSH_QUERY_COMBINE_VALUE when combine returns a number", async () => {
+  const app = await show("combine-value", {});
+  await app.waitFor("text:combine ERR_NSH_QUERY_COMBINE_VALUE");
+});
