@@ -7,6 +7,7 @@ use gpui_query::{
 };
 use nsh_core::JsonValue;
 
+/// Context passed to query and infinite-page fetcher callbacks.
 #[derive(Clone, Debug)]
 pub struct QueryContext {
     pub key: QueryKey,
@@ -16,6 +17,7 @@ pub struct QueryContext {
     pub direction: Option<PageDirection>,
 }
 
+/// Direction of an infinite query page fetch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageDirection {
     Next,
@@ -40,6 +42,7 @@ const SET_SUBSCRIBED: u32 = 1 << 14;
 const SET_META: u32 = 1 << 15;
 const SET_ENABLED: u32 = 1 << 16;
 
+/// Cache, retry, refetch, and lifecycle options for a query.
 #[derive(Clone)]
 pub struct QueryOptions {
     pub cache: CachePolicy,
@@ -88,26 +91,31 @@ impl Default for QueryOptions {
 }
 
 impl QueryOptions {
+    /// Creates default options (60s `stale_time`, 5m `gc`, `IgnoreWhileLoading`).
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the cache freshness policy (defaults to `CachePolicy::default()`, 60s TTL).
     pub fn cache(mut self, policy: CachePolicy) -> Self {
         self.cache = policy;
         self.set |= SET_CACHE;
         self
     }
 
+    /// Sets a fixed cache TTL duration.
     pub fn ttl(self, ttl: Duration) -> Self {
         self.cache(CachePolicy::Ttl {
             ttl_ms: ttl.as_millis() as u64,
         })
     }
 
+    /// Alias for [`QueryOptions::ttl`] setting how long cached data stays fresh.
     pub fn stale_time(self, stale: Duration) -> Self {
         self.ttl(stale)
     }
 
+    /// Sets a stale-while-revalidate cache policy with total TTL and stale window.
     pub fn stale_while_revalidate(self, ttl: Duration, stale: Duration) -> Self {
         self.cache(CachePolicy::StaleWhileRevalidate {
             ttl_ms: ttl.as_millis() as u64,
@@ -115,104 +123,122 @@ impl QueryOptions {
         })
     }
 
+    /// Sets the retry policy applied after failed attempts.
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
         self.set |= SET_RETRY;
         self
     }
 
+    /// Sets how overlapping fetches are handled (defaults to `IgnoreWhileLoading`).
     pub fn request(mut self, policy: RequestPolicy) -> Self {
         self.request = policy;
         self.set |= SET_REQUEST;
         self
     }
 
+    /// Sets how long unused entries stay in memory (defaults to 300 seconds).
     pub fn gc(mut self, after: Duration) -> Self {
         self.gc = after;
         self.set |= SET_GC;
         self
     }
 
+    /// Alias for [`QueryOptions::gc`].
     pub fn gc_time(self, after: Duration) -> Self {
         self.gc(after)
     }
 
+    /// Sets a fixed polling interval while the query is enabled.
     pub fn refetch_interval(mut self, every: Duration) -> Self {
         self.refetch_interval = Some(every);
         self.set |= SET_REFETCH_INTERVAL;
         self
     }
 
+    /// Sets a dynamic polling interval callback; returning `None` stops polling.
     pub fn refetch_interval_fn(mut self, every: impl Fn() -> Option<Duration> + 'static) -> Self {
         self.refetch_interval_fn = Some(Rc::new(every));
         self.set |= SET_REFETCH_INTERVAL_FN;
         self
     }
 
+    /// Controls whether interval polling continues while the app is unfocused.
     pub fn refetch_interval_in_background(mut self, on: bool) -> Self {
         self.refetch_interval_in_background = on;
         self.set |= SET_REFETCH_INTERVAL_IN_BACKGROUND;
         self
     }
 
+    /// Sets refetch behavior when returning to the foreground (default `IfStale`).
     pub fn refetch_on_foreground(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground = trigger;
         self.set |= SET_REFETCH_ON_FOREGROUND;
         self
     }
 
+    /// Alias for [`QueryOptions::refetch_on_foreground`].
     pub fn refetch_on_window_focus(self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground(trigger)
     }
 
+    /// Sets refetch behavior when an observer mounts with data (default `IfStale`).
     pub fn refetch_on_mount(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_mount = trigger;
         self.set |= SET_REFETCH_ON_MOUNT;
         self
     }
 
+    /// Sets refetch behavior when connectivity returns (default `IfStale`).
     pub fn refetch_on_reconnect(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_reconnect = trigger;
         self.set |= SET_REFETCH_ON_RECONNECT;
         self
     }
 
+    /// Controls whether errored queries without data retry on mount (default `true`).
     pub fn retry_on_mount(mut self, on: bool) -> Self {
         self.retry_on_mount = on;
         self.set |= SET_RETRY_ON_MOUNT;
         self
     }
 
+    /// Sets offline pause behavior (defaults to `NetworkMode::Online`).
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network_mode = mode;
         self.set |= SET_NETWORK_MODE;
         self
     }
 
+    /// Overrides the timestamp in milliseconds assigned to seeded `initial_data`.
     pub fn initial_data_updated_at(mut self, at_ms: u64) -> Self {
         self.initial_data_updated_at = Some(at_ms);
         self.set |= SET_INITIAL_DATA_UPDATED_AT;
         self
     }
 
+    /// Retains the previous key's data as placeholder data while a new key loads.
     pub fn keep_previous_data(mut self) -> Self {
         self.keep_previous_data = true;
         self.set |= SET_KEEP_PREVIOUS_DATA;
         self
     }
 
+    /// Controls whether the hook registers as a cache observer (default `true`).
     pub fn subscribed(mut self, on: bool) -> Self {
         self.subscribed = on;
         self.set |= SET_SUBSCRIBED;
         self
     }
 
+    /// Attaches arbitrary JSON metadata passed to the fetcher via [`QueryContext`].
     pub fn meta(mut self, meta: JsonValue) -> Self {
         self.meta = Some(meta);
         self.set |= SET_META;
         self
     }
 
+    /// Sets a reactive predicate controlling whether the query fetches automatically.
     pub fn enabled(mut self, when: impl Fn() -> bool + 'static) -> Self {
         self.enabled = Some(Rc::new(when));
         self.set |= SET_ENABLED;
@@ -306,6 +332,7 @@ impl<T> Clone for Persister<T> {
 
 impl<T> Copy for Persister<T> {}
 
+/// Typed query configuration extending [`QueryOptions`] with data and retry hooks.
 pub struct QueryConfig<T: 'static, E: 'static = QueryError> {
     pub options: QueryOptions,
     pub(crate) initial_data: Option<Rc<dyn Fn() -> T>>,
@@ -354,25 +381,30 @@ impl<T, E> From<QueryOptions> for QueryConfig<T, E> {
 }
 
 impl<T: 'static, E: 'static> QueryConfig<T, E> {
+    /// Creates a default [`QueryConfig`].
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets a custom retry predicate that overrides `RetryPolicy::should_retry`.
     pub fn retry_if(mut self, retry: impl Fn(u32, &E) -> bool + 'static) -> Self {
         self.retry_if = Some(Rc::new(retry));
         self
     }
 
+    /// Sets a custom backoff delay function receiving attempt index and error.
     pub fn retry_delay(mut self, delay: impl Fn(u32, &E) -> Duration + 'static) -> Self {
         self.retry_delay = Some(Rc::new(delay));
         self
     }
 
+    /// Seeds cache data synchronously when creating a new entry with no hydrated data.
     pub fn initial_data(mut self, initial: impl Fn() -> T + 'static) -> Self {
         self.initial_data = Some(Rc::new(initial));
         self
     }
 
+    /// Computes temporary display data while pending, receiving previous key data.
     pub fn placeholder_data(
         mut self,
         placeholder: impl Fn(Option<&T>) -> Option<T> + 'static,
@@ -381,11 +413,13 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
         self
     }
 
+    /// Suppresses data-version bumps when `equal(old, new)` returns `true`.
     pub fn structural_sharing(mut self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self {
         self.equal = Some(Rc::new(equal));
         self
     }
 
+    /// Panics with debug-formatted error when reading data or error in settled failure.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,
@@ -394,6 +428,7 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
         self
     }
 
+    /// Enables JSON serialization so this query participates in cache persistence.
     #[cfg(feature = "persist")]
     pub fn persist(mut self) -> Self
     where
@@ -407,6 +442,7 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
     }
 }
 
+/// Default retry, network mode, and retention settings for matching mutation keys.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MutationDefaults {
     pub retry: Option<RetryPolicy>,

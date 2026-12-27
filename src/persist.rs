@@ -11,6 +11,7 @@ use crate::mutation::MutationState;
 use crate::options::QueryOptions;
 use crate::status::{FetchStatus, Status};
 
+/// Serialized snapshot of a single persisted query entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedQuery {
     pub key: QueryKey,
@@ -18,18 +19,21 @@ pub struct DehydratedQuery {
     pub updated_at: u64,
 }
 
+/// Serialized snapshot of a paused mutation entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedMutation {
     pub mutation_key: Option<QueryKey>,
     pub submitted_at: u64,
 }
 
+/// Collection of dehydrated queries and mutations produced by [`dehydrate`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DehydratedState {
     pub queries: Vec<DehydratedQuery>,
     pub mutations: Vec<DehydratedMutation>,
 }
 
+/// Predicates selecting which queries and mutations to dehydrate.
 #[non_exhaustive]
 #[derive(Clone)]
 pub struct DehydrateOptions {
@@ -47,15 +51,18 @@ impl Default for DehydrateOptions {
 }
 
 impl DehydrateOptions {
+    /// Creates options keeping queries with data and paused mutations.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the predicate deciding whether a query is included in dehydration.
     pub fn should_dehydrate_query(mut self, f: impl Fn(&QueryState) -> bool + 'static) -> Self {
         self.should_dehydrate_query = Rc::new(f);
         self
     }
 
+    /// Sets the predicate deciding whether a mutation is included in dehydration.
     pub fn should_dehydrate_mutation(
         mut self,
         f: impl Fn(&MutationState) -> bool + 'static,
@@ -65,6 +72,7 @@ impl DehydrateOptions {
     }
 }
 
+/// Options applied when hydrating serialized state into a client.
 #[non_exhaustive]
 #[derive(Clone, Default)]
 pub struct HydrateOptions {
@@ -72,16 +80,19 @@ pub struct HydrateOptions {
 }
 
 impl HydrateOptions {
+    /// Creates default [`HydrateOptions`] with no query defaults override.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets default [`QueryOptions`] registered for each hydrated query key.
     pub fn query_defaults(mut self, options: QueryOptions) -> Self {
         self.query_defaults = Some(options);
         self
     }
 }
 
+/// Expiry and cache-busting settings for storage persistence.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersistOptions {
@@ -99,21 +110,25 @@ impl Default for PersistOptions {
 }
 
 impl PersistOptions {
+    /// Creates options with a 24-hour `max_age` and an empty `buster`.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the maximum age before persisted snapshots are discarded.
     pub fn max_age(mut self, max_age: Duration) -> Self {
         self.max_age = max_age;
         self
     }
 
+    /// Sets the version string that must match when restoring from storage.
     pub fn buster(mut self, buster: impl Into<String>) -> Self {
         self.buster = buster.into();
         self
     }
 }
 
+/// Dehydrates matching queries and mutations from `client` using `options`.
 pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState {
     let states = client.query_states(QueryFilters::default());
     let mut queries: Vec<DehydratedQuery> = client
@@ -166,10 +181,12 @@ pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> Dehyd
     DehydratedState { queries, mutations }
 }
 
+/// Dehydrates queries with data and paused mutations using default options.
 pub fn dehydrate(client: &QueryClient) -> DehydratedState {
     dehydrate_with(client, &DehydrateOptions::default())
 }
 
+/// Queues dehydrated queries into `client` and applies `options.query_defaults`.
 pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &HydrateOptions) {
     for query in state.queries {
         if let Some(defaults) = &options.query_defaults {
@@ -179,10 +196,12 @@ pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &Hydr
     }
 }
 
+/// Queues dehydrated queries into `client` using default [`HydrateOptions`].
 pub fn hydrate(client: &QueryClient, state: DehydratedState) {
     hydrate_with(client, state, &HydrateOptions::default());
 }
 
+/// Serializes persistable queries to storage, returning `Err(StorageFull)` on quota failure.
 pub fn persist_to_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -214,10 +233,12 @@ pub fn persist_to_storage_with(
     Storage::set_item(storage_key, Value::Object(root).to_string())
 }
 
+/// Serializes persistable queries to storage using default [`PersistOptions`].
 pub fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull> {
     persist_to_storage_with(client, storage_key, &PersistOptions::default())
 }
 
+/// Restores a stored snapshot if valid, matching `buster`, and within `max_age`.
 pub fn restore_from_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -269,6 +290,7 @@ pub fn restore_from_storage_with(
     true
 }
 
+/// Restores a stored snapshot using default persist and hydrate options.
 pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     restore_from_storage_with(
         client,
@@ -278,6 +300,7 @@ pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     )
 }
 
+/// Returns a memoized flag indicating whether cache restoration is in progress.
 pub fn use_is_restoring() -> Memo<bool> {
     let client = query_client();
     computed(move || client.restoring().get())

@@ -5,6 +5,7 @@ import { followLifecycle, releaseLifecycle } from "./focus";
 
 const QueryClientContext = context<Accessor<QueryClient> | undefined>(undefined);
 
+/** Resolves a `QueryClient` from an explicit argument or context, throwing if absent. */
 export function resolveQueryClient(queryClient?: QueryClient | Accessor<QueryClient | undefined>): QueryClient {
   const given = typeof queryClient === "function" ? queryClient() : queryClient;
   if (given) return given;
@@ -15,15 +16,18 @@ export function resolveQueryClient(queryClient?: QueryClient | Accessor<QueryCli
   return provided();
 }
 
+/** Returns the provided or context `QueryClient`, throwing if none is set. */
 export function useQueryClient(queryClient?: QueryClient | Accessor<QueryClient | undefined>): QueryClient {
   return resolveQueryClient(queryClient);
 }
 
+/** Props for `QueryClientProvider`. */
 export interface QueryClientProviderProps {
   client: QueryClient;
   children?: JSX.Element;
 }
 
+/** Mounts a `QueryClient`, links app lifecycle focus tracking, and provides it via context. */
 export function QueryClientProvider(props: QueryClientProviderProps): JSX.Element {
   props.client.mount();
   followLifecycle();

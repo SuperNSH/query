@@ -9,6 +9,7 @@ use crate::mutation::MutationState;
 use crate::options::{QueryContext, QueryOptions};
 use crate::query::{Query, use_query_with};
 
+/// Subscribes to multiple queries sharing one fetcher function.
 pub fn use_queries<T, E, K, F, Fut>(queries: Vec<(K, QueryOptions)>, fetcher: F) -> Vec<Query<T, E>>
 where
     K: Into<QueryKey>,
@@ -27,6 +28,7 @@ where
         .collect()
 }
 
+/// Subscribes to multiple queries and derives a memoized combined value.
 pub fn use_queries_combined<T, E, K, F, Fut, R>(
     queries: Vec<(K, QueryOptions)>,
     fetcher: F,
@@ -44,6 +46,7 @@ where
     computed(move || combine(&handles))
 }
 
+/// Subscribes to a query and returns a memoized projection of its data.
 pub fn use_query_select<T, E, U, F, Fut>(
     key: impl Into<QueryKey>,
     options: QueryOptions,
@@ -60,6 +63,7 @@ where
     use_query_with(key, options, fetcher).select(select)
 }
 
+/// Triggers a non-reactive prefetch for a query on the global client.
 pub fn use_prefetch_query<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F)
 where
     T: 'static,
@@ -70,6 +74,7 @@ where
     query_client().prefetch(key, options, fetcher);
 }
 
+/// Triggers a non-reactive prefetch for an infinite query's first page.
 pub fn use_prefetch_infinite_query<P, T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: crate::infinite::InfiniteQueryOptions<P, T>,
@@ -84,6 +89,7 @@ pub fn use_prefetch_infinite_query<P, T, E, F, Fut>(
     query_client().prefetch_infinite_query(key, options, fetch_page);
 }
 
+/// Returns a memoized count of matching queries currently fetching.
 pub fn use_is_fetching(filters: impl Into<QueryFilters>) -> Memo<usize> {
     let filters = filters.into();
     let client = query_client();
@@ -93,6 +99,7 @@ pub fn use_is_fetching(filters: impl Into<QueryFilters>) -> Memo<usize> {
     })
 }
 
+/// Returns a memoized count of matching mutations currently loading.
 pub fn use_is_mutating(filters: impl Into<MutationFilters>) -> Memo<usize> {
     let filters = filters.into();
     let client = query_client();
@@ -102,6 +109,7 @@ pub fn use_is_mutating(filters: impl Into<MutationFilters>) -> Memo<usize> {
     })
 }
 
+/// Returns a memoized list of projected states for matching mutations.
 pub fn use_mutation_state<R>(
     filters: impl Into<MutationFilters>,
     select: impl Fn(&MutationState) -> R + 'static,
@@ -121,12 +129,14 @@ where
     })
 }
 
+/// Helper that refetches all queries currently in an error state.
 #[derive(Clone, Copy)]
 pub struct QueryErrorResetBoundary {
     client: crate::client::QueryClient,
 }
 
 impl QueryErrorResetBoundary {
+    /// Refetches every cached query whose status is `Status::Error`.
     pub fn reset(&self) {
         let failed: Vec<QueryKey> = self
             .client
@@ -145,6 +155,7 @@ impl QueryErrorResetBoundary {
     }
 }
 
+/// Returns a [`QueryErrorResetBoundary`] bound to the global client.
 pub fn use_query_error_reset_boundary() -> QueryErrorResetBoundary {
     QueryErrorResetBoundary {
         client: query_client(),

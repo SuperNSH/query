@@ -9,12 +9,15 @@ import { type JSX, Storage, cleanup, signal } from "nsh";
 import { IsRestoringProvider } from "./isRestoring";
 import { QueryClientProvider } from "./QueryClientProvider";
 
+/** Options for `createStoragePersister`, omitting the NSH `Storage` binding. */
 export type StoragePersisterOptions = Omit<Parameters<typeof createAsyncStoragePersister>[0], "storage">;
 
+/** Creates an async storage persister backed by NSH `Storage`. */
 export function createStoragePersister(options: StoragePersisterOptions = {}) {
   return createAsyncStoragePersister({ key: "nsh-query-client", ...options, storage: Storage });
 }
 
+/** Props for `PersistQueryClientProvider`. */
 export interface PersistQueryClientProviderProps {
   client: QueryClient;
   persistOptions: Omit<PersistQueryClientOptions, "queryClient">;
@@ -23,6 +26,7 @@ export interface PersistQueryClientProviderProps {
   children?: JSX.Element;
 }
 
+/** Provides a `QueryClient` while restoring from and subscribing to a persister. */
 export function PersistQueryClientProvider(props: PersistQueryClientProviderProps): JSX.Element {
   const restoring = signal(true);
   const options = { ...props.persistOptions, queryClient: props.client };

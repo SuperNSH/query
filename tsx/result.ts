@@ -1,5 +1,6 @@
 import { type Accessor, computed, untracked } from "nsh";
 
+/** Wraps an accessor result object in fine-grained computed property getters. */
 export function reactiveResult<T extends object>(source: Accessor<T>, fixed: Partial<T> = {}): T {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(untracked(source))) {

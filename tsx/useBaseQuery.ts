@@ -14,6 +14,7 @@ import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
 import { reactiveResult } from "./result";
 
+/** Throws `NshQueryError` if `options.suspense` is enabled. */
 export function assertNoSuspense(options: { suspense?: unknown }): void {
   if (options.suspense) {
     throw new NshQueryError(
@@ -23,6 +24,7 @@ export function assertNoSuspense(options: { suspense?: unknown }): void {
   }
 }
 
+/** Subscribes to a query or infinite query observer and returns a reactive result object. */
 export function useBaseQuery<TResult>(
   options: Accessor<QueryObserverOptions<any, any, any, any, any, any>> | QueryObserverOptions<any, any, any, any, any, any>,
   Observer: typeof QueryObserver | typeof InfiniteQueryObserver,

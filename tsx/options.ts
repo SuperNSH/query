@@ -8,6 +8,7 @@ import type {
 } from "./vendor/query-core/index.js";
 import type { DefinedInitialDataOptions, UndefinedInitialDataOptions, UseInfiniteQueryOptions, UseMutationOptions, UseQueryOptions } from "./types";
 
+/** Identity helper that preserves type inference and data tags for query options. */
 export function queryOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(
   options: DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey>,
 ): DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey> & QueryKeyWithDataTag<TQueryKey, TQueryFnData, TError>;
@@ -18,6 +19,7 @@ export function queryOptions(options: UseQueryOptions<any, any, any, any>): unkn
   return options;
 }
 
+/** Identity helper that preserves type inference and data tags for infinite query options. */
 export function infiniteQueryOptions<TQueryFnData, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(
   options: UseInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam> & {
     initialData?: undefined | NonUndefinedGuard<InfiniteData<TQueryFnData, TPageParam>> | InitialDataFunction<NonUndefinedGuard<InfiniteData<TQueryFnData, TPageParam>>>;
@@ -27,6 +29,7 @@ export function infiniteQueryOptions(options: UseInfiniteQueryOptions<any, any, 
   return options;
 }
 
+/** Identity helper that preserves type inference for mutation options. */
 export function mutationOptions<TData = unknown, TError = DefaultError, TVariables = void, TOnMutateResult = unknown>(
   options: UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
 ): UseMutationOptions<TData, TError, TVariables, TOnMutateResult> {

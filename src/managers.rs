@@ -11,31 +11,38 @@ struct Connectivity {
     offline: bool,
 }
 
+/// Reports app foreground state for focus-based refetching.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FocusManager;
 
+/// Returns the global [`FocusManager`] handle.
 pub fn focus_manager() -> FocusManager {
     FocusManager
 }
 
 impl FocusManager {
+    /// Returns `true` when the app lifecycle is not `Lifecycle::Background`.
     pub fn is_focused(&self) -> bool {
         lifecycle() != Lifecycle::Background
     }
 }
 
+/// Tracks and updates global online connectivity state.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OnlineManager;
 
+/// Returns the global [`OnlineManager`] handle.
 pub fn online_manager() -> OnlineManager {
     OnlineManager
 }
 
 impl OnlineManager {
+    /// Returns `true` when the client is currently online.
     pub fn is_online(&self) -> bool {
         !global::<Connectivity>().get().offline
     }
 
+    /// Sets online state and wakes paused waiters when transitioning online.
     pub fn set_online(&self, online: bool) {
         let state = global::<Connectivity>();
         if state.get_untracked().offline == !online {

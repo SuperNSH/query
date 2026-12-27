@@ -2,6 +2,7 @@ import type { QueryClient, QueryFilters } from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
+/** Returns a reactive count of currently fetching queries matching `filters`. */
 export function useIsFetching(
   filters?: QueryFilters | Accessor<QueryFilters>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

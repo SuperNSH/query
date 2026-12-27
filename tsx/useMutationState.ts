@@ -8,11 +8,13 @@ import {
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
+/** Options for filtering and projecting mutation cache entries in `useMutationState`. */
 export interface MutationStateOptions<TResult = MutationState> {
   filters?: MutationFilters;
   select?: (mutation: Mutation<any, any, any, any>) => TResult;
 }
 
+/** Returns a reactive array of mutation states or projected values matching `options.filters`. */
 export function useMutationState<TResult = MutationState>(
   options?: Accessor<MutationStateOptions<TResult>> | MutationStateOptions<TResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

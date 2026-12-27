@@ -12,6 +12,7 @@ import { reactiveResult } from "./result";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseMutateFunction, UseMutationOptions, UseMutationResult } from "./types";
 
+/** Creates a mutation observer and returns reactive status fields with `mutate` and `mutateAsync`. */
 export function useMutation<TData = unknown, TError = DefaultError, TVariables = void, TOnMutateResult = unknown>(
   options: Accessor<UseMutationOptions<TData, TError, TVariables, TOnMutateResult>> | UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -46,4 +47,5 @@ export function useMutation<TData = unknown, TError = DefaultError, TVariables =
   return reactiveResult(current as Accessor<object>, { mutate, mutateAsync }) as UseMutationResult<TData, TError, TVariables, TOnMutateResult>;
 }
 
+/** Alias for `useMutation`. */
 export const createMutation = useMutation;

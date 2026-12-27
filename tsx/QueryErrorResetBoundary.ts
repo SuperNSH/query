@@ -1,5 +1,6 @@
 import { context, type JSX, signal } from "nsh";
 
+/** Controller returned by `useQueryErrorResetBoundary` to reset thrown query errors. */
 export interface QueryErrorResetValue {
   isReset(): boolean;
   reset(): void;
@@ -14,10 +15,12 @@ const noBoundary: QueryErrorResetValue = {
 
 const ErrorResetContext = context<QueryErrorResetValue>(noBoundary);
 
+/** Props for `QueryErrorResetBoundary`. */
 export interface QueryErrorResetBoundaryProps {
   children?: JSX.Element;
 }
 
+/** Provides a boundary controller for resetting queries after an error. */
 export function QueryErrorResetBoundary(props: QueryErrorResetBoundaryProps): JSX.Element {
   const resetting = signal(false);
   const value: QueryErrorResetValue = {
@@ -33,6 +36,7 @@ export function QueryErrorResetBoundary(props: QueryErrorResetBoundaryProps): JS
   });
 }
 
+/** Returns the nearest `QueryErrorResetValue` controller from context. */
 export function useQueryErrorResetBoundary(): QueryErrorResetValue {
   return ErrorResetContext();
 }

@@ -3,6 +3,7 @@ import { type Accessor, effect, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseInfiniteQueryOptions, UseQueryOptions } from "./types";
 
+/** Triggers a reactive query prefetch whenever `options` updates. */
 export function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(
   options: Accessor<UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>> | UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -15,6 +16,7 @@ export function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, 
   });
 }
 
+/** Triggers a reactive infinite query prefetch whenever `options` updates. */
 export function usePrefetchInfiniteQuery<
   TQueryFnData = unknown,
   TError = DefaultError,

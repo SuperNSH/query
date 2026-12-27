@@ -15,17 +15,21 @@ import { assertNoSuspense } from "./useBaseQuery";
 
 type AnyOptions = QueryObserverOptions<any, any, any, any, any, any>;
 
+/** Maps a single query options object type to its `QueryObserverResult`. */
 export type QueryResultFor<O> = O extends QueryObserverOptions<infer TFnData, infer TError, infer TData, any, any, any>
   ? QueryObserverResult<TData, TError>
   : QueryObserverResult<unknown, DefaultError>;
 
+/** Maps a tuple of query options types to their corresponding result types. */
 export type QueriesResults<T extends readonly unknown[]> = { [K in keyof T]: QueryResultFor<T[K]> };
 
+/** Options for `useQueries`, including an optional `combine` projection. */
 export interface UseQueriesOptions<T extends readonly unknown[], TCombinedResult = QueriesResults<T>> {
   queries: readonly [...T];
   combine?: (results: QueriesResults<T>) => TCombinedResult;
 }
 
+/** Subscribes to multiple queries in parallel and returns a reactive array or combined object view. */
 export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResults<T>>(
   options: Accessor<UseQueriesOptions<T, TCombinedResult>> | UseQueriesOptions<T, TCombinedResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -178,4 +182,5 @@ function valueView(source: () => object): object {
   });
 }
 
+/** Alias for `useQueries`. */
 export const createQueries = useQueries;

@@ -3,6 +3,7 @@ import { replaceEqualDeep } from "./vendor/query-core/index.js";
 import { type Accessor, cleanup, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
+/** Diagnostic snapshot of a single cached query entry. */
 export interface QueryDiagnosticEntry {
   queryHash: string;
   queryKey: readonly unknown[];
@@ -14,6 +15,7 @@ export interface QueryDiagnosticEntry {
   failureCount: number;
 }
 
+/** Diagnostic snapshot of a single cached mutation entry. */
 export interface MutationDiagnosticEntry {
   mutationId: number;
   mutationKey: readonly unknown[] | undefined;
@@ -21,6 +23,7 @@ export interface MutationDiagnosticEntry {
   failureCount: number;
 }
 
+/** Diagnostic snapshot of all queries and mutations in a `QueryClient`. */
 export interface QueryDiagnostics {
   queries: QueryDiagnosticEntry[];
   mutations: MutationDiagnosticEntry[];
@@ -45,6 +48,7 @@ const snapshot = (client: QueryClient): QueryDiagnostics => ({
   })),
 });
 
+/** Returns a reactive `QueryDiagnostics` snapshot updated on cache changes. */
 export function useQueryDiagnostics(queryClient?: QueryClient | Accessor<QueryClient | undefined>): Accessor<QueryDiagnostics> {
   const client = resolveQueryClient(queryClient);
   const current = signal(untracked(() => snapshot(client)));

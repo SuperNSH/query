@@ -3,6 +3,7 @@ use nsh_core::prelude::*;
 
 use crate::client::{QueryClient, QueryFilters, query_client};
 
+/// Snapshot of a single cached query's diagnostic metadata.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct QueryDiagnostic {
@@ -14,6 +15,7 @@ pub struct QueryDiagnostic {
     pub retry_count: u32,
 }
 
+/// Snapshot of a single mutation's diagnostic metadata.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct MutationDiagnostic {
@@ -22,6 +24,7 @@ pub struct MutationDiagnostic {
     pub retry_count: u32,
 }
 
+/// Aggregate snapshot of all queries and mutations in a client.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct ClientDiagnostic {
@@ -32,6 +35,7 @@ pub struct ClientDiagnostic {
 }
 
 impl QueryClient {
+    /// Collects a diagnostic snapshot of all queries (sorted by key) and mutations.
     pub fn diagnostics(&self) -> ClientDiagnostic {
         let now = crate::now_ms();
         let mut queries: Vec<QueryDiagnostic> = self
@@ -57,6 +61,7 @@ impl QueryClient {
     }
 }
 
+/// Subscribes to live [`ClientDiagnostic`] snapshots for the global client.
 pub fn use_diagnostics() -> Memo<ClientDiagnostic> {
     let client = query_client();
     computed(move || {

@@ -36,6 +36,7 @@ pub(crate) trait AnyEntry {
 
 type EntryId = (TypeId, QueryKey);
 
+/// Untyped snapshot of a cached query entry's lifecycle and freshness state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryState {
     pub key: QueryKey,
@@ -52,6 +53,7 @@ pub struct QueryState {
     pub has_data: bool,
 }
 
+/// Filters queries by whether they currently have active observers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QueryType {
     #[default]
@@ -60,8 +62,10 @@ pub enum QueryType {
     Inactive,
 }
 
+/// Predicate callback used in [`QueryFilters`] to match query keys.
 pub type KeyPredicate = Rc<dyn Fn(&QueryKey) -> bool>;
 
+/// Criteria selecting cached queries by key, observer activity, staleness, or status.
 #[derive(Clone, Default)]
 pub struct QueryFilters {
     pub query_key: Option<QueryKey>,
@@ -122,20 +126,24 @@ impl From<QueryKey> for QueryFilters {
     }
 }
 
+/// Criteria selecting tracked mutations by key prefix and status.
 #[derive(Clone, Default)]
 pub struct MutationFilters {
     pub mutation_key: Option<QueryKey>,
     pub status: Option<MutationStatus>,
 }
 
+/// Returns `true` when `state` satisfies `filters`.
 pub fn match_query(filters: &QueryFilters, state: &QueryState) -> bool {
     filters.matches_state(state)
 }
 
+/// Returns `true` when `state` satisfies `filters`.
 pub fn match_mutation(filters: &MutationFilters, state: &MutationState) -> bool {
     filters.matches(state)
 }
 
+/// Encodes a [`QueryKey`] as a JSON string array for stable hashing and logs.
 pub fn hash_key(key: &QueryKey) -> String {
     let parts: Vec<String> = key
         .parts()
@@ -244,9 +252,11 @@ impl Default for Store {
     }
 }
 
+/// Handle to the global cache storing queries, mutations, defaults, and listeners.
 #[derive(Clone, Copy)]
 pub struct QueryClient(pub(crate) Signal<Store>);
 
+/// Returns the global [`QueryClient`] instance.
 pub fn query_client() -> QueryClient {
     QueryClient(global::<Store>())
 }
@@ -327,36 +337,43 @@ impl QueryClient {
         })
     }
 
+    /// Marks queries matching `prefix` stale and refetches observed, enabled entries.
     pub fn invalidate(&self, prefix: impl Into<QueryKey>) {
         self.invalidate_queries(prefix_filters(prefix));
     }
 
+    /// Cancels in-flight requests for queries matching `prefix`.
     pub fn cancel(&self, prefix: impl Into<QueryKey>) {
         self.cancel_queries(prefix_filters(prefix));
     }
 
+    /// Removes cached and hydrated queries matching `prefix`.
     pub fn remove(&self, prefix: impl Into<QueryKey>) {
         self.remove_queries(prefix_filters(prefix));
     }
 
+    /// Marks matching queries stale and refetches observed, enabled entries.
     pub fn invalidate_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.invalidate();
         }
     }
 
+    /// Cancels in-flight requests for matching queries.
     pub fn cancel_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.cancel();
         }
     }
 
+    /// Forces a refetch on enabled matching queries.
     pub fn refetch_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.refetch();
         }
     }
 
+    /// Resets matching queries and pending hydrated entries, refetching observed ones.
     pub fn reset_queries(&self, filters: impl Into<QueryFilters>) {
         let filters = filters.into();
         let saved = self.hydrated_matching(&filters);
@@ -371,6 +388,7 @@ impl QueryClient {
         }
     }
 
+    /// Removes matching entries and hydrated values, disposing unobserved entries.
     pub fn remove_queries(&self, filters: impl Into<QueryFilters>) {
         let filters = filters.into();
         let matched = self.matching(&filters);
@@ -434,6 +452,7 @@ impl QueryClient {
             .collect()
     }
 
+    /// Removes all queries, hydrated entries, and tracked mutations from the client.
     pub fn clear(&self) {
         self.remove_queries(QueryFilters::default());
         let removed: Vec<MutationState> = self.0.with_untracked(|store| {
@@ -451,6 +470,7 @@ impl QueryClient {
         }
     }
 
+    /// Returns the state snapshot for the query matching `key` exactly.
     pub fn get_query_state(&self, key: impl Into<QueryKey>) -> Option<QueryState> {
         let key = key.into();
         self.matching(&QueryFilters {
@@ -462,6 +482,7 @@ impl QueryClient {
         .map(|e| e.state())
     }
 
+    /// Counts matching queries whose `fetch_status` is `FetchStatus::Fetching`.
     pub fn is_fetching(&self, filters: impl Into<QueryFilters>) -> usize {
         self.matching(&filters.into())
             .iter()
@@ -469,6 +490,7 @@ impl QueryClient {
             .count()
     }
 
+    /// Counts matching mutations whose status is `MutationStatus::Loading`.
     pub fn is_mutating(&self, filters: impl Into<MutationFilters>) -> usize {
         self.mutation_states(&filters.into())
             .iter()
@@ -476,14 +498,17 @@ impl QueryClient {
             .count()
     }
 
+    /// Reads cloned cached data for `(T, E)` at `key` without tracking reactivity.
     pub fn data<T: Clone + 'static, E: 'static>(&self, key: impl Into<QueryKey>) -> Option<T> {
         Entry::<T, E>::find(self, &key.into()).and_then(|entry| entry.data_untracked())
     }
 
+    /// Reads cloned cached data for `key` assuming error type [`QueryError`].
     pub fn data_of<T: Clone + 'static>(&self, key: impl Into<QueryKey>) -> Option<T> {
         self.data::<T, QueryError>(key)
     }
 
+    /// Alias for [`QueryClient::data`].
     pub fn get_query_data<T: Clone + 'static, E: 'static>(
         &self,
         key: impl Into<QueryKey>,
@@ -491,6 +516,7 @@ impl QueryClient {
         self.data::<T, E>(key)
     }
 
+    /// Returns key-data pairs for matching cached queries typed as `(T, E)`.
     pub fn get_queries_data<T: Clone + 'static, E: 'static>(
         &self,
         filters: impl Into<QueryFilters>,
@@ -505,6 +531,7 @@ impl QueryClient {
             .collect()
     }
 
+    /// Runs `f` with a reference to cached data for `key`, tracking `data_version`.
     pub fn with_query_data<T: 'static, E: 'static, R>(
         &self,
         key: impl Into<QueryKey>,
@@ -513,6 +540,7 @@ impl QueryClient {
         Entry::<T, E>::find(self, &key.into())?.with_data(f)
     }
 
+    /// Writes `data` into the cache for `(T, E)` at `key`, creating an entry if absent.
     pub fn set_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         let key = key.into();
         if let Some(entry) = Entry::<T, E>::find(self, &key) {
@@ -523,14 +551,17 @@ impl QueryClient {
         Entry::<T, E>::get_or_create(self, &key, &config).write(data, crate::now_ms(), true);
     }
 
+    /// Writes `data` at `key` assuming error type [`QueryError`].
     pub fn set_data_of<T: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         self.set_data::<T, QueryError>(key, data);
     }
 
+    /// Alias for [`QueryClient::set_data`].
     pub fn set_query_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         self.set_data::<T, E>(key, data);
     }
 
+    /// Updates an existing cache entry via `updater`; returns `false` if absent or skipped.
     pub fn update_query_data<T: Clone + 'static, E: 'static>(
         &self,
         key: impl Into<QueryKey>,
@@ -542,6 +573,7 @@ impl QueryClient {
         }
     }
 
+    /// Applies `updater` to every matching cached query typed as `(T, E)`.
     pub fn set_queries_data<T: Clone + 'static, E: 'static>(
         &self,
         filters: impl Into<QueryFilters>,
@@ -554,6 +586,7 @@ impl QueryClient {
         }
     }
 
+    /// Starts a non-blocking prefetch for `key` if missing or stale.
     pub fn prefetch<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -572,15 +605,18 @@ impl QueryClient {
         entry.fetch_for_call(plain_fetcher(fetcher), false, stale);
     }
 
+    /// Replaces the global default [`QueryOptions`] applied to all queries.
     pub fn set_default_options(&self, options: QueryOptions) {
         self.0
             .with_untracked(|s| s.defaults.borrow_mut().query = options);
     }
 
+    /// Returns a clone of the global default [`QueryOptions`].
     pub fn get_default_options(&self) -> QueryOptions {
         self.0.with_untracked(|s| s.defaults.borrow().query.clone())
     }
 
+    /// Registers default [`QueryOptions`] for queries matching `prefix`.
     pub fn set_query_defaults(&self, prefix: impl Into<QueryKey>, options: QueryOptions) {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -590,6 +626,7 @@ impl QueryClient {
         });
     }
 
+    /// Returns the default [`QueryOptions`] registered for exact `prefix`, if any.
     pub fn get_query_defaults(&self, prefix: impl Into<QueryKey>) -> Option<QueryOptions> {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -602,6 +639,7 @@ impl QueryClient {
         })
     }
 
+    /// Registers default [`MutationDefaults`] for mutations matching `prefix`.
     pub fn set_mutation_defaults(&self, prefix: impl Into<QueryKey>, defaults: MutationDefaults) {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -611,6 +649,7 @@ impl QueryClient {
         });
     }
 
+    /// Returns the [`MutationDefaults`] registered for exact `prefix`, if any.
     pub fn get_mutation_defaults(&self, prefix: impl Into<QueryKey>) -> Option<MutationDefaults> {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -699,6 +738,7 @@ impl QueryClient {
             .with_untracked(|s| s.online_waiters.borrow_mut().push(waker));
     }
 
+    /// Wakes mutations paused waiting for connectivity even while still offline.
     pub fn resume_paused_mutations(&self) {
         self.0
             .with_untracked(|s| s.resumes.set(s.resumes.get() + 1));
@@ -872,14 +912,17 @@ impl QueryClient {
         }
     }
 
+    /// Replaces the client's global query and mutation cache callbacks.
     pub fn set_config(&self, config: QueryClientConfig) {
         self.0.with_untracked(|s| *s.config.borrow_mut() = config);
     }
 
+    /// Returns a [`QueryCache`] handle backed by this client.
     pub fn get_query_cache(&self) -> QueryCache {
         QueryCache::new(*self)
     }
 
+    /// Returns a [`MutationCache`] handle backed by this client.
     pub fn get_mutation_cache(&self) -> MutationCache {
         MutationCache::new(*self)
     }
@@ -889,6 +932,7 @@ impl QueryClient {
         self.0.with_untracked(|s| s.restoring)
     }
 
+    /// Returns snapshots for all cached queries matching `filters`.
     pub fn query_states(&self, filters: impl Into<QueryFilters>) -> Vec<QueryState> {
         let filters = filters.into();
         self.matching(&filters).iter().map(|e| e.state()).collect()
@@ -902,6 +946,7 @@ impl QueryClient {
         })
     }
 
+    /// Returns states for all tracked mutations matching `filters`, sorted by `submitted_at`.
     pub fn mutation_states(&self, filters: &MutationFilters) -> Vec<MutationState> {
         let mut states: Vec<MutationState> = self.0.with_untracked(|s| {
             s.mutations

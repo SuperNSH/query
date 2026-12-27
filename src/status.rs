@@ -1,3 +1,4 @@
+/// Represents the TanStack Query v5 data status of a query.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Status {
     #[default]
@@ -6,6 +7,7 @@ pub enum Status {
     Success,
 }
 
+/// Represents the network activity state of a query.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FetchStatus {
     Fetching,
