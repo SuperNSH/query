@@ -1,0 +1,15 @@
+{
+  "name": "nsh-query docs",
+  "id": "dev.supernsh.query.docs",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {
+    "network": { "hosts": ["api.example.com"] },
+    "statusBar": true,
+    "application": true
+  },
+  "dependencies": {
+    "nsh-query": { "path": "../../tsx" }
+  }
+}
