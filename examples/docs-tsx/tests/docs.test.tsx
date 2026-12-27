@@ -100,6 +100,12 @@ test("offline notes persist queued mutation across restart", async () => {
   await restarted.waitUntil(() =>
     restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
   );
+  await restarted.waitUntil(
+    () =>
+      restarted
+        .requests()
+        .filter((req) => req.method === "GET" && req.url === `${API}/notes`).length >= 2,
+  );
   await restarted.waitFor("text:Saved offline");
   expect(
     restarted.requests().some((req) => req.method === "POST" && req.url === `${API}/notes`),
@@ -146,7 +152,7 @@ test("debounced search waits for debounce window", async () => {
   await app.waitFor("text:Type to search");
   await app.type("label:Search", "nsh");
   expect(app.requests().length).toBe(0);
-  await app.runFor(260);
+  await app.clock.runFor(260);
   await app.waitFor("text:Result for nsh");
 });
 

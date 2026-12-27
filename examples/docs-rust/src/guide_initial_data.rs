@@ -19,11 +19,9 @@ pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl 
 
     view()
         .child(text(move || article.data().unwrap_or_default()))
-        .child(text(move || {
-            if article.is_stale() {
-                "Stale"
-            } else {
-                "Fresh"
-            }
-        }))
+        .child(text(
+            move || {
+                if article.is_stale() { "Stale" } else { "Fresh" }
+            },
+        ))
 }
