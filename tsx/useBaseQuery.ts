@@ -69,10 +69,11 @@ export function useBaseQuery<TResult>(
   effect(() => {
     const result = current();
     if (errorReset.isReset()) return;
-    if (result.isError && shouldThrowError(observer.options.throwOnError, [result.error as DefaultError, observer.getCurrentQuery()])) {
+    if (result.isError && !result.isFetching && shouldThrowError(observer.options.throwOnError, [result.error as DefaultError, observer.getCurrentQuery()])) {
       throw result.error;
     }
   });
+  effect(() => errorReset.clearReset());
 
   return reactiveResult(current) as TResult;
 }

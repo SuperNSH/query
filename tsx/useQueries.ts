@@ -7,6 +7,7 @@ import {
   shouldThrowError,
 } from "./vendor/query-core/index.js";
 import { type Accessor, batch, cleanup, computed, effect, signal, untracked } from "nsh";
+import { NshQueryError, errorCodes } from "./errors";
 import { useIsRestoring } from "./isRestoring";
 import { useQueryErrorResetBoundary } from "./QueryErrorResetBoundary";
 import { resolveQueryClient } from "./QueryClientProvider";
@@ -94,6 +95,7 @@ export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResu
       const queryObserver = observers[index];
       if (
         result?.isError &&
+        !result.isFetching &&
         query &&
         queryObserver &&
         shouldThrowError(queryObserver.options.throwOnError, [result.error as Error, query])
@@ -102,8 +104,13 @@ export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResu
       }
     }
   });
+  effect(() => errorReset.clearReset());
 
-  if (initialCombine) return valueView(current) as TCombinedResult;
+  if (initialCombine) {
+    const combined = () => combinedObject(current());
+    untracked(combined);
+    return valueView(combined) as TCombinedResult;
+  }
 
   const results = (): QueryObserverResult[] => current() as QueryObserverResult[];
   const count = computed(() => results().length);
@@ -149,13 +156,23 @@ function listView(views: Accessor<Array<Record<string, unknown>>>): unknown[] {
   });
 }
 
-function valueView(source: Accessor<unknown>): object {
+function combinedObject(value: unknown): object {
+  if (typeof value !== "object" || value === null) {
+    throw new NshQueryError(
+      errorCodes.combineValue,
+      "nsh-query: useQueries combine must return an object or an array. Wrap a single value, for example { total }.",
+    );
+  }
+  return value;
+}
+
+function valueView(source: () => object): object {
   return new Proxy({} as object, {
-    get: (_target, key) => Reflect.get(source() as object, key),
-    has: (_target, key) => Reflect.has(source() as object, key),
-    ownKeys: () => Reflect.ownKeys(source() as object),
+    get: (_target, key) => Reflect.get(source(), key),
+    has: (_target, key) => Reflect.has(source(), key),
+    ownKeys: () => Reflect.ownKeys(source()),
     getOwnPropertyDescriptor: (_target, key) => {
-      const descriptor = Reflect.getOwnPropertyDescriptor(source() as object, key);
+      const descriptor = Reflect.getOwnPropertyDescriptor(source(), key);
       return descriptor ? { ...descriptor, configurable: true } : undefined;
     },
   });
