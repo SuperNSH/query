@@ -1,6 +1,6 @@
 ---
 title: Rust & TSX API
-summary: Complete export summary for nsh-query v0.3.0 in Rust and TSX.
+summary: Main exports of nsh-query in Rust and TSX.
 ---
 
 ## Rust Exports (`nsh_query`)
@@ -16,4 +16,5 @@ summary: Complete export summary for nsh-query v0.3.0 in Rust and TSX.
 - **Core primitives**: `createQuery` / `useQuery`, `createInfiniteQuery` / `useInfiniteQuery`, `createMutation` / `useMutation`, `createQueries` / `useQueries`.
 - **Option builders**: `queryOptions`, `infiniteQueryOptions`, `mutationOptions`.
 - **Providers & boundaries**: `QueryClientProvider`, `PersistQueryClientProvider`, `HydrationBoundary`, `IsRestoringProvider`, `QueryErrorResetBoundary`.
-- **Persistence & diagnostics**: `createStoragePersister`, `useIsFetching`, `useIsMutating`, `useMutationState`, `useQueryDiagnostics`, `NshQueryError`, `errorCodes`.
+- **Managers**: `focusManager`, `onlineManager`.
+- **Persistence and diagnostics**: `createStoragePersister`, `useIsFetching`, `useIsMutating`, `useMutationState`, `useQueryDiagnostics`, `NshQueryError`, `errorCodes`.

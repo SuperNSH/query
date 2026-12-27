@@ -8,17 +8,21 @@ summary: Structure query keys, tune staleTime, and invalidate cached views after
 Every query is uniquely identified by a serializable key tuple. Prefix matching lets you invalidate an entire family of queries at once.
 
 ```tsx
-import { queryOptions, createQuery } from "nsh-query";
+import { Text } from "nsh";
+import { createQuery, queryOptions } from "nsh-query";
 
 export const todoListOptions = (filter: "all" | "open") =>
   queryOptions({
     queryKey: ["todos", { filter }] as const,
     queryFn: ({ signal }) =>
-      fetch(`/api/todos?filter=${filter}`, { signal }).then((r) => r.json()),
+      fetch(`https://api.example.com/todos?filter=${filter}`, { signal }).then((r) => r.json()),
     staleTime: 30_000,
   });
 
-const openTodos = createQuery(() => todoListOptions("open"));
+export function OpenTodoCount() {
+  const todos = createQuery(() => todoListOptions("open"));
+  return <Text>{`${todos.data?.length ?? 0} open`}</Text>;
+}
 ```
 
 ## Mutations & Invalidation
@@ -33,7 +37,7 @@ export function useAddTodo() {
 
   return createMutation({
     mutationFn: (title: string) =>
-      fetch("/api/todos", {
+      fetch("https://api.example.com/todos", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ title }),
@@ -46,17 +50,17 @@ export function useAddTodo() {
 ```
 
 ```rust
-use nsh_query::{MutationOptions, query_client, use_mutation_with};
+use nsh_query::{Mutation, MutationOptions, use_mutation_with};
 
-pub fn add_todo_mutation() {
-    let _mutation = use_mutation_with(
-        MutationOptions::default(),
-        |title: String| async move {
-            save_todo(&title).await?;
-            query_client().invalidate_queries(["todos"]);
-            Ok(())
-        },
-    );
+async fn save_todo(_title: String) -> Result<(), String> {
+    Ok(())
+}
+
+pub fn add_todo_mutation() -> Mutation<String, (), String> {
+    use_mutation_with(
+        MutationOptions::new().invalidates("todos"),
+        |title: String, _| save_todo(title),
+    )
 }
 ```
 

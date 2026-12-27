@@ -1,26 +1,16 @@
 ---
 title: Persistence & Offline
-summary: Dehydrate query caches to disk, restore on cold start, and coordinate focus and online managers.
+summary: Save the query cache, restore it on cold start, and report focus and online state.
 ---
 
-## Rust Persistence (`persist` Feature)
+## Persisting the Cache
 
-Enable the `persist` Cargo feature to dehydrate and restore cache snapshots across app launches.
+In TSX, wrap your root screen in `PersistQueryClientProvider` with `createStoragePersister`. It saves to NSH's `Storage`, and queries wait for the restore before they fetch.
 
-```rust
-use nsh_query::{PersistOptions, persist_to_storage_with, restore_from_storage_with};
-
-pub async fn boot_cache(storage: impl nsh_query::Storage) {
-    let _ = restore_from_storage_with(&storage, PersistOptions::default()).await;
-    let _ = persist_to_storage_with(&storage, PersistOptions::default()).await;
-}
-```
-
-## TSX Persistence
-
-Wrap your root screen in `PersistQueryClientProvider` with `createStoragePersister` to hydrate cached data before the first network request finishes.
+In Rust, enable the `persist` Cargo feature. Only queries marked with `QueryConfig::persist()` are saved. Call the save and restore functions yourself.
 
 ```tsx
+import type { JSX } from "nsh";
 import {
   PersistQueryClientProvider,
   QueryClient,
@@ -31,19 +21,55 @@ const client = new QueryClient({
   defaultOptions: { queries: { gcTime: 1000 * 60 * 60 * 24 } },
 });
 
-const persister = createStoragePersister({
-  storage: globalThis.localStorage,
-});
+const persister = createStoragePersister();
 
-export function Root({ children }: { children: unknown }) {
+export function Root(props: { children?: JSX.Element }) {
   return (
     <PersistQueryClientProvider client={client} persistOptions={{ persister }}>
-      {children}
+      {props.children}
     </PersistQueryClientProvider>
   );
 }
 ```
 
-## Focus & Online Managers
+```rust
+use nsh_query::{
+    Query, QueryConfig, QueryOptions, persist_to_storage, query_client,
+    restore_from_storage, use_query_config,
+};
 
-Both runtimes expose `focus_manager()` and `online_manager()` so you can connect `nsh-connectivity` and OS lifecycle hooks to pause retries offline and refetch when a window regains focus.
+const CACHE_KEY: &str = "app-query-cache";
+
+pub fn todos_query() -> Query<Vec<String>, String> {
+    let config = QueryConfig::<Vec<String>, String>::from(QueryOptions::new()).persist();
+    use_query_config("todos", config, |_| async { Ok(vec!["Write docs".to_owned()]) })
+}
+
+pub fn restore_cache() -> bool {
+    restore_from_storage(&query_client(), CACHE_KEY)
+}
+
+pub fn save_cache() -> bool {
+    persist_to_storage(&query_client(), CACHE_KEY).is_ok()
+}
+```
+
+## Focus & Online State
+
+Focus follows the app's visibility. Online stays `true` until your app says otherwise, so report network changes yourself.
+
+```tsx
+import { onlineManager } from "nsh-query";
+
+export function setNetwork(online: boolean) {
+  onlineManager.setOnline(online);
+}
+```
+
+```rust
+use nsh_query::online_manager;
+
+pub fn set_network(online: bool) {
+    online_manager().set_online(online);
+}
+```

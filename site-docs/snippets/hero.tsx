@@ -1,11 +1,12 @@
 import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
+import { QueryClient, QueryClientProvider, createQuery } from "nsh-query";
 
-export function TodosScreen() {
+const client = new QueryClient();
+
+function Todos() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) =>
-      fetch("/api/todos", { signal }).then((r) => r.json()),
+    queryFn: async () => ["Ship multi-repo docs"],
     staleTime: 30_000,
   }));
 
@@ -13,5 +14,13 @@ export function TodosScreen() {
     <View>
       <Text>{`${todos.data?.length ?? 0} todos`}</Text>
     </View>
+  );
+}
+
+export function TodosScreen() {
+  return (
+    <QueryClientProvider client={client}>
+      <Todos />
+    </QueryClientProvider>
   );
 }

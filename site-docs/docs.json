@@ -13,7 +13,7 @@
   "features": [
     {
       "title": "Shared Rust & TSX mental model",
-      "body": "The Rust crate wraps gpui-query while TSX wraps @tanstack/query-core 5.107.1—same keys, stale-while-revalidate lifecycle, and invalidation."
+      "body": "The Rust crate wraps gpui-query while TSX wraps @tanstack/query-core, with the same keys, stale-while-revalidate lifecycle, and invalidation."
     },
     {
       "title": "Fine-grained reactivity & zero node_modules",
