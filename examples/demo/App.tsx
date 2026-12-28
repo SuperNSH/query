@@ -88,14 +88,14 @@ function Board() {
     if (shown === "done") return all.filter((task) => task.done);
     return all;
   };
-  const open = (tasks.data ?? []).filter((task) => !task.done).length;
+  const open = () => (tasks.data ?? []).filter((task) => !task.done).length;
   const submit = () => {
     const title = draft().trim();
     if (title) add.mutate(title);
   };
   return (
     <View class="flex-1 gap-4 p-4">
-      <Text class="text-foreground">{`${open} open of ${tasks.data?.length ?? 0}`}</Text>
+      <Text class="text-foreground">{`${open()} open of ${tasks.data?.length ?? 0}`}</Text>
       <View class="flex-row gap-2">
         {(["all", "open", "done"] as Filter[]).map((name) => (
           <Text

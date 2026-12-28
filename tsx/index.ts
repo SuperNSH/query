@@ -14,7 +14,7 @@ export { useMutationState, type MutationStateOptions } from "./useMutationState"
 export { queryOptions, infiniteQueryOptions, mutationOptions } from "./options";
 export { QueryClientProvider, useQueryClient, type QueryClientProviderProps } from "./QueryClientProvider";
 export { IsRestoringProvider, useIsRestoring } from "./isRestoring";
-export { QueryErrorResetBoundary, useQueryErrorResetBoundary, type QueryErrorResetValue } from "./QueryErrorResetBoundary";
+export { QueryErrorResetBoundary, useQueryErrorResetBoundary, type QueryErrorResetBoundaryProps, type QueryErrorResetValue } from "./QueryErrorResetBoundary";
 export { usePrefetchQuery, usePrefetchInfiniteQuery } from "./usePrefetch";
 export { HydrationBoundary, type HydrationBoundaryProps } from "./HydrationBoundary";
 export { useSuspenseQuery, useSuspenseInfiniteQuery, useSuspenseQueries } from "./useSuspense";
