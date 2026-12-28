@@ -27,9 +27,14 @@ impl HttpBackend for FakeBackend {
         _url: &str,
         _conditionals: Conditionals,
     ) -> Result<BackendResponse, FakeError> {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            http::header::CACHE_CONTROL,
+            http::HeaderValue::from_static("max-age=60"),
+        );
         Ok(BackendResponse {
             status: 200,
-            headers: Default::default(),
+            headers,
             body: Bytes::from_static(b"cached response"),
         })
     }

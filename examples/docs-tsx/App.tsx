@@ -36,6 +36,7 @@ const screens = [
 
 type Screen = (typeof screens)[number];
 
+// #region optimistic_list
 function OptimisticTodoList() {
   const todos = createQuery<{ id: string; title: string; done: boolean }[]>(() => ({
     queryKey: ["todos"],
@@ -54,6 +55,7 @@ function OptimisticTodoList() {
     </View>
   );
 }
+// #endregion optimistic_list
 
 function GuideGallery() {
   return (

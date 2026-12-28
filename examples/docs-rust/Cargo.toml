@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 bytes = "1"
 gpui-query-http = "0.1"
+http = "1"
 nsh-core = "0.11.1"
 nsh-query = { path = "../..", features = ["persist", "http-cache"] }
 serde = { version = "1", features = ["derive"] }

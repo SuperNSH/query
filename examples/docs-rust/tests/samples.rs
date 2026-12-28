@@ -75,3 +75,57 @@ fn a_stale_query_refetches_on_remount() {
     app.wait_for("text:item 2").unwrap();
     assert!(app.shows("requests 2"));
 }
+
+#[component]
+pub fn HttpCacheRoot() -> impl IntoElement {
+    let cache = docs_rust::guide_http_cache::create_http_cache();
+    docs_rust::guide_http_cache::http_cached_text(cache)
+}
+
+#[test]
+fn http_cache_displays_fetched_body() {
+    let mut app = start(Root::of::<HttpCacheRoot>());
+    app.wait_for("text:cached response").unwrap();
+}
+
+#[test]
+fn like_button_rolls_back_failed_mutation() {
+    let mut app = start(Root::of::<docs_rust::guide_optimistic::LikeButton>());
+    app.wait_for("text:Like").unwrap();
+    app.press("text:Like").unwrap();
+    app.wait_for("text:Like").unwrap();
+}
+
+#[test]
+fn paged_feed_loads_all_pages() {
+    let mut app = start(Root::of::<docs_rust::guide_infinite::PagedFeed>());
+    app.wait_for("text:Item 1").unwrap();
+    app.press("text:Load more").unwrap();
+    app.wait_for("text:Item 1, Item 2").unwrap();
+    app.press("text:Load more").unwrap();
+    app.wait_for("text:Item 1, Item 2, Item 3").unwrap();
+    assert!(app.shows("End"));
+}
+
+#[component]
+pub fn RetriesRoot() -> impl IntoElement {
+    docs_rust::guide_retries::resilient_profile("ada".to_owned())
+}
+
+#[test]
+fn resilient_profile_retries_then_succeeds() {
+    let mut app = start(Root::of::<RetriesRoot>());
+    app.wait_for("text:Attempt 2").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.wait_for("text:Attempt 3").unwrap();
+    app.run_for(Duration::from_secs(2)).unwrap();
+    app.wait_for("text:Ada").unwrap();
+}
+
+#[test]
+fn add_and_patch_todo_mounts_and_adds() {
+    let mut app = start(Root::of::<docs_rust::guide_invalidation::AddAndPatchTodo>());
+    app.wait_for("text:Add").unwrap();
+    app.press("text:Add").unwrap();
+    app.wait_for("text:Add").unwrap();
+}

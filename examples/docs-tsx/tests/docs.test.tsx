@@ -90,3 +90,52 @@ test("optimistic toggle row flips and refetches parent query cleanly", async () 
   await app.waitUntil(() => getCalls >= 2);
   expect(app.texts()).toContain("Done");
 });
+
+test("quick start renders inline todos", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {},
+  });
+  await app.press("id:open-quick-start");
+  await app.waitFor("text:Ship docs");
+  expect(app.texts()).toContain("Verify samples");
+});
+
+test("hero renders todo count", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {},
+  });
+  await app.press("id:open-hero");
+  await app.waitFor("text:1 todos");
+});
+
+test("guide gallery loads all guide samples with mocked network", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/todos?filter=open`]: { body: ["Write docs"] },
+      [`GET ${API}/users/1`]: { body: { id: "1", name: "Ada", bio: "Mathematician" } },
+      [`GET ${API}/users/1/summary`]: { body: { label: "Summary ok" } },
+      [`GET ${API}/users/1/settings`]: { body: { label: "Settings ok" } },
+      [`GET ${API}/items`]: { body: ["Alpha", "Beta"] },
+      [`GET ${API}/metrics`]: { body: { activeUsers: 42 } },
+      [`GET ${API}/articles/1`]: { body: { id: "1", title: "Caching guide" } },
+      [`GET ${API}/articles/1/detail`]: { body: { id: "1", title: "Caching detail" } },
+      [`GET ${API}/feed?page=1`]: { body: { items: ["Feed item 1"], nextCursor: null } },
+      [`GET ${API}/notes`]: { body: ["First note"] },
+      [`GET ${API}/profile`]: { body: { name: "Grace" } },
+    },
+  });
+  await app.press("id:open-guides");
+  await app.waitFor("text:1 open");
+  await app.waitFor("text:2 items");
+  await app.waitFor("text:42 active");
+  await app.waitFor("text:Summary ok");
+  await app.waitFor("text:Settings ok");
+  await app.waitFor("text:Feed item 1");
+  await app.waitFor("text:1 notes");
+  await app.waitFor("text:Grace");
+  expect(app.texts()).toContain("Ada");
+  expect(app.texts()).toContain("persisted");
+});
