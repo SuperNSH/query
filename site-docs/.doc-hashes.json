@@ -45,7 +45,7 @@
     "tsx/useInfiniteQuery.ts": "1a5c428f21291973e6ba2d7209e9001503382e25c3bce7de158e446db8899c68"
   },
   "site-docs/guides/mutations.md": {
-    "src/mutation.rs": "27f3f54ce4c2df715f2ad50e1d6a5c26519030379b815c289dd449dc15c61236",
+    "src/mutation.rs": "4af0091b5ceb3fc32659913536b9ab98250bd86243d5ae3412807e2f237bf5c9",
     "src/client.rs": "be68b9cd61764d54fd10e84b7538fb64dc7a1ee5b018a82099dd6120849912fc",
     "tsx/useMutation.ts": "8976afbdb7902480112fe357f2e8bbc686df39de8b27d0dcce0cbb1d223ed288"
   },

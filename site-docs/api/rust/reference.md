@@ -17,6 +17,13 @@ kind: api
 | `QueryCacheCallbacks` | struct | `pub struct QueryCacheCallbacks` | Global lifecycle callbacks invoked when queries settle. |
 | `QueryClientConfig` | struct | `pub struct QueryClientConfig` | Configuration holding global query and mutation cache callbacks. |
 
+### `CacheEvent` variants
+
+| Variant | Summary |
+|---|---|
+| `Added(QueryKey)` |  |
+| `Removed(QueryKey)` |  |
+
 ### `CacheSubscription` methods
 
 | Method | Signature | Summary |
@@ -34,6 +41,15 @@ kind: api
 | `remove` | `pub fn remove(&self, filters: impl Into<MutationFilters>)` | Removes non-loading mutations matching `filters`. |
 | `subscribe` | `pub fn subscribe(&self, f: impl Fn(&MutationCacheEvent) + 'static) -> CacheSubscription` | Subscribes to mutation cache addition and removal events. |
 
+### `MutationCacheCallbacks` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `on_mutate` | `Option<MutationCallback>` |  |
+| `on_error` | `Option<MutationCallback>` |  |
+| `on_success` | `Option<MutationCallback>` |  |
+| `on_settled` | `Option<MutationCallback>` |  |
+
 ### `MutationCacheCallbacks` methods
 
 | Method | Signature | Summary |
@@ -43,6 +59,13 @@ kind: api
 | `on_mutate` | `pub fn on_mutate(mut self, f: impl Fn(&MutationState) + 'static) -> Self` | Registers a callback invoked when a mutation starts. |
 | `on_settled` | `pub fn on_settled(mut self, f: impl Fn(&MutationState) + 'static) -> Self` | Registers a callback invoked after a mutation succeeds or fails. |
 | `on_success` | `pub fn on_success(mut self, f: impl Fn(&MutationState) + 'static) -> Self` | Registers a callback invoked after a mutation succeeds. |
+
+### `MutationCacheEvent` variants
+
+| Variant | Summary |
+|---|---|
+| `Added(MutationState)` |  |
+| `Removed(MutationState)` |  |
 
 ### `QueryCache` methods
 
@@ -55,6 +78,14 @@ kind: api
 | `remove` | `pub fn remove(&self, key: impl Into<QueryKey>)` | Removes the query matching `key` exactly. |
 | `subscribe` | `pub fn subscribe(&self, f: impl Fn(&CacheEvent) + 'static) -> CacheSubscription` | Subscribes to query cache addition and removal events. |
 
+### `QueryCacheCallbacks` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `on_error` | `Option<QueryCallback>` |  |
+| `on_success` | `Option<QueryCallback>` |  |
+| `on_settled` | `Option<QueryCallback>` |  |
+
 ### `QueryCacheCallbacks` methods
 
 | Method | Signature | Summary |
@@ -63,6 +94,13 @@ kind: api
 | `on_error` | `pub fn on_error(mut self, f: impl Fn(&QueryState) + 'static) -> Self` | Registers a callback invoked after a query fails. |
 | `on_settled` | `pub fn on_settled(mut self, f: impl Fn(&QueryState) + 'static) -> Self` | Registers a callback invoked after a query succeeds or fails. |
 | `on_success` | `pub fn on_success(mut self, f: impl Fn(&QueryState) + 'static) -> Self` | Registers a callback invoked after a query succeeds. |
+
+### `QueryClientConfig` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `query_cache` | `QueryCacheCallbacks` |  |
+| `mutation_cache` | `MutationCacheCallbacks` |  |
 
 ### `QueryClientConfig` methods
 
@@ -86,6 +124,13 @@ kind: api
 | `match_mutation` | fn | `pub fn match_mutation(filters: &MutationFilters, state: &MutationState) -> bool` | Returns `true` when `state` satisfies `filters`. |
 | `match_query` | fn | `pub fn match_query(filters: &QueryFilters, state: &QueryState) -> bool` | Returns `true` when `state` satisfies `filters`. |
 | `query_client` | fn | `pub fn query_client() -> QueryClient` | Returns the global [`QueryClient`] instance. |
+
+### `MutationFilters` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `mutation_key` | `Option<QueryKey>` |  |
+| `status` | `Option<MutationStatus>` |  |
 
 ### `QueryClient` methods
 
@@ -138,6 +183,42 @@ kind: api
 | `update_query_data` | `pub fn update_query_data<T: Clone + 'static, E: 'static>(&self, key: impl Into<QueryKey>, updater: impl FnOnce(Option<&T>) -> Option<T>) -> bool` | Updates an existing cache entry via `updater`; returns `false` if absent or skipped. |
 | `with_query_data` | `pub fn with_query_data<T: 'static, E: 'static, R>(&self, key: impl Into<QueryKey>, f: impl FnOnce(&T) -> R) -> Option<R>` | Runs `f` with a reference to cached data for `key`, tracking `data_version`. |
 
+### `QueryFilters` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `query_key` | `Option<QueryKey>` |  |
+| `exact` | `bool` |  |
+| `query_type` | `QueryType` |  |
+| `stale` | `Option<bool>` |  |
+| `fetch_status` | `Option<FetchStatus>` |  |
+| `predicate` | `Option<KeyPredicate>` |  |
+
+### `QueryState` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `key` | `QueryKey` |  |
+| `status` | `Status` |  |
+| `fetch_status` | `FetchStatus` |  |
+| `data_updated_at` | `u64` |  |
+| `error_updated_at` | `u64` |  |
+| `data_update_count` | `u32` |  |
+| `error_update_count` | `u32` |  |
+| `failure_count` | `u32` |  |
+| `is_invalidated` | `bool` |  |
+| `is_stale` | `bool` |  |
+| `observers` | `usize` |  |
+| `has_data` | `bool` |  |
+
+### `QueryType` variants
+
+| Variant | Summary |
+|---|---|
+| `All` |  |
+| `Active` |  |
+| `Inactive` |  |
+
 ## Diagnostics
 
 | Export | Kind | Signature | Summary |
@@ -146,6 +227,34 @@ kind: api
 | `MutationDiagnostic` | struct | `pub struct MutationDiagnostic` | Snapshot of a single mutation's diagnostic metadata. |
 | `QueryDiagnostic` | struct | `pub struct QueryDiagnostic` | Snapshot of a single cached query's diagnostic metadata. |
 | `use_diagnostics` | fn | `pub fn use_diagnostics() -> Memo<ClientDiagnostic>` | Subscribes to live [`ClientDiagnostic`] snapshots for the global client. |
+
+### `ClientDiagnostic` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `query_count` | `usize` |  |
+| `mutation_count` | `usize` |  |
+| `queries` | `Vec<QueryDiagnostic>` |  |
+| `mutations` | `Vec<MutationDiagnostic>` |  |
+
+### `MutationDiagnostic` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `key` | `Option<String>` |  |
+| `status` | `MutationStatus` |  |
+| `retry_count` | `u32` |  |
+
+### `QueryDiagnostic` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `key` | `String` |  |
+| `status` | `QueryStatus` |  |
+| `cache_policy` | `String` |  |
+| `cache_age_ms` | `Option<u64>` |  |
+| `cache_hits` | `u64` |  |
+| `retry_count` | `u32` |  |
 
 ## Re-exported from `gpui-query` (upstream)
 
@@ -268,6 +377,14 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `use_mutation_with` | fn | `pub fn use_mutation_with<V, T, E, F, Fut>(options: MutationOptions<V, T, E>, mutator: F) -> Mutation<V, T, E> where V: Clone + 'static, T: 'static, E: 'static, F: Fn(V, QuerySignal) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Creates a reactive [`Mutation`] configured with `options`. |
 | `use_mutation_with_context` | fn | `pub fn use_mutation_with_context<V, T, E, C, F, Fut>(options: MutationOptions<V, T, E, C>, mutator: F) -> Mutation<V, T, E, C> where V: Clone + 'static, T: 'static, E: 'static, C: 'static, F: Fn(V, QuerySignal) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Creates a reactive [`Mutation`] supporting typed `on_mutate` context `C`. |
 
+### `MutateOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `on_success` | `Hook2<T, V>` |  |
+| `on_error` | `Hook2<E, V>` |  |
+| `on_settled` | `Hook<V>` |  |
+
 ### `MutateOptions` methods
 
 | Method | Signature | Summary |
@@ -323,6 +440,17 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `scope` | `pub fn scope(mut self, id: impl Into<String>) -> Self` | Serializes concurrent mutations sharing the same scope identifier. |
 | `throw_on_error` | `pub fn throw_on_error(mut self) -> Self where E: std::fmt::Debug` | Panics with the debug-formatted error when [`Mutation::error`] sees a failure. |
 
+### `MutationState` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `status` | `MutationStatus` |  |
+| `is_paused` | `bool` |  |
+| `submitted_at` | `u64` |  |
+| `failure_count` | `u32` |  |
+| `mutation_key` | `Option<QueryKey>` |  |
+| `scope` | `Option<String>` |  |
+
 ## Options & context
 
 | Export | Kind | Signature | Summary |
@@ -332,6 +460,27 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `QueryConfig` | struct | `pub struct QueryConfig<T: 'static, E: 'static = QueryError>` | Typed query configuration extending [`QueryOptions`] with data and retry hooks. |
 | `QueryContext` | struct | `pub struct QueryContext` | Context passed to query and infinite-page fetcher callbacks. |
 | `QueryOptions` | struct | `pub struct QueryOptions` | Cache, retry, refetch, and lifecycle options for a query. |
+
+### `MutationDefaults` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `retry` | `Option<RetryPolicy>` |  |
+| `network_mode` | `Option<NetworkMode>` |  |
+| `gc_time` | `Option<Duration>` |  |
+
+### `PageDirection` variants
+
+| Variant | Summary |
+|---|---|
+| `Next` |  |
+| `Previous` |  |
+
+### `QueryConfig` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `options` | `QueryOptions` |  |
 
 ### `QueryConfig` methods
 
@@ -345,6 +494,27 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `retry_if` | `pub fn retry_if(mut self, retry: impl Fn(u32, &E) -> bool + 'static) -> Self` | Sets a custom retry predicate that overrides `RetryPolicy::should_retry`. |
 | `structural_sharing` | `pub fn structural_sharing(mut self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self` | Suppresses data-version bumps when `equal(old, new)` returns `true`. |
 | `throw_on_error` | `pub fn throw_on_error(mut self) -> Self where E: std::fmt::Debug` | Panics with debug-formatted error when reading data or error in settled failure. |
+
+### `QueryContext` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `key` | `QueryKey` |  |
+| `signal` | `QuerySignal` |  |
+| `meta` | `Option<JsonValue>` |  |
+| `client` | `crate::client::QueryClient` |  |
+| `direction` | `Option<PageDirection>` |  |
+
+### `QueryOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `cache` | `CachePolicy` |  |
+| `retry` | `RetryPolicy` |  |
+| `request` | `RequestPolicy` |  |
+| `gc` | `Duration` |  |
+| `refetch_interval` | `Option<Duration>` |  |
+| `refetch_on_foreground` | `RefetchTrigger` |  |
 
 ### `QueryOptions` methods
 
@@ -390,6 +560,13 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `use_query_unsignalled_opts` | fn | `pub fn use_query_unsignalled_opts<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) -> Query<T, E> where T: 'static, E: 'static, F: Fn() -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Subscribes to a query with [`QueryOptions`] and a zero-argument fetcher. |
 | `use_query_with` | fn | `pub fn use_query_with<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) -> Query<T, E> where T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Subscribes to a query configured with [`QueryOptions`]. |
 | `use_query_with_policy` | fn | `pub fn use_query_with_policy<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) -> Query<T, E> where T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<Fetched<T>, E>> + 'static` | Subscribes to a query whose fetcher returns a per-response [`Fetched`] policy. |
+
+### `FetchQueryError` variants
+
+| Variant | Summary |
+|---|---|
+| `Failed(E)` |  |
+| `Cancelled` |  |
 
 ### `Query` methods
 
@@ -437,6 +614,22 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `FetchStatus` | enum | `pub enum FetchStatus` | Represents the network activity state of a query. |
 | `Status` | enum | `pub enum Status` | Represents the TanStack Query v5 data status of a query. |
 
+### `FetchStatus` variants
+
+| Variant | Summary |
+|---|---|
+| `Fetching` |  |
+| `Paused` |  |
+| `Idle` |  |
+
+### `Status` variants
+
+| Variant | Summary |
+|---|---|
+| `Pending` |  |
+| `Error` |  |
+| `Success` |  |
+
 ## Persistence ([cfg(feature = "persist")])
 
 | Export | Kind | Signature | Summary |
@@ -457,6 +650,13 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `restore_from_storage_with` | fn | `pub fn restore_from_storage_with(client: &QueryClient, storage_key: &str, options: &PersistOptions, hydrate_options: &HydrateOptions) -> bool` | Restores a stored snapshot if valid, matching `buster`, and within `max_age`. |
 | `use_is_restoring` | fn | `pub fn use_is_restoring() -> Memo<bool>` | Returns a memoized flag for cache restoration; currently always `false` because nothing sets the flag. |
 
+### `DehydrateOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `should_dehydrate_query` | `Rc<dyn Fn(&QueryState) -> bool>` |  |
+| `should_dehydrate_mutation` | `Rc<dyn Fn(&MutationState) -> bool>` |  |
+
 ### `DehydrateOptions` methods
 
 | Method | Signature | Summary |
@@ -465,12 +665,47 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `should_dehydrate_mutation` | `pub fn should_dehydrate_mutation(mut self, f: impl Fn(&MutationState) -> bool + 'static) -> Self` | Sets the predicate deciding whether a mutation is included in dehydration. |
 | `should_dehydrate_query` | `pub fn should_dehydrate_query(mut self, f: impl Fn(&QueryState) -> bool + 'static) -> Self` | Sets the predicate deciding whether a query is included in dehydration. |
 
+### `DehydratedMutation` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `mutation_key` | `Option<QueryKey>` |  |
+| `submitted_at` | `u64` |  |
+
+### `DehydratedQuery` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `key` | `QueryKey` |  |
+| `value` | `Value` |  |
+| `updated_at` | `u64` |  |
+
+### `DehydratedState` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `queries` | `Vec<DehydratedQuery>` |  |
+| `mutations` | `Vec<DehydratedMutation>` |  |
+
+### `HydrateOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `query_defaults` | `Option<QueryOptions>` |  |
+
 ### `HydrateOptions` methods
 
 | Method | Signature | Summary |
 |---|---|---|
 | `new` | `pub fn new() -> Self` | Creates default [`HydrateOptions`] with no query defaults override. |
 | `query_defaults` | `pub fn query_defaults(mut self, options: QueryOptions) -> Self` | Sets default [`QueryOptions`] registered for each hydrated query key. |
+
+### `PersistOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `max_age` | `Duration` |  |
+| `buster` | `String` |  |
 
 ### `PersistOptions` methods
 

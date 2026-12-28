@@ -79,7 +79,7 @@ Wrap your app root in `<QueryClientProvider client={queryClient}>`. Generic argu
 :::
 
 :::rust
-Generic arguments on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`. `mutate` spawns on the mutation's owner, `mutate_by_ref` borrows and clones once, and `mutate_async` returns `Option<Result<T, E>>`. Pass per-call callbacks with `mutate_with` and `MutateOptions`. Calling `.scope(...)` waits for the scope before running `on_mutate`, so queued calls stay `Idle` without optimistic state until their turn. Calling `reset()` flips each running call's `QuerySignal`; the future keeps running unless your mutator checks that signal, and `MutationOptions` callbacks still run when it finishes. See the [Rust API reference](/query/latest/docs/api/rust/).
+Generic arguments on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`. `mutate` spawns on the mutation's owner, `mutate_by_ref` borrows and clones once, and `mutate_async` returns `Option<Result<T, E>>`. Pass per-call callbacks with `mutate_with` and `MutateOptions`. Calling `.scope(...)` runs `on_mutate` immediately and marks queued calls as pending and paused until their turn. Calling `reset()` flips each running call's `QuerySignal`; the future keeps running unless your mutator checks that signal, and `MutationOptions` callbacks still run when it finishes. See the [Rust API reference](/query/latest/docs/api/rust/).
 :::
 
 ## Update the cache after a write
@@ -250,6 +250,28 @@ Follow four steps for optimistic writes:
 
 :::tsx
 `ToggleTodo` requires a parent component mounted inside `QueryClientProvider` that runs the `["todos"]` query and passes each `todo` down as a prop; do not add a second `skipToken` query on the same key inside the row, or it overwrites `queryFn` and breaks invalidation. Return `{ previous }` from `onMutate` and restore it in `onError` with `client.setQueryData`. Call `client.invalidateQueries` inside `onSettled` to re-sync after either outcome.
+
+<!-- sample: examples/docs-tsx/App.tsx#optimistic_list -->
+```tsx
+function OptimisticTodoList() {
+  const todos = createQuery<{ id: string; title: string; done: boolean }[]>(() => ({
+    queryKey: ["todos"],
+    queryFn: async () => {
+      const res = await fetch("https://api.example.com/todos");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    },
+  }));
+
+  return (
+    <View>
+      {todos.data?.map((todo) => (
+        <ToggleTodo todo={todo} />
+      ))}
+    </View>
+  );
+}
+```
 :::
 
 :::rust

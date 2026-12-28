@@ -16,9 +16,10 @@ nsh-core = "0.11.1"
 nsh-query = { version = "0.5", features = ["http-cache"] }
 bytes = "1"
 gpui-query-http = "0.1"
+http = "1"
 ```
 
-The feature re-exports `HttpBackend` and `HttpCache` from `nsh_query`. Add `nsh-core` for element types, and add `bytes` and `gpui-query-http` directly because `nsh_query` does not re-export `Conditionals` or `BackendResponse`.
+The feature re-exports `HttpBackend` and `HttpCache` from `nsh_query`. Add `nsh-core` for element types, and add `bytes`, `gpui-query-http`, and `http` directly because `nsh_query` does not re-export `Conditionals`, `BackendResponse`, or HTTP header types.
 
 ## Wrap your HTTP client with HttpCache
 
@@ -55,9 +56,14 @@ impl HttpBackend for FakeBackend {
         _url: &str,
         _conditionals: Conditionals,
     ) -> Result<BackendResponse, FakeError> {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            http::header::CACHE_CONTROL,
+            http::HeaderValue::from_static("max-age=60"),
+        );
         Ok(BackendResponse {
             status: 200,
-            headers: Default::default(),
+            headers,
             body: Bytes::from_static(b"cached response"),
         })
     }
@@ -84,7 +90,7 @@ pub fn http_cached_text(cache: Rc<HttpCache<FakeBackend>>) -> impl IntoElement {
 }
 ```
 
-On screen, the component displays `cached response`. Because `FakeBackend` returns empty headers (`Default::default()`), `gpui-query-http` maps the response to `NoCache` and stores nothing; in a real backend, return a `Cache-Control: max-age=...` header so `HttpCache` caches the body and passes `Conditionals` on later fetches. The sample also binds `_policy` without applying it, so `QueryOptions`'s 60-second default `stale_time` controls query freshness instead of response headers.
+On screen, the component displays `cached response`. `FakeBackend` returns `Cache-Control: max-age=60`, so `HttpCache` caches the body and passes `Conditionals` on later fetches. The sample binds `_policy` without applying it, so `QueryOptions`'s 60-second default `stale_time` controls query freshness instead of response headers.
 
 `nsh-query` does not bundle an HTTP transport client. Implement `HttpBackend` around your app's HTTP client in production.
 

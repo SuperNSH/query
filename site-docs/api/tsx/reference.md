@@ -59,6 +59,96 @@ kind: api
 | `useSuspenseQueries` | value | `function useSuspenseQueries(): never` | Always throws `NshQueryError` because NSH does not support Suspense boundaries. |
 | `useSuspenseQuery` | value | `function useSuspenseQuery(): never` | Always throws `NshQueryError` because NSH does not support Suspense boundaries. |
 
+### `HydrationBoundaryProps` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `state?` | `DehydratedState \| null` |  |
+| `options?` | `HydrateOptions` |  |
+| `children?` | `JSX.Element` |  |
+
+### `MutationDiagnosticEntry` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `mutationId` | `number` |  |
+| `mutationKey` | `readonly unknown[] \| undefined` |  |
+| `status` | `string` |  |
+| `failureCount` | `number` |  |
+
+### `MutationStateOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `filters?` | `MutationFilters` |  |
+| `select?` | `(mutation: Mutation<any, any, any, any>) => TResult` |  |
+
+### `PersistQueryClientProviderProps` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `client` | `QueryClient` |  |
+| `persistOptions` | `Omit<PersistQueryClientOptions, "queryClient">` |  |
+| `onSuccess?` | `() => unknown` |  |
+| `onError?` | `(error: unknown) => unknown` |  |
+| `children?` | `JSX.Element` |  |
+
+### `QueryClientProviderProps` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `client` | `QueryClient` |  |
+| `children?` | `JSX.Element` |  |
+
+### `QueryDiagnosticEntry` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `queryHash` | `string` |  |
+| `queryKey` | `readonly unknown[]` |  |
+| `status` | `string` |  |
+| `fetchStatus` | `string` |  |
+| `observers` | `number` |  |
+| `stale` | `boolean` |  |
+| `dataUpdatedAt` | `number` |  |
+| `failureCount` | `number` |  |
+
+### `QueryDiagnostics` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `queries` | `QueryDiagnosticEntry[]` |  |
+| `mutations` | `MutationDiagnosticEntry[]` |  |
+
+### `QueryErrorResetBoundaryProps` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `children?` | `JSX.Element` |  |
+
+### `QueryErrorResetValue` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `isReset` | `(): boolean` |  |
+| `reset` | `(): void` |  |
+| `clearReset` | `(): void` |  |
+
+### `UseQueriesOptions` fields
+
+| Field | Type | Summary |
+|---|---|---|
+| `queries` | `readonly [...T]` |  |
+| `combine?` | `(results: QueriesResults<T>) => TCombinedResult` |  |
+
+### `errorCodes` values
+
+| Key | Value |
+|---|---|
+| `noClient` | `"ERR_NSH_QUERY_NO_CLIENT"` |
+| `noSuspense` | `"ERR_NSH_QUERY_NO_SUSPENSE"` |
+| `combineValue` | `"ERR_NSH_QUERY_COMBINE_VALUE"` |
+
 ## Vendored `@tanstack/query-core` (upstream)
 
 Upstream re-exports from `@tanstack/query-core` 5.107.1. See [TanStack Query core docs](https://tanstack.com/query/latest/docs/reference/QueryClient).
