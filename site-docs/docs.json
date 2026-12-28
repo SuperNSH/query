@@ -17,7 +17,7 @@
     },
     {
       "title": "Fine-grained reactivity",
-      "body": "Vendored query-core in TSX and native signals in Rust keep bundle weight tiny across iOS, Android, desktop, and web."
+      "body": "Vendored query-core in TSX and native signals in Rust avoid heavy runtime dependencies across iOS, Android, desktop, and web."
     },
     {
       "title": "Built-in persistence",

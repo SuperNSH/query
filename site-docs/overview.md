@@ -103,7 +103,7 @@ Default `staleTime` is `0` ms and `gcTime` is 5 minutes. Keys accept JSON values
 :::
 
 :::rust
-Default `stale_time` is 60 seconds and `gc_time` is 5 minutes (`Duration::ZERO` for immediate staleness). Keys use string parts; `persist` restores manually via `restore_cache`.
+Default `stale_time` is 60 seconds (`Duration::ZERO` for immediate staleness) and `gc_time` is 5 minutes. Keys use string parts; `persist` restores manually via `restore_from_storage`.
 :::
 
 ## Next steps

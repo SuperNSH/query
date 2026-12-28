@@ -13,7 +13,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
 - **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` loses NSH focus tracking because only `QueryClientProvider` registers app lifecycle tracking, so focus refetching and background polling pause stop working.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` loses NSH focus tracking because only `QueryClientProvider` registers app lifecycle tracking, so focus refetching and background polling pause stops working.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 

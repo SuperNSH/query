@@ -109,7 +109,7 @@ Set `QueryOptions::new().network_mode(NetworkMode::Online | OfflineFirst | Alway
 
 ## Save and restore the cache across restarts
 
-Persist query results with data to NSH storage so screens show cached data immediately after an app restart. In TSX, wrap your app root with `PersistedRoot`. In Rust, persistence is manual: call `restore_cache()` before building persisted queries and call `save_cache()` on your own trigger (such as lifecycle pause or a cache subscription).
+Persist query results with data to NSH storage so screens show cached data immediately after an app restart.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_persistence.tsx | examples/docs-rust/src/guide_persistence.rs -->
 ```tsx
@@ -186,13 +186,17 @@ pub fn save_cache() -> bool {
 }
 ```
 
-Saved queries render on launch without waiting for the network. On restore, `maxAge` in TSX and `max_age` in Rust check the whole saved snapshot timestamp, not individual entries, and drop the entire snapshot if it is too old or saved under a different cache buster. While saving in Rust, live entries that still have data are kept regardless of age. Bump the buster string whenever response shapes change, and keep in-memory retention (`gcTime` in TSX, `gc_time` in Rust) at least as long as the maximum age so entries stay available; note that the Rust sample above leaves `gc_time` at its 5-minute default.
+Saved queries render on launch without waiting for the network. On restore, the snapshot age check inspects the whole saved snapshot timestamp, not individual entries, and drops the entire snapshot if it is too old or saved under a different cache buster. Bump the buster string whenever response shapes change, and keep in-memory retention at least as long as the maximum age so entries stay available.
 
 :::tsx
+Wrap your app root with `PersistedRoot` in place of `QueryClientProvider`. Export `client` and `persister` from that file if you need them for sign-out cleanup. Keep `gcTime` at least as long as `maxAge`.
+
 `createStoragePersister` writes asynchronously to NSH `Storage` with default key `"nsh-query-client"` and default `throttleTime` of `1000` ms. `PersistQueryClientProvider` restores first, keeps `useIsRestoring()` returning `true` during restore, and delays observer subscriptions to prevent duplicate fetches. The sample omits a `retry` handler; pass one such as `removeOldestQuery` in production because NSH `Storage` enforces a 5 MB limit, and without `retry`, save errors are dropped silently. To resume paused mutations after a restart, register `client.setMutationDefaults(mutationKey, { mutationFn })` before mounting and call `client.resumePausedMutations()` in `onSuccess`. Exported names are listed in the [TSX API reference](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
+Persistence is manual: call `restore_cache()` before building persisted queries and call `save_cache()` on your own trigger (such as lifecycle pause or a cache subscription). Keep `gc_time` at least as long as `max_age`; the sample above leaves `gc_time` at its 5-minute default.
+
 Enable the optional `persist` Cargo feature, and add `serde` with `derive` if you persist custom structs:
 
 ```toml
@@ -212,7 +216,7 @@ Only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwn
 Cancel running requests, clear the in-memory cache, and delete your persisted storage entry when a user signs out. Cancelling first stops late responses from repopulating the cache after sign-out, and deleting the saved key prevents the next user from seeing stale data on restart.
 
 :::tsx
-Call `void client.cancelQueries()`, `client.clear()`, and remove the persisted entry with `await persister.removeClient()` (export `persister` from the setup file above first, or call `Storage.removeItem("app-query-cache")` directly).
+Call `void client.cancelQueries()`, `client.clear()`, and remove the persisted entry with `await persister.removeClient()` using the `client` and `persister` exported from the setup file above (or call `Storage.removeItem("app-query-cache")` directly).
 :::
 
 :::rust

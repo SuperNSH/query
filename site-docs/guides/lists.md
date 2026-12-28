@@ -168,7 +168,15 @@ Check `is_fetch_next_page_error()` for next-page failures and `is_fetch_previous
 
 ## Keep previous page visible in paginated queries
 
-For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads using placeholder data (`keepPreviousData` in TSX, `keep_previous_data` in Rust). See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the placeholder data pattern applied to an item view.
+For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads using placeholder data. See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the placeholder data pattern applied to an item view.
+
+:::tsx
+Pass `placeholderData: keepPreviousData`.
+:::
+
+:::rust
+Pass `.placeholder_data(keep_previous_data)` on `QueryOptions`.
+:::
 
 ## Platform caveats
 

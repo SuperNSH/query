@@ -258,7 +258,7 @@ kind: api
 
 ## Re-exported from `gpui-query` (upstream)
 
-Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signatures and defaults.
+Upstream re-exports from `gpui-query`. See its [docs.rs](https://docs.rs/gpui-query) page for full signatures and defaults.
 
 - `CachePolicy`
 - `Fetched`
@@ -406,7 +406,7 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `is_failure` | `pub fn is_failure(&self) -> bool` | Returns `true` when the latest run failed. |
 | `is_idle` | `pub fn is_idle(&self) -> bool` | Returns `true` when no mutation has run or after `Mutation::reset`. |
 | `is_loading` | `pub fn is_loading(&self) -> bool` | Returns `true` while the mutation is loading. |
-| `is_paused` | `pub fn is_paused(&self) -> bool` | Returns `true` while waiting for connectivity to resume. |
+| `is_paused` | `pub fn is_paused(&self) -> bool` | Returns `true` while waiting for connectivity or queued behind a mutation scope. |
 | `is_pending` | `pub fn is_pending(&self) -> bool` | Alias for `Mutation::is_loading`. |
 | `is_success` | `pub fn is_success(&self) -> bool` | Returns `true` when the latest run succeeded. |
 | `mutate` | `pub fn mutate(&self, variables: V)` | Spawns a fire-and-forget mutation run with `variables`. |
@@ -602,7 +602,7 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 | `retry_count` | `pub fn retry_count(&self) -> u32` | Returns the retry counter tracked by the underlying `QueryResource`. |
 | `rollback` | `pub fn rollback(&self) -> bool` | Restores the single previous value overwritten by the last successful write or fetch. |
 | `select` | `pub fn select<U: PartialEq + 'static>(&self, f: impl Fn(&T) -> U + 'static) -> Memo<Option<U>>` | Returns a memoized projection computed from the query's current data. |
-| `set_data` | `pub fn set_data(&self, data: T)` | Writes cached data and clears errors without updating resource status or freshness; use `QueryClient::set_data` to update both. |
+| `set_data` | `pub fn set_data(&self, data: T)` | Writes cached data, clears errors and `invalidated`, and updates `data_updated_at` while leaving resource status and age untouched; use `QueryClient::set_data` to update those as well. |
 | `status` | `pub fn status(&self) -> QueryStatus` | Returns the granular `gpui_query::QueryStatus`; see `Query::status_v5` for v5. |
 | `status_v5` | `pub fn status_v5(&self) -> Status` | Returns the TanStack v5 `Status`, reporting `Success` when placeholder data shows. |
 | `with` | `pub fn with<R>(&self, f: impl FnOnce(Option<&T>) -> R) -> R` | Passes current, placeholder, or previous data to `f`; panics on error if `throw_on_error`. |
@@ -717,7 +717,7 @@ Upstream re-exports from `gpui-query`. See its `docs.rs` page for full signature
 
 ## Re-exported from `gpui-query-http` (upstream) ([cfg(feature = "http-cache")])
 
-Upstream re-exports from `gpui-query-http`. See its `docs.rs` page for full signatures and defaults.
+Upstream re-exports from `gpui-query-http`. See its [docs.rs](https://docs.rs/gpui-query-http) page for full signatures and defaults.
 
 - `HttpBackend`
 - `HttpCache`

@@ -9,7 +9,7 @@ kind: quick-start
 Requires NSH `>=0.11.1`.
 
 :::tsx
-Add the package from your NSH app directory:
+Create a project with `nsh init` if you do not have one yet, then add the package from your app directory:
 
 ```bash
 nsh add github:SuperNSH/query
@@ -34,13 +34,13 @@ nsh build
 :::
 
 :::rust
-Requires a Rust toolchain supporting let-chains (Rust `1.88` or later). Add `nsh-core` and `nsh-query`, plus the platform crate for your target OS:
+Requires a Rust toolchain supporting let-chains (Rust `1.88` or later). Create a project with `cargo new` if you do not have one yet, then add `nsh-core` and `nsh-query`:
 
 ```bash
 cargo add nsh-core nsh-query
 ```
 
-Declare them with target-specific platform dependencies in `Cargo.toml`:
+Add the target-specific platform crates in `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -203,7 +203,7 @@ Replace `https://api.example.com/todos` with your endpoint returning a JSON arra
 :::
 
 :::rust
-Call `fetch` from `nsh_core::prelude` (or another async HTTP client) inside `use_query_with`. Check `ctx.signal.is_cancelled()` between async steps, convert non-OK HTTP statuses into `Err(...)`, parse the JSON body, and return `Ok(parsed)` on success.
+Use your own async HTTP client (or `fetch` from `nsh_core::prelude`) inside `use_query_with`. Check `ctx.signal.is_cancelled()` between async steps, convert non-OK HTTP statuses into `Err(...)`, parse the JSON body, and return `Ok(parsed)` on success.
 
 To honor HTTP cache headers and conditional requests (`ETag` / `If-None-Match`), enable `http-cache` and wrap your client in `HttpCache`; see [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
 :::

@@ -6,7 +6,7 @@ What it does:
 
 - Queries, mutations, infinite lists, parallel queries and invalidation, with TanStack Query's option and result names.
 - Fine-grained reactivity: a binding reruns only when the value it reads changes.
-- Persistence over NSH's async `Storage`, hydration and a persister for debug panels.
+- Persistence over NSH `Storage` (async in TSX, synchronous in Rust), hydration, and diagnostics hooks for debug panels.
 - The same concepts in Rust and TSX, so a screen can move between them.
 
 There are two versions:

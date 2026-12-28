@@ -90,7 +90,7 @@ pub fn http_cached_text(cache: Rc<HttpCache<FakeBackend>>) -> impl IntoElement {
 }
 ```
 
-On screen, the component displays `cached response`. `FakeBackend` returns `Cache-Control: max-age=60`, so `HttpCache` caches the body and passes `Conditionals` on later fetches. The sample binds `_policy` without applying it, so `QueryOptions`'s 60-second default `stale_time` controls query freshness instead of response headers.
+On screen, the component displays `cached response`. `FakeBackend` returns `Cache-Control: max-age=60`, so `HttpCache` caches the body and skips calling the backend while fresh. Because `FakeBackend` sends no `ETag` or `Last-Modified` header, `Conditionals` stays empty after expiry unless your backend sends validators. The sample binds `_policy` without applying it, so `QueryOptions`'s 60-second default `stale_time` controls query freshness instead of response headers.
 
 `nsh-query` does not bundle an HTTP transport client. Implement `HttpBackend` around your app's HTTP client in production.
 
@@ -102,7 +102,7 @@ On screen, the component displays `cached response`. `FakeBackend` returns `Cach
 
 ## Drive query freshness from response headers
 
-`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), E>`. To let response headers replace `stale_time` instead of ignoring `_policy`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`.
+`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), HttpError>`. To let response headers replace `stale_time` instead of ignoring `_policy`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`.
 
 Common options to pair with `HttpCache`:
 

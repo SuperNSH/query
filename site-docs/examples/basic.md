@@ -442,9 +442,8 @@ pub fn TodoApp() -> impl IntoElement {
 
 - Adding a todo prepends it immediately before the request finishes.
 - Toggling switches `[ ]` and `[x]`, renaming replaces the title, and deleting removes the row.
-- If a mutation fails after a list is cached, the snapshot captured in `onMutate` or `on_mutate` restores the previous list. In TSX, adding before the first load completes writes `[optimistic]` and `onError` skips restore because `previous` is `undefined`.
+- If a mutation fails after a list is cached, the snapshot captured before the request restores the previous list.
 - When a mutation settles, the app refetches the todos key so the screen matches the server state.
-- In TSX, when rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
 
 ## Language details
 
@@ -458,11 +457,11 @@ Replace `https://api.example.com` with your API base URL. This screen expects:
 - `PATCH /todos/:id` with `{ "done": boolean }` or `{ "title": string }` returning `200 OK`
 - `DELETE /todos/:id` returning `200 OK`
 
-Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate` so stale responses cannot overwrite optimistic updates. Reading `todos.isPending`, `todos.isError`, and `todos.data` inside JSX bindings updates only those nodes.
+Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate` so stale responses cannot overwrite optimistic updates. Adding before the first load completes writes `[optimistic]`, and `onError` skips restore because `previous` is `undefined`. Reading `todos.isPending`, `todos.isError`, and `todos.data` inside JSX bindings updates only those nodes. When rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
 :::
 
 :::rust
-For desktop windows, wrap `TodoApp` in `window().id("main").content(TodoApp)` before passing it to your NSH engine; headless tests can pass `Root::of::<TodoApp>()` directly.
+For desktop windows, wrap `TodoApp` in `window().id("main").content(TodoApp)` inside your root `App` component passed to `platform::run_app`; headless tests can pass `Root::of::<TodoApp>()` directly.
 
 This screen keeps an in-memory store seeded with `Read the docs`, so it runs without a backend. It is button-driven and edits hard-coded id `"1"` without text inputs or per-row controls.
 
