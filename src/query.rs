@@ -1303,7 +1303,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.current.get_untracked().fetch(QueryFetchMode::Force);
     }
 
-    /// Writes cached data and clears errors without updating resource status or freshness; use [`QueryClient::set_data`] to update both.
+    /// Writes cached data, clears errors and `invalidated`, and updates `data_updated_at` while leaving resource status and age untouched; use [`QueryClient::set_data`] to update those as well.
     pub fn set_data(&self, data: T) {
         let entry = self.current.get_untracked();
         entry.resource.update(|r| r.set_data(data));

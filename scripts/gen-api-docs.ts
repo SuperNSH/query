@@ -626,7 +626,7 @@ function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): s
         driftErrors,
       );
       const subsetNote = filtered ? " Allowlisted subset; see" : " See";
-      lines.push(`Upstream re-exports from \`${crateName}\`.${subsetNote} its \`docs.rs\` page for full signatures and defaults.`);
+      lines.push(`Upstream re-exports from \`${crateName}\`.${subsetNote} its [docs.rs](https://docs.rs/${crateName}) page for full signatures and defaults.`);
       lines.push("");
       if (items.length > 0) {
         lines.push(items.map((n) => `- \`${n}\``).join("\n"));

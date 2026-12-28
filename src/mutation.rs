@@ -712,7 +712,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.fields.status.get() == MutationStatus::Failure
     }
 
-    /// Returns `true` while waiting for connectivity to resume.
+    /// Returns `true` while waiting for connectivity or queued behind a mutation scope.
     pub fn is_paused(&self) -> bool {
         self.fields.paused.get()
     }
