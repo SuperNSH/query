@@ -17,20 +17,7 @@ function UserPanel() {
     throwOnError: true,
   }));
 
-  return (
-    <View>
-      {user.isError ? (
-        <View class="gap-2">
-          <Text>{user.error.message}</Text>
-          <Text role="button" onPress={() => void user.refetch()}>
-            Retry
-          </Text>
-        </View>
-      ) : (
-        <Text>{user.data?.name ?? "Loading..."}</Text>
-      )}
-    </View>
-  );
+  return <Text>{user.data?.name ?? "Loading..."}</Text>;
 }
 
 function RetryButton(props: { reset: () => void }) {

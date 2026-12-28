@@ -13,7 +13,7 @@
   "features": [
     {
       "title": "Shared mental model",
-      "body": "The Rust crate wraps gpui-query while TSX wraps @tanstack/query-core, with the same keys, stale-while-revalidate lifecycle, and invalidation."
+      "body": "The Rust crate ports TanStack Query behavior in snake_case on gpui-query types, while TSX wraps @tanstack/query-core. Keys and default stale times differ between the two."
     },
     {
       "title": "Fine-grained reactivity",
@@ -21,7 +21,7 @@
     },
     {
       "title": "Built-in persistence",
-      "body": "Enable the persist or http-cache features in Rust, or wire createStoragePersister in TSX for instant offline hydration."
+      "body": "Enable persist or http-cache in Rust (with manual save and restore), or wire createStoragePersister and PersistQueryClientProvider in TSX."
     }
   ],
   "examples": [

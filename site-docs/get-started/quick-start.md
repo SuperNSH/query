@@ -34,21 +34,30 @@ nsh build
 :::
 
 :::rust
-Requires Rust edition `2024`. Add `nsh-core` and `nsh-query` (plus your platform crate: `nsh-platform-macos`, `nsh-platform-linux`, or `nsh-platform-windows`):
+Requires a Rust toolchain supporting let-chains (Rust `1.88` or later). Add `nsh-core` and `nsh-query`, plus the platform crate for your target OS:
 
 ```bash
 cargo add nsh-core nsh-query
 ```
 
-Or declare them in `Cargo.toml`:
+Declare them with target-specific platform dependencies in `Cargo.toml`:
 
 ```toml
 [dependencies]
 nsh-core = "0.11.1"
 nsh-query = "0.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "0.11.1", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "0.11.1", default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "0.11.1", default-features = false }
 ```
 
-Optional features `persist` and `http-cache` are covered in the [Persistence](/query/latest/docs/guides/persistence/) and [HTTP caching](/query/latest/docs/guides/http-caching/) guides. Add `--features persist` when you want to save cached data to disk.
+Optional features `persist` and `http-cache` are covered in the [Persistence](/query/latest/docs/guides/persistence/) and [HTTP caching](/query/latest/docs/guides/http-caching/) guides. Add `--features persist` when saving cached data to disk.
 :::
 
 ## Run a zero-server app
@@ -116,17 +125,43 @@ pub fn TodoList() -> impl IntoElement {
 When the query resolves, the screen displays `Ship docs` and `Verify samples`. While the request runs, it shows `Loading...`. If the request fails, it renders the error message.
 
 :::tsx
-Mount the screen with `mount(QuickStartApp)`. Always wrap the root in `QueryClientProvider`; calling a query hook without one throws `ERR_NSH_QUERY_NO_CLIENT`.
+Create an app with `nsh init` and call `mount(QuickStartApp)` from the entry file listed in `nsh.json` (`entry`), importing `mount` from `"nsh"`. Wrap the root in `QueryClientProvider`; calling a query hook without one throws `ERR_NSH_QUERY_NO_CLIENT`.
 :::
 
 :::rust
-Launch the window from `main()` with your platform crate's `run_app(AppSource::Rust(Root::of::<TodoList>()), AppOptions { title: "nsh-query".to_owned(), size: (480, 320), ..Default::default() })`. Each NSH surface owns its own `query_client()`, so no provider wrapper is needed.
+On desktop targets, NSH creates no implicit window for a Rust view. Wrap `TodoList` in `window().id("main").content(TodoList)` (imported from `nsh_core::element::desktop::window`) inside your root `App` component, then launch it from `src/main.rs` with your platform crate (replacing `rust_app::App` with your root component):
+
+<!-- sample: examples/rust-app/src/main.rs -->
+```rust
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+#[cfg(target_os = "linux")]
+use nsh_platform_linux as platform;
+#[cfg(target_os = "macos")]
+use nsh_platform_macos as platform;
+#[cfg(target_os = "windows")]
+use nsh_platform_windows as platform;
+
+fn main() -> impl std::process::Termination {
+    platform::run_app(
+        platform::AppSource::Rust(platform::Root::of::<rust_app::App>()),
+        platform::AppOptions {
+            title: "nsh-query".to_owned(),
+            size: (480, 320),
+            ..Default::default()
+        },
+    )
+}
+```
+
+Each NSH surface owns its own `query_client()`, so no provider wrapper is needed.
 :::
 
 ## Connect real data
 
 Replace the inline return value with a network call and convert non-OK HTTP statuses into errors.
 
+:::tsx
 <!-- sample: examples/docs-tsx/src/quick_start_fetch.tsx -->
 ```tsx
 import { Text, View } from "nsh";
@@ -164,16 +199,13 @@ export function QuickStartFetchApp() {
 }
 ```
 
-Replace `https://api.example.com/todos` with your endpoint returning a JSON array of strings. Non-OK responses must throw so the cache records an error instead of storing an error payload.
-
-:::tsx
-Forward `signal` to `fetch` so leaving the screen or changing the key cancels the request.
+Replace `https://api.example.com/todos` with your endpoint returning a JSON array of strings. Non-OK responses must throw so the cache records an error instead of storing an error payload. Forward `signal` to `fetch` so removing the last observer cancels the request.
 :::
 
 :::rust
-Call `fetch` from `nsh_core::prelude` (or another async HTTP client) inside `use_query_with`, check `ctx.signal.is_cancelled()` between async steps, convert non-OK status codes into `Err(...)`, and return `Ok(parsed)` on success.
+Call `fetch` from `nsh_core::prelude` (or another async HTTP client) inside `use_query_with`. Check `ctx.signal.is_cancelled()` between async steps, convert non-OK HTTP statuses into `Err(...)`, parse the JSON body, and return `Ok(parsed)` on success.
 
-To reuse HTTP cache headers and conditional requests (`ETag` / `If-None-Match`), enable `http-cache` and wrap your client in `HttpCache`; see [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
+To honor HTTP cache headers and conditional requests (`ETag` / `If-None-Match`), enable `http-cache` and wrap your client in `HttpCache`; see [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
 ## How it works
@@ -185,7 +217,7 @@ To reuse HTTP cache headers and conditional requests (`ETag` / `If-None-Match`),
 5. **Cancellation:** Each query function receives a cancellation signal so you can stop slow work early.
 
 :::tsx
-The `AbortSignal` aborts when the query key changes, the component unmounts, or `client.cancelQueries()` is called.
+The `AbortSignal` aborts when `client.cancelQueries()` is called, or when the last observer of that key unmounts or changes keys (provided the query function read the signal).
 :::
 
 :::rust

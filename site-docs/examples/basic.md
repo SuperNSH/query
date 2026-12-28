@@ -241,7 +241,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, QueryOptions, query_client, use_mutation_with, use_query_with};
+use nsh_query::{
+    MutationOptions, QueryOptions, query_client, use_mutation_with_context, use_query_with,
+};
 
 #[derive(Clone, PartialEq)]
 pub struct Todo {
@@ -277,24 +279,30 @@ pub fn TodoApp() -> impl IntoElement {
 
     let add_store = store.clone();
     let add_id = next_id.clone();
-    let add = use_mutation_with::<String, Todo, String, _, _>(
+    let add = use_mutation_with_context::<String, Todo, String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |title: &String| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 let optimistic = Todo {
                     id: format!("temp-{title}"),
                     title: title.clone(),
                     done: false,
                 };
                 todos.set_data({
-                    let mut list = todos.data().unwrap_or_default();
+                    let mut list = previous.clone().unwrap_or_default();
                     list.insert(0, optimistic);
                     list
                 });
+                previous
             })
-            .on_error(move |_err: &String, _title: &String| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _title: &String, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |title, _signal| {
             let store = add_store.clone();
@@ -318,10 +326,11 @@ pub fn TodoApp() -> impl IntoElement {
     );
 
     let edit_store = store.clone();
-    let edit = use_mutation_with::<TodoEdit, (), String, _, _>(
+    let edit = use_mutation_with_context::<TodoEdit, (), String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |change: &TodoEdit| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     let mut next = old.cloned()?;
                     match change {
@@ -338,10 +347,15 @@ pub fn TodoApp() -> impl IntoElement {
                     }
                     Some(next)
                 });
+                previous
             })
-            .on_error(move |_err: &String, _change: &TodoEdit| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _change: &TodoEdit, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |change, _signal| {
             let store = edit_store.clone();
@@ -365,10 +379,11 @@ pub fn TodoApp() -> impl IntoElement {
     );
 
     let delete_store = store;
-    let remove = use_mutation_with::<String, (), String, _, _>(
+    let remove = use_mutation_with_context::<String, (), String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |id: &String| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     Some(
                         old.cloned()
@@ -378,10 +393,15 @@ pub fn TodoApp() -> impl IntoElement {
                             .collect(),
                     )
                 });
+                previous
             })
-            .on_error(move |_err: &String, _id: &String| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _id: &String, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |id, _signal| {
             let store = delete_store.clone();
@@ -422,14 +442,14 @@ pub fn TodoApp() -> impl IntoElement {
 
 - Adding a todo prepends it immediately before the request finishes.
 - Toggling switches `[ ]` and `[x]`, renaming replaces the title, and deleting removes the row.
-- If a mutation fails, the previous list returns right away.
+- If a mutation fails after a list is cached, the snapshot captured in `onMutate` or `on_mutate` restores the previous list. In TSX, adding before the first load completes writes `[optimistic]` and `onError` skips restore because `previous` is `undefined`.
 - When a mutation settles, the app refetches the todos key so the screen matches the server state.
-- When rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
+- In TSX, when rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
 
 ## Language details
 
 :::tsx
-Call `mountTodoApp()` as your app entry point to wrap `TodoApp` in `<QueryClientProvider client={queryClient}>`.
+Call `mountTodoApp()` from your app entry file (for example `App.tsx`) to wrap `TodoApp` in `<QueryClientProvider client={queryClient}>`.
 
 Replace `https://api.example.com` with your API base URL. This screen expects:
 
@@ -442,11 +462,11 @@ Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate`
 :::
 
 :::rust
-Pass `Root::of::<TodoApp>()` to your NSH engine to mount the screen.
+For desktop windows, wrap `TodoApp` in `window().id("main").content(TodoApp)` before passing it to your NSH engine; headless tests can pass `Root::of::<TodoApp>()` directly.
 
-This screen keeps an in-memory store seeded with `Read the docs`, so it runs without a backend.
+This screen keeps an in-memory store seeded with `Read the docs`, so it runs without a backend. It is button-driven and edits hard-coded id `"1"` without text inputs or per-row controls.
 
-Mutations update the cache with `todos.set_data(...)` or `client.update_query_data(...)` and restore it with `todos.rollback()` inside `on_error`. Use `.on_settled(...)` to invalidate on both success and failure; `.invalidates("todos")` runs only on `Ok`. Every call runs its own callbacks and invalidation, even when a newer `mutate` starts first. Add `.scope("todos")` to run calls one at a time.
+Each mutation uses `use_mutation_with_context` to snapshot `todos.data()` in `on_mutate` and restore that per-call snapshot in `on_error_ctx`, so overlapping mutations do not clobber a shared `rollback()` slot. Use `.on_settled(...)` to invalidate on both success and failure; `.invalidates("todos")` runs only on `Ok`. Every call runs its own callbacks and invalidation, even when a newer `mutate` starts first. Add `.scope("todos")` to run calls one at a time.
 :::
 
 ## Next steps

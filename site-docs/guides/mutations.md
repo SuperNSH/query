@@ -75,11 +75,11 @@ Pressing **Rename** changes the button label to `Saving...` while the request ru
 Mutations do not retry by default. An in-flight write finishes even if you leave the screen, and its settled result stays cached for five minutes. Add a scope ID so concurrent writes for the same resource run one at a time in order. If you start a second write before the first finishes, the handle reflects only the latest call and runs per-call callbacks only while mounted.
 
 :::tsx
-`mutate` never rejects because errors stay on the mutation state; call `mutateAsync` when you need a promise to await or catch. Pass per-call `{ onSuccess, onError, onSettled }` as the second argument to `mutate`, and pass `scope: { id }` to serialize writes. See the [TSX API reference](/query/latest/docs/api/tsx/).
+Wrap your app root in `<QueryClientProvider client={queryClient}>`. Generic arguments are ordered `<Data, Error, Variables, Context>`. `mutate` never rejects because errors stay on the mutation state; call `mutateAsync` when you need a promise to await or catch. Pass per-call `{ onSuccess, onError, onSettled }` as the second argument to `mutate`, and pass `scope: { id }` to serialize writes; `onMutate` runs immediately before the queued call starts. For full TanStack mutation option behavior, check the TanStack Query 5.x docs alongside the [TSX API reference](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-`mutate` spawns on the mutation's owner, `mutate_by_ref` borrows and clones once, and `mutate_async` returns `Option<Result<T, E>>`. Pass per-call callbacks with `mutate_with` and `MutateOptions`, and call `.scope(...)` to serialize writes. Calling `reset()` cancels running calls, though their `MutationOptions` callbacks still run. See the [Rust API reference](/query/latest/docs/api/rust/).
+Generic arguments on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`. `mutate` spawns on the mutation's owner, `mutate_by_ref` borrows and clones once, and `mutate_async` returns `Option<Result<T, E>>`. Pass per-call callbacks with `mutate_with` and `MutateOptions`. Calling `.scope(...)` waits for the scope before running `on_mutate`, so queued calls stay `Idle` without optimistic state until their turn. Calling `reset()` flips each running call's `QuerySignal`; the future keeps running unless your mutator checks that signal, and `MutationOptions` callbacks still run when it finishes. See the [Rust API reference](/query/latest/docs/api/rust/).
 :::
 
 ## Update the cache after a write
@@ -147,7 +147,7 @@ pub fn AddAndPatchTodo() -> impl IntoElement {
 }
 ```
 
-Pressing **Add** sends `"Write docs"`, prepends the created item to the cached `todos` entry, and marks matching `todos` queries stale so active views refetch.
+Pressing **Add** sends `"Write docs"`, updates the `todos` cache entry, and marks matching `todos` queries stale so active views refetch. In TSX, `setQueryData` creates the entry if missing; in Rust, `update_query_data` is a no-op when no `todos` query entry exists yet.
 
 Invalidation matches keys by prefix by default. Enable exact matching or filter by status and observer activity when you want fewer refetches. Entries created by direct cache writes without active observers start their five-minute cleanup timer immediately.
 
@@ -156,7 +156,7 @@ Use `client.setQueryData` for one entry or `client.setQueriesData` across filter
 :::
 
 :::rust
-Use `client.set_query_data` to replace an entry, `client.update_query_data` to edit an existing entry, and `client.invalidate` or `client.invalidate_queries` with `QueryFilters`. Invalidation replaces an in-flight load with the fresh request. On mutations, `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate after both success and failure.
+Use `client.set_query_data` to replace or create an entry, `client.update_query_data` to edit an existing entry (returns `false` if absent), and `client.invalidate` or `client.invalidate_queries` with `QueryFilters`. Unlike TSX, invalidation in Rust replaces an in-flight initial load with the fresh request. On mutations, `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate after both success and failure.
 :::
 
 ## Show optimistic updates and roll back
@@ -249,11 +249,11 @@ Follow four steps for optimistic writes:
 4. Invalidate the key when settled so the cache stays accurate.
 
 :::tsx
-The parent list passes `props.todo` from its `["todos"]` query; do not add a second `skipToken` query on the same key inside the row, or it overwrites `queryFn` and breaks invalidation. Return `{ previous }` from `onMutate` and restore it in `onError` with `client.setQueryData`. Call `client.invalidateQueries` inside `onSettled` to re-sync after either outcome.
+`ToggleTodo` requires a parent component mounted inside `QueryClientProvider` that runs the `["todos"]` query and passes each `todo` down as a prop; do not add a second `skipToken` query on the same key inside the row, or it overwrites `queryFn` and breaks invalidation. Return `{ previous }` from `onMutate` and restore it in `onError` with `client.setQueryData`. Call `client.invalidateQueries` inside `onSettled` to re-sync after either outcome.
 :::
 
 :::rust
-`liked.rollback()` restores the single previous value saved by that query. When concurrent writes touch the same key, capture your own snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, or serialize writes with `.scope(...)`. Every call runs its own `on_mutate`, `on_error`, `on_settled`, and `.invalidates(...)` callbacks. Use `.on_settled(...)` instead of `.invalidates(...)` when you want to re-sync on errors too.
+`liked.rollback()` restores the single previous slot saved by that query, and every successful write or fetch overwrites it. Even with `.scope(...)`, a refetch landing between `on_mutate` and `on_error` overwrites that slot. For reliable rollback, capture a per-call snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, and restore it inside `on_error_ctx` (see the [Todo app example](/query/latest/docs/examples/basic/)). Every call runs its own `on_mutate`, `on_error`, `on_settled`, and `.invalidates(...)` callbacks. Use `.on_settled(...)` instead of `.invalidates(...)` when you want to re-sync on errors too.
 
 > [!NOTE]
 > Call `on_mutate` before `on_success_ctx`, `on_error_ctx`, or `on_settled_ctx` on `MutationOptions`. Calling `on_mutate` afterward clears those context hooks.
@@ -264,4 +264,4 @@ The parent list passes `props.todo` from its `["todos"]` query; do not add a sec
 - [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) — tune stale times, polling, and focus refetches.
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) — pause writes offline and keep cached reads across restarts.
 - [Todo app example](/query/latest/docs/examples/basic/) — see create, update, and delete mutations in one screen.
-- [TSX API reference](/query/latest/docs/api/tsx/) and [Rust API reference](/query/latest/docs/api/rust/) — full mutation and cache options.
+- [TSX API reference](/query/latest/docs/api/tsx/) and [Rust API reference](/query/latest/docs/api/rust/) — exported mutation and cache API names and signatures.

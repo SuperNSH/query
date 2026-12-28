@@ -13,7 +13,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
 - **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`, or pass `client` as the second argument and call `client.mount()` and `client.unmount()` yourself.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` loses NSH focus tracking because only `QueryClientProvider` registers app lifecycle tracking, so focus refetching and background polling pause stop working.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 
@@ -72,7 +72,7 @@ Destructuring `const { data } = createQuery(...)` at the top of a component also
 
 - **Symptom:** Queries with online mode still attempt fetches when connectivity drops.
 - **Cause:** The online manager starts as online and does not subscribe to device connectivity on its own.
-- **Fix:** Wire `network().online` into the online manager at your app root; see [Offline & persistence](/query/latest/docs/guides/persistence/).
+- **Fix:** Wire `network().online` into the online manager at your app root; see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Persistence and environment quirks
 
@@ -80,7 +80,7 @@ Destructuring `const { data } = createQuery(...)` at the top of a component also
 ### Persisted cache is empty or mutations vanish after restart
 
 - **Symptom:** `persist_to_storage` omits succeeded queries, or paused mutations are gone after restarting the app.
-- **Cause:** Only queries built with `QueryConfig::persist()` in `Status::Success` are saved. Infinite queries are never persisted, and `hydrate_with` ignores persisted mutations.
+- **Cause:** Only queries built with `QueryConfig::persist()` that currently have data are saved (the default predicate checks `has_data`, not `Status::Success`, so errored queries with cached data are saved too). Infinite queries are never persisted, and `hydrate_with` ignores persisted mutations.
 - **Fix:** Build persistent queries with `use_query_config` and `QueryConfig::from(...).persist()`, and do not rely on paused mutations surviving restarts in Rust.
 :::
 
@@ -157,5 +157,5 @@ Both panels display live fetching and mutating counts plus total queries and mut
 ## Next steps
 
 - Review retry rules and error boundaries in [Retries and errors](/query/latest/docs/guides/errors/).
-- Wire offline status and persistence in [Offline & persistence](/query/latest/docs/guides/persistence/).
+- Wire offline status and persistence in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 - Check fetching, keys, and cancellation in [Fetching data](/query/latest/docs/guides/fetching-data/).

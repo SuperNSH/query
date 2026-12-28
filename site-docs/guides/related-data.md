@@ -111,7 +111,9 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
 You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and populate each row independently.
 
 :::tsx
-Pass `enabled: Boolean(id)` or `queryFn: id ? (...) => ... : skipToken` for type-safe gating. `createQueries` and `useQueries` take independent options per entry; without `combine`, each index and field tracks separately. If you pass `combine`, return an object or array—returning a primitive throws `NshQueryError` (`ERR_NSH_QUERY_COMBINE_VALUE`). The presence of `combine` is read once at mount. See the [TSX API reference](/query/latest/docs/api/tsx/).
+Wrap your app root in `QueryClientProvider` before calling query hooks.
+
+Pass `enabled: Boolean(id)` or `queryFn: id ? (...) => ... : skipToken` for type-safe gating. `createQueries` and `useQueries` take independent options per entry; without `combine`, each index and field tracks separately. If you pass `combine`, return an object or array—returning a primitive throws `NshQueryError` (`ERR_NSH_QUERY_COMBINE_VALUE`). The presence of `combine` is read once at mount. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/reference/useQueries) for option details, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
 :::
 
 :::rust

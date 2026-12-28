@@ -109,7 +109,7 @@ Set `QueryOptions::new().network_mode(NetworkMode::Online | OfflineFirst | Alway
 
 ## Save and restore the cache across restarts
 
-Persist successful query results to NSH storage so screens show cached data immediately after an app restart. Wrap your app root with `PersistedRoot`, or run the restore helper before mounting your first screen and the save helper when you persist state.
+Persist query results with data to NSH storage so screens show cached data immediately after an app restart. In TSX, wrap your app root with `PersistedRoot`. In Rust, persistence is manual: call `restore_cache()` before building persisted queries and call `save_cache()` on your own trigger (such as lifecycle pause or a cache subscription).
 
 <!-- sample-pair: examples/docs-tsx/src/guide_persistence.tsx | examples/docs-rust/src/guide_persistence.rs -->
 ```tsx
@@ -186,21 +186,22 @@ pub fn save_cache() -> bool {
 }
 ```
 
-Saved queries render on launch without waiting for the network. Entries older than the maximum age (24 hours by default) or saved under a different cache buster are discarded. Bump the buster string whenever response shapes change, and keep in-memory retention at least as long as the maximum age so entries stay available.
+Saved queries render on launch without waiting for the network. On restore, `maxAge` in TSX and `max_age` in Rust check the whole saved snapshot timestamp, not individual entries, and drop the entire snapshot if it is too old or saved under a different cache buster. While saving in Rust, live entries that still have data are kept regardless of age. Bump the buster string whenever response shapes change, and keep in-memory retention (`gcTime` in TSX, `gc_time` in Rust) at least as long as the maximum age so entries stay available; note that the Rust sample below leaves `gc_time` at its 5-minute default.
 
 :::tsx
-`createStoragePersister` writes asynchronously to NSH `Storage` with default key `"nsh-query-client"` and default `throttleTime` of `1000` ms. `PersistQueryClientProvider` restores first, keeps `useIsRestoring()` returning `true` during restore, and delays observer subscriptions to prevent duplicate fetches. Pass a `retry` handler such as `removeOldestQuery` because NSH `Storage` enforces a 5 MB limit; without `retry`, save errors are dropped silently. To resume paused mutations after a restart, register `client.setMutationDefaults(mutationKey, { mutationFn })` before mounting and call `client.resumePausedMutations()` in `onSuccess`. See the [TSX API reference](/query/latest/docs/api/tsx/).
+`createStoragePersister` writes asynchronously to NSH `Storage` with default key `"nsh-query-client"` and default `throttleTime` of `1000` ms. `PersistQueryClientProvider` restores first, keeps `useIsRestoring()` returning `true` during restore, and delays observer subscriptions to prevent duplicate fetches. The sample omits a `retry` handler; pass one such as `removeOldestQuery` in production because NSH `Storage` enforces a 5 MB limit, and without `retry`, save errors are dropped silently. To resume paused mutations after a restart, register `client.setMutationDefaults(mutationKey, { mutationFn })` before mounting and call `client.resumePausedMutations()` in `onSuccess`. Exported names are listed in the [TSX API reference](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-Enable the optional `persist` Cargo feature:
+Enable the optional `persist` Cargo feature, and add `serde` with `derive` if you persist custom structs:
 
 ```toml
 [dependencies]
 nsh-query = { version = "0.5", features = ["persist"] }
+serde = { version = "1", features = ["derive"] }
 ```
 
-Only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`) are saved. `persist_to_storage` and `restore_from_storage` call NSH `Storage` synchronously with no automatic subscription, so call restore before mounting screens and save when persisting state. Infinite queries are never persisted, and `use_is_restoring()` is always `false`. A save keeps unopened restored entries, garbage-collected persisted entries, and the last good data after a failed refetch until they pass `max_age`; `clear`, `remove_queries`, and `reset_queries` drop them. See the [Rust API reference](/query/latest/docs/api/rust/).
+Only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`) are saved. `persist_to_storage` and `restore_from_storage` call NSH `Storage` synchronously with no automatic subscription, so call restore before building persisted queries and call save on your own trigger. Restored data is dropped if a query entry for that key is created first without `.persist()`. Infinite queries are never persisted, and `use_is_restoring()` always returns `false`. A save keeps live entries with data regardless of age, plus unopened restored entries, garbage-collected persisted entries, and the last good data after a failed refetch until they pass `max_age`; `clear`, `remove_queries`, and `reset_queries` drop them. See the [Rust API reference](/query/latest/docs/api/rust/).
 
 > [!WARNING]
 > Unsent paused mutations do **not** survive app restarts in Rust. `dehydrate_with` lists matching mutations, but `hydrate_with` ignores them.
@@ -211,11 +212,11 @@ Only queries built with `QueryConfig::persist()` (`T: Serialize + DeserializeOwn
 Cancel running requests, clear the in-memory cache, and delete your persisted storage entry when a user signs out. Cancelling first stops late responses from repopulating the cache after sign-out, and deleting the saved key prevents the next user from seeing stale data on restart.
 
 :::tsx
-Call `void client.cancelQueries()`, `client.clear()`, and `await persister.removeClient()` (or `Storage.removeItem(key)` for the key passed to `createStoragePersister`).
+Call `void client.cancelQueries()`, `client.clear()`, and remove the persisted entry with `await persister.removeClient()` (export `persister` from the setup file above first, or call `Storage.removeItem("app-query-cache")` directly).
 :::
 
 :::rust
-Call `client.cancel_queries(QueryFilters::default())`, `client.clear()`, and remove your saved cache key from NSH `Storage`.
+Call `client.cancel_queries(QueryFilters::default())`, `client.clear()`, and remove your saved cache key from NSH `Storage`. `client.clear()` does not clear `HttpCache`, which keeps cached HTTP response bodies in memory keyed only by URL.
 :::
 
 ## Next steps

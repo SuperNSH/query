@@ -71,17 +71,19 @@ pub fn Todos() -> impl IntoElement {
     let todos = use_query_with::<Vec<String>, String, _, _>(
         "todos",
         QueryOptions::new().stale_time(Duration::from_secs(30)),
-        |_| async { api::todos().await },
+        |_| async { Ok(vec!["Walk".to_owned()]) },
     );
     let add = use_mutation_with::<String, (), String, _, _>(
         MutationOptions::new().invalidates("todos"),
-        |title, _| async move { api::add(title).await },
+        |_title, _| async move { Ok(()) },
     );
     view()
         .child(text(move || format!("{} todos", todos.with(|t| t.map_or(0, Vec::len)))))
         .child(text("Add").on_press(move || add.mutate("Walk".to_owned())))
 }
 ```
+
+Replace the two closures with your HTTP client calls, converting non-OK HTTP statuses into `Err(...)` and checking the query signal between async steps.
 
 ## TSX
 
@@ -95,12 +97,20 @@ function Todos() {
   const queryClient = useQueryClient();
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: ({ signal }) => fetch("https://api.example.com/todos", { signal }).then((r) => r.json()),
+    queryFn: ({ signal }) =>
+      fetch("https://api.example.com/todos", { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      }),
     staleTime: 30_000,
   }));
   const add = createMutation<void, Error, string>(() => ({
     mutationFn: async (title) => {
-      await fetch("https://api.example.com/todos", { method: "POST", body: JSON.stringify({ title }) });
+      const r = await fetch("https://api.example.com/todos", {
+        method: "POST",
+        body: JSON.stringify({ title }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["todos"] }),
   }));

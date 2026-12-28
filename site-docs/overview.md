@@ -51,7 +51,7 @@ pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
 
 ## Platforms and install
 
-`nsh-query` contains no native module, so it runs on macOS, iOS, Android, Windows, Linux, and Web.
+`nsh-query` has no native module, so it runs on macOS, iOS, Android, Windows, Linux, and Web. These docs track `master`; install commands fetch `v0.5.0`, so newer fixes may be unreleased.
 
 :::tsx
 Runs unmodified `@tanstack/query-core` with an NSH adapter for signals, lifecycle focus, batching, and `Storage`. Add it from your app directory:
@@ -99,11 +99,11 @@ Call `online_manager().set_online(false)` from your connectivity listener, and r
 ## Key defaults
 
 :::tsx
-Queries default to a `0` ms `staleTime` (stale immediately) and a 5-minute `gcTime`.
+Default `staleTime` is `0` ms and `gcTime` is 5 minutes. Keys accept JSON values, and `PersistQueryClientProvider` restores saved state automatically.
 :::
 
 :::rust
-Queries default to a 60-second `stale_time` and a 5-minute `gc_time`. Pass `Duration::ZERO` to mark data stale immediately.
+Default `stale_time` is 60 seconds and `gc_time` is 5 minutes (`Duration::ZERO` for immediate staleness). Keys use string parts; `persist` restores manually via `restore_cache`.
 :::
 
 ## Next steps

@@ -23,6 +23,7 @@ kind: api
 | `QueryDiagnosticEntry` | type | `interface QueryDiagnosticEntry` | Diagnostic snapshot of a single cached query entry. |
 | `QueryDiagnostics` | type | `interface QueryDiagnostics` | Diagnostic snapshot of all queries and mutations in a `QueryClient`. |
 | `QueryErrorResetBoundary` | value | `function QueryErrorResetBoundary(props: QueryErrorResetBoundaryProps): JSX.Element` | Provides a boundary controller for resetting queries after an error. |
+| `QueryErrorResetBoundaryProps` | type | `interface QueryErrorResetBoundaryProps` | Props for `QueryErrorResetBoundary`. |
 | `QueryErrorResetValue` | type | `interface QueryErrorResetValue` | Controller returned by `useQueryErrorResetBoundary` to reset thrown query errors. |
 | `StoragePersisterOptions` | type | `type StoragePersisterOptions` | Options for `createStoragePersister`, omitting the NSH `Storage` binding. |
 | `UndefinedInitialDataOptions` | type | `type UndefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey extends QueryKey>` | Query options whose `initialData` may be undefined. |
@@ -230,7 +231,6 @@ Upstream re-exports from `@tanstack/query-persist-client-core` 5.107.1.
 - `PersistedQueryClientSaveOptions`
 - `Persister`
 - `Promisable`
-- `StoragePersisterOptions`
 - `experimental_createQueryPersister`
 - `persistQueryClient`
 - `persistQueryClientRestore`

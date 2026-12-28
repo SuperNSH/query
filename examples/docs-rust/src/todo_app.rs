@@ -3,7 +3,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, QueryOptions, query_client, use_mutation_with, use_query_with};
+use nsh_query::{
+    MutationOptions, QueryOptions, query_client, use_mutation_with_context, use_query_with,
+};
 
 #[derive(Clone, PartialEq)]
 pub struct Todo {
@@ -39,24 +41,30 @@ pub fn TodoApp() -> impl IntoElement {
 
     let add_store = store.clone();
     let add_id = next_id.clone();
-    let add = use_mutation_with::<String, Todo, String, _, _>(
+    let add = use_mutation_with_context::<String, Todo, String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |title: &String| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 let optimistic = Todo {
                     id: format!("temp-{title}"),
                     title: title.clone(),
                     done: false,
                 };
                 todos.set_data({
-                    let mut list = todos.data().unwrap_or_default();
+                    let mut list = previous.clone().unwrap_or_default();
                     list.insert(0, optimistic);
                     list
                 });
+                previous
             })
-            .on_error(move |_err: &String, _title: &String| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _title: &String, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |title, _signal| {
             let store = add_store.clone();
@@ -80,10 +88,11 @@ pub fn TodoApp() -> impl IntoElement {
     );
 
     let edit_store = store.clone();
-    let edit = use_mutation_with::<TodoEdit, (), String, _, _>(
+    let edit = use_mutation_with_context::<TodoEdit, (), String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |change: &TodoEdit| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     let mut next = old.cloned()?;
                     match change {
@@ -100,10 +109,15 @@ pub fn TodoApp() -> impl IntoElement {
                     }
                     Some(next)
                 });
+                previous
             })
-            .on_error(move |_err: &String, _change: &TodoEdit| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _change: &TodoEdit, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |change, _signal| {
             let store = edit_store.clone();
@@ -127,10 +141,11 @@ pub fn TodoApp() -> impl IntoElement {
     );
 
     let delete_store = store;
-    let remove = use_mutation_with::<String, (), String, _, _>(
+    let remove = use_mutation_with_context::<String, (), String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
             .on_mutate(move |id: &String| {
                 query_client().cancel("todos");
+                let previous = todos.data();
                 query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
                     Some(
                         old.cloned()
@@ -140,10 +155,15 @@ pub fn TodoApp() -> impl IntoElement {
                             .collect(),
                     )
                 });
+                previous
             })
-            .on_error(move |_err: &String, _id: &String| {
-                todos.rollback();
-            })
+            .on_error_ctx(
+                move |_err: &String, _id: &String, previous: &Option<Vec<Todo>>| {
+                    if let Some(previous) = previous {
+                        todos.set_data(previous.clone());
+                    }
+                },
+            )
             .on_settled(|_| query_client().invalidate("todos")),
         move |id, _signal| {
             let store = delete_store.clone();

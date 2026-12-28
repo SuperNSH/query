@@ -13,7 +13,7 @@
     "examples/docs-tsx/src/quick_start_fetch.tsx": "637b0bbc16e30cb411af0e4a97837fe71cfdb26492eb7c2c24eb6ecd3306db07"
   },
   "site-docs/guides/fetching-data.md": {
-    "src/query.rs": "a190f758ceb3ab0502a02b3e67e3bd124e79adc45ad4a04400f05d2f3282618d",
+    "src/query.rs": "01a6c43c7d9b86cc30fa22d0fae499c252a46d9ba24bed03c6ffb13f350cc78d",
     "src/client.rs": "be68b9cd61764d54fd10e84b7538fb64dc7a1ee5b018a82099dd6120849912fc",
     "src/status.rs": "d5bccdd45ad23918d517efab15f8da3b6938a439cbce7261e501e0a70a7d6d45",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385",
@@ -21,27 +21,27 @@
     "tsx/nsh.ts": "974bfac001cfc2b015e62cf4ab8ddac0f670e8a4435ae434cdba6bd07be621c0"
   },
   "site-docs/guides/errors.md": {
-    "src/options.rs": "c715c2965fdc49b311199803999bd0e316c36eae5f6f2b5f8678643ddc6a5f0e",
-    "src/query.rs": "a190f758ceb3ab0502a02b3e67e3bd124e79adc45ad4a04400f05d2f3282618d",
+    "src/options.rs": "c693f844123a4e13a0e6115eeb717f0bcf2d5c645360a48559052df025b01008",
+    "src/query.rs": "01a6c43c7d9b86cc30fa22d0fae499c252a46d9ba24bed03c6ffb13f350cc78d",
     "tsx/QueryErrorResetBoundary.ts": "794ae95e8b9b716aae70d2f03103757fe27b8d381cc8438966aa165d23d28eec",
     "tsx/errors.ts": "028de818271682b23179fa9bc75627fe53f35a6987a5807a1e611799d759702a",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/keep-data-fresh.md": {
-    "src/options.rs": "c715c2965fdc49b311199803999bd0e316c36eae5f6f2b5f8678643ddc6a5f0e",
-    "src/query.rs": "a190f758ceb3ab0502a02b3e67e3bd124e79adc45ad4a04400f05d2f3282618d",
+    "src/options.rs": "c693f844123a4e13a0e6115eeb717f0bcf2d5c645360a48559052df025b01008",
+    "src/query.rs": "01a6c43c7d9b86cc30fa22d0fae499c252a46d9ba24bed03c6ffb13f350cc78d",
     "src/managers.rs": "334650b725a2a910c780a75080ebb736fc1b705d672b86be979513ccc7eb250c",
     "tsx/focus.ts": "dce38b12b6e5c27c633fd185a2aaaa3012cd00232deca2442f204a70444cecd6",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/related-data.md": {
     "src/hooks.rs": "23a4115d940b76d7076a61a5c21078d059d63803599615263743d329e82e67d0",
-    "src/query.rs": "a190f758ceb3ab0502a02b3e67e3bd124e79adc45ad4a04400f05d2f3282618d",
+    "src/query.rs": "01a6c43c7d9b86cc30fa22d0fae499c252a46d9ba24bed03c6ffb13f350cc78d",
     "tsx/useQueries.ts": "1f6f1eebf68e4f1d6b1d1347b90fdec230209428ce6a7f5ab9706ae1aa2670d4",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/lists.md": {
-    "src/infinite.rs": "449cd085854dfbb101e22d546652367fb64adb481d9c4ae3f617ad1288a111ff",
+    "src/infinite.rs": "cbf233fda866a7e98995570b40c09f2fb1e61c530b9dc59ce7f5ffb85db3afeb",
     "tsx/useInfiniteQuery.ts": "1a5c428f21291973e6ba2d7209e9001503382e25c3bce7de158e446db8899c68"
   },
   "site-docs/guides/mutations.md": {
@@ -50,13 +50,13 @@
     "tsx/useMutation.ts": "8976afbdb7902480112fe357f2e8bbc686df39de8b27d0dcce0cbb1d223ed288"
   },
   "site-docs/guides/persistence.md": {
-    "src/persist.rs": "2b9ecd2ecd927040665dd0d86e343feb3544d447cbc842b3e890fd65f919e575",
+    "src/persist.rs": "49632b3c41b23dfc3f33b67cd81e12986dd1686a5818ab192deb0aa5d006a413",
     "src/managers.rs": "334650b725a2a910c780a75080ebb736fc1b705d672b86be979513ccc7eb250c",
     "tsx/persist.ts": "6d69a8bab8f705a56495cfd698f77a8b18634631700e410fc576195254502338"
   },
   "site-docs/guides/http-caching.md": {
-    "src/lib.rs": "ef75449a740fcb34d40083b47f969e27bf17c25ace78255f2af5d0fd590e59a0",
-    "src/query.rs": "a190f758ceb3ab0502a02b3e67e3bd124e79adc45ad4a04400f05d2f3282618d",
+    "src/lib.rs": "082dd574cfa657589974983b012168cbcc87e85a627a6827136a533fc706e222",
+    "src/query.rs": "01a6c43c7d9b86cc30fa22d0fae499c252a46d9ba24bed03c6ffb13f350cc78d",
     "Cargo.toml": "35d774cf72b7ec595e31e966ce33c5a48f87c289732df34b2aa20a7e17d8ed5c"
   },
   "site-docs/guides/troubleshooting.md": {
@@ -68,6 +68,6 @@
   },
   "site-docs/examples/basic.md": {
     "examples/docs-tsx/src/todo_app.tsx": "4186eea0d133784d7fb03336431e291f0f9f5682f14de52523a02355347286e2",
-    "examples/docs-rust/src/todo_app.rs": "8cdd4218e3591d2dc1842ef7058f29ccef71827b382fc056baa194a9f16c6dd5"
+    "examples/docs-rust/src/todo_app.rs": "7f491246818d20ae062112835e539058ff6a0f11fbe905c0b56124b28a03487e"
   }
 }

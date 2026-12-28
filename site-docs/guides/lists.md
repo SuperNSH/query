@@ -106,7 +106,9 @@ pub fn PagedFeed() -> impl IntoElement {
 You see loaded items above a button labeled `Load more`. While the next page loads, the label changes to `Loading more...`, then `End` once no cursor remains.
 
 :::tsx
-Pass `queryKey`, `initialPageParam`, `queryFn` (receiving `pageParam`, `direction`, and `signal`), and `getNextPageParam`. Add `getPreviousPageParam` for bidirectional scrolling. Check the [TSX API reference](/query/latest/docs/api/tsx/) for all options.
+Wrap your app root in `QueryClientProvider` before calling `createInfiniteQuery`.
+
+Pass `queryKey`, `initialPageParam`, `queryFn` (receiving `pageParam`, `direction`, and `signal`), and `getNextPageParam`. Add `getPreviousPageParam` for bidirectional scrolling. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/infinite-queries) for all options, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
 :::
 
 :::rust
@@ -139,10 +141,18 @@ Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded, overri
 
 ## Reload vs reset a feed
 
-Refetching reloads every page currently in memory in order, using each stored page parameter while existing pages stay visible until the new ones finish. Resetting drops all loaded pages and starts over from the initial parameter.
+Refetching reloads loaded pages while existing pages stay visible until the new ones finish. Resetting drops all loaded pages and starts over from the initial parameter.
+
+:::rust
+Refetching reloads every page currently in memory in order using each stored page parameter.
+:::
+
+:::tsx
+Refetching keeps only the first stored page parameter and recomputes the remaining parameters with `getNextPageParam` from the freshly fetched pages.
+:::
 
 > [!NOTE]
-> Once a page limit trims page 1, refetching reloads only the remaining stored page parameters. It will not bring back the newest items. Reset the feed when you want to restart from the top.
+> Once a page limit trims page 1, refetching will not bring back the newest items. Reset the feed when you want to restart from the top.
 
 ## Handle page errors without blocking the list
 
@@ -158,16 +168,17 @@ Check `is_fetch_next_page_error()` for next-page failures and `is_fetch_previous
 
 ## Keep previous page visible in paginated queries
 
-For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads. See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for a placeholder data example.
+For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads using placeholder data (`keepPreviousData` in TSX, `keep_previous_data` in Rust). See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the placeholder data pattern applied to an item view.
 
 ## Platform caveats
 
 :::rust
 - Stale pages older than the 60-second default `stale_time` reload on remount, return from background, and reconnect. Page loads pause while offline.
+- `use_infinite_query` has no reactive-key variant and ignores client default options.
 - `InfiniteQueryOptions` has no `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
 - Infinite entries use a fixed 300-second retention timer in the client.
 - `persist_to_storage` never persists infinite queries.
-- `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages. Use `QueryClient::ensure_infinite_query_data` to reuse cached pages when present.
+- `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages. `QueryClient::ensure_infinite_query_data` skips starting a fetch when pages are cached, but still waits for any in-flight fetch and returns `Err` if the last fetch failed even when pages are cached.
 :::
 
 :::tsx

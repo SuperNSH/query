@@ -12,12 +12,13 @@ Turn on the optional `http-cache` Cargo feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
+nsh-core = "0.11.1"
 nsh-query = { version = "0.5", features = ["http-cache"] }
 bytes = "1"
 gpui-query-http = "0.1"
 ```
 
-The feature re-exports `HttpBackend` and `HttpCache` from `nsh_query`. Add `bytes` and `gpui-query-http` directly because `nsh_query` does not re-export `Conditionals` or `BackendResponse`.
+The feature re-exports `HttpBackend` and `HttpCache` from `nsh_query`. Add `nsh-core` for element types, and add `bytes` and `gpui-query-http` directly because `nsh_query` does not re-export `Conditionals` or `BackendResponse`.
 
 ## Wrap your HTTP client with HttpCache
 
@@ -83,13 +84,19 @@ pub fn http_cached_text(cache: Rc<HttpCache<FakeBackend>>) -> impl IntoElement {
 }
 ```
 
-On screen, the component displays `cached response`. When the query fetches again, `HttpCache` checks cached freshness and passes `Conditionals` to your backend so it can send conditional request headers.
+On screen, the component displays `cached response`. Because `FakeBackend` returns empty headers (`Default::default()`), `gpui-query-http` maps the response to `NoCache` and stores nothing; in a real backend, return a `Cache-Control: max-age=...` header so `HttpCache` caches the body and passes `Conditionals` on later fetches. The sample also binds `_policy` without applying it, so `QueryOptions`'s 60-second default `stale_time` controls query freshness instead of response headers.
 
-`nsh-query` does not bundle an HTTP transport client. Implement `HttpBackend` around your app's HTTP client in production, and use a fake backend like `FakeBackend` in manual-clock tests.
+`nsh-query` does not bundle an HTTP transport client. Implement `HttpBackend` around your app's HTTP client in production.
+
+> [!WARNING]
+> Three `HttpCache` limits matter in real apps:
+> - `HttpCache::fetch` returns `Ok((body, NoCache, None))` for non-200 and non-304 HTTP statuses without exposing the status code. Do not blindly pass 404 or 500 bodies to `Fetched::with_policy`.
+> - Freshness checks call `std::time::SystemTime::now()`, so manual-clock tests do not control `HttpCache` expiry, and calling it on `wasm32-unknown-unknown` panics.
+> - `HttpCache` has no clear method, and `client.clear()` leaves cached HTTP bodies in memory keyed by URL.
 
 ## Drive query freshness from response headers
 
-`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), E>`. Return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy` so server cache headers replace the query's default `stale_time`.
+`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), E>`. To let response headers replace `stale_time` instead of ignoring `_policy`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`.
 
 Common options to pair with `HttpCache`:
 
@@ -100,7 +107,7 @@ Common options to pair with `HttpCache`:
 > [!NOTE]
 > `Fetched::with_policy` updates the entry's `CachePolicy` on success and applies to every observer sharing that key.
 
-Inspect full signatures for `HttpBackend`, `HttpCache`, `CachePolicy`, `Fetched`, and `use_query_with_policy` in the [Rust API reference](/query/latest/docs/api/rust/).
+`HttpBackend`, `HttpCache`, `CachePolicy`, and `Fetched` are upstream re-exports from `gpui-query-http` and `gpui-query`; the [Rust API reference](/query/latest/docs/api/rust/) lists their names and `nsh-query`'s `use_query_with_policy` signature.
 
 ## Next steps
 

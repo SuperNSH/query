@@ -61,7 +61,9 @@ pub fn LiveMetrics() -> impl IntoElement {
 You see `0 active` until the first load completes, then `42 active` (or the server count). Cached values stay visible while stale queries refresh in the background.
 
 :::tsx
-By default, `staleTime` is `0` ms, so data becomes stale immediately and refetches on mount or focus. Retention (`gcTime`) defaults to `300_000` ms (5 minutes). Check the [TSX API reference](/query/latest/docs/api/tsx/) for all options.
+Wrap your app root in `QueryClientProvider` before calling query hooks.
+
+By default, `staleTime` is `0` ms, so data becomes stale immediately and refetches on mount or focus. Retention (`gcTime`) defaults to `300_000` ms (5 minutes). See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/reference/useQuery) for all options, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
 :::
 
 :::rust
@@ -81,7 +83,7 @@ During a background refetch, existing data stays on screen and the previous erro
 
 Focus tracking follows the app lifecycle. Both `Active` and `Inactive` count as focused; only `Background` counts as unfocused. Returning from `Background` refetches stale queries by default.
 
-Reconnect refetching runs when connectivity changes from offline to online. Mount refetching reloads stale data when a screen opens, unless retry on mount is disabled after a previous error.
+Reconnect refetching runs when connectivity changes from offline to online. Mount refetching reloads stale data when a screen opens. When no data is cached after a previous error, disabling retry on mount skips the retry.
 
 :::tsx
 `QueryClientProvider` tracks focus on `focusManager` with reference counting, so unmounting one provider keeps focus tracking active while another remains mounted. Configure `refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`, and `retryOnMount` on query options.
@@ -100,7 +102,7 @@ Set `refetchInterval` to milliseconds or `(query) => number | false`. Set `refet
 :::
 
 :::rust
-Set `refetch_interval(Duration)` or `refetch_interval_fn(|| Option<Duration>)`. The callback runs after each fetch settles and stops permanently once it returns `None`. Set `refetch_interval_in_background(true)` to keep polling while backgrounded.
+Set `refetch_interval(Duration)` or `refetch_interval_fn(|| Option<Duration>)`. `refetch_interval_fn` runs in an independent timer loop starting at mount and then after each delay; it does not track other fetches, and signals read inside it are not reactive. Returning `None` ends polling permanently. Set `refetch_interval_in_background(true)` to keep polling while backgrounded.
 :::
 
 ## Seed cache with initial data
@@ -255,10 +257,10 @@ Call `QueryOptions::new().keep_previous_data()`, or use `QueryConfig::placeholde
 
 ## Keep object identity with structural sharing
 
-Structural sharing compares refreshed data against the cached value so unchanged fields do not wake UI bindings.
+Structural sharing compares refreshed data against the cached value to preserve object identity when values match.
 
 :::tsx
-Enabled by default via `replaceEqualDeep`.
+Enabled by default via `replaceEqualDeep`. The reactive grain is the result field (`data`, `isFetching`), not nested properties inside `data`—any change inside `data` wakes every binding that reads `data`.
 :::
 
 :::rust
@@ -274,7 +276,7 @@ Pass `clock: {}` and a mocked `network` map to `open("../App.tsx", ...)`. Wait f
 :::
 
 :::rust
-Add `nsh-testing` as a dev-dependency. Build an `EngineConfig` with `clock: Clock::manual(start_time)` and `Root::of::<YourScreen>()`, then start it with `Headless::start(config)`. Advance timers and poll async work with `app.run_for(Duration::from_millis(...))` and assert rendered output with `app.wait_for("text:...")`.
+Add `nsh-testing` and `nsh-engine` as dev-dependencies (`EngineConfig`, `Clock`, and `Root` come from `nsh-engine`). Build an `EngineConfig` with `clock: Clock::manual(start_time)` and `Root::of::<YourScreen>()`, then start it with `Headless::start(config)`. Advance timers and poll async work with `app.run_for(Duration::from_millis(...))` and assert rendered output with `app.wait_for("text:...")`.
 :::
 
 For retry timing, see [Retries and errors](/query/latest/docs/guides/errors/). To keep cached data across restarts, see [Persistence](/query/latest/docs/guides/persistence/).

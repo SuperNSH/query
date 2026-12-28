@@ -70,11 +70,11 @@ Wrap your app root in `QueryClientProvider` before calling any hook, or the hook
 
 Keys are readonly arrays of JSON values, and object key order does not matter. Prefix matching also works inside objects. Pass `exact: true` to target one key only.
 
-Wrap options in a function `() => ({ ... })` when a key depends on a signal or prop. Use `queryOptions` to share typed keys and fetchers across screens; here `todoListOptions` sets `staleTime: 30_000`. See the [TSX API reference](/query/latest/docs/api/tsx/) for `queryKeyHashFn` and `hashKey`.
+Wrap options in a function `() => ({ ... })` when a key depends on a signal or prop. Use `queryOptions` to share typed keys and fetchers across screens; here `todoListOptions` sets `staleTime: 30_000`. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-keys) for `queryKeyHashFn` and `hashKey`, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
 :::
 
 :::rust
-`QueryKey` holds ordered string parts built from `&str`, `String`, arrays, `Vec`, or `QueryKey::new`. Cache entries are separated by result and error type, so two queries with the same key and different types never share data.
+`QueryKey` holds ordered string parts built from `&str`, `String`, `[&str; N]`, `Vec`, or `QueryKey::new`. Cache entries are separated by result and error type, so two queries with the same key and different types never share data.
 
 Pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` to `client.invalidate_queries` to match one key only. Use `use_query_by` when a key depends on a reactive `Signal`, and call `hash_key` for logging. See the [Rust API reference](/query/latest/docs/api/rust/).
 :::
@@ -168,13 +168,11 @@ The screen shows `Loading...`, then switches to the user name or error text. Pre
 Attach extra request data with the `meta` option; it arrives on the fetcher context.
 
 :::tsx
-Each query fetcher checks `res.ok` and throws on non-OK HTTP statuses so the cache records an error instead of storing an error payload.
-
-Failed requests retry 3 times by default (about 7 seconds with exponential backoff) before showing an HTTP error. Check `isCancelledError(error)` when awaiting `client.query(options)`. See `QueryFunctionContext` in the [TSX API reference](/query/latest/docs/api/tsx/).
+Failed requests retry 3 times by default (about 7 seconds with exponential backoff) before showing an HTTP error. Check `isCancelledError(error)` when awaiting `client.query(options)`. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-functions) for `QueryFunctionContext`.
 :::
 
 :::rust
-`fetch_user` returns `Err("cancelled".to_owned())` if its signal is already cancelled. `QueryOptions::request` controls overlapping calls: `RequestPolicy::IgnoreWhileLoading` (default) drops duplicate refetches, while `RequestPolicy::LatestWins` cancels the older request. Changing a reactive key does not cancel the previous key automatically.
+`QueryOptions::request` controls overlapping calls: `RequestPolicy::IgnoreWhileLoading` (default) drops duplicate refetches, while `RequestPolicy::LatestWins` cancels the older request. Changing a reactive key does not cancel the previous key automatically.
 
 Both `client.cancel(prefix)` and `client.cancel_queries(key_or_str)` match by prefix. Pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` for an exact match.
 
@@ -270,7 +268,7 @@ Network status starts as online. Follow [Offline & persistence](/query/latest/do
 :::tsx
 Read `isPending`, `isError`, `isPaused`, and `isRefetching` on the query object inside your view. Do not destructure them at the top of the component, because that reads them once and stops updates.
 
-Do not pass `suspense: true`; Native Shell has no Suspense boundary. See `QueryObserverResult` in the [TSX API reference](/query/latest/docs/api/tsx/).
+Do not pass `suspense: true`; Native Shell has no Suspense boundary. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/reference/useQuery) for `QueryObserverResult` fields.
 :::
 
 :::rust

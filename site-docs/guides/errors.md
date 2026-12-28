@@ -90,9 +90,11 @@ While retries run on a first load, the query remains pending. The failure counte
 Both callbacks receive the number of failures before the current attempt (`0` on the first failure) and the error value.
 
 :::tsx
+Wrap your app root in `QueryClientProvider` before calling query hooks.
+
 Queries retry 3 times (4 total attempts) by default with delay `Math.min(1000 * 2 ** failureCount, 30_000)`. Mutations and `client.query` do not retry by default.
 
-Pass `retry: false`, a number, or `(failureCount, error) => boolean` on the query options. Pass a millisecond number or `(attemptIndex, error) => number` to `retryDelay`. See the [TSX API reference](/query/latest/docs/api/tsx/).
+Pass `retry: false`, a number, or `(failureCount, error) => boolean` on the query options. Pass a millisecond number or `(attemptIndex, error) => number` to `retryDelay`. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-retries) for retry options, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
 :::
 
 :::rust
@@ -131,20 +133,7 @@ function UserPanel() {
     throwOnError: true,
   }));
 
-  return (
-    <View>
-      {user.isError ? (
-        <View class="gap-2">
-          <Text>{user.error.message}</Text>
-          <Text role="button" onPress={() => void user.refetch()}>
-            Retry
-          </Text>
-        </View>
-      ) : (
-        <Text>{user.data?.name ?? "Loading..."}</Text>
-      )}
-    </View>
-  );
+  return <Text>{user.data?.name ?? "Loading..."}</Text>;
 }
 
 function RetryButton(props: { reset: () => void }) {
@@ -221,14 +210,10 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 
 When the request fails, the fallback displays `Failed: <message>` and a `Try again` button. Pressing `Try again` resets the query error state and the boundary so the screen retries and renders the loaded profile on success.
 
-Always reset the query error boundary before resetting the view boundary, or the previous error can re-throw immediately.
+Call `boundary.reset()` before resetting the view boundary in the fallback button. With default retry-on-mount, remounting refetches and reports pending; with `retryOnMount: false`, the error effect runs again once reset clears.
 
 :::tsx
-Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>` and set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`. Predicate functions receive `(error, query)` on queries and `(error)` on mutations. `useMutation` does not read `useQueryErrorResetBoundary()`.
-:::
-
-:::tsx
-With `throwOnError: true`, errors throw directly to the surrounding `ErrorBoundary`, which renders `RetryButton` and resets both boundaries on press. The inline `user.isError` branch in `UserPanel` is only reached when `throwOnError` is `false`.
+Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>` and set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`. Predicate functions receive `(error, query)` on queries and `(error)` on mutations. `useMutation` does not read `useQueryErrorResetBoundary()`. With `throwOnError: true`, errors throw directly to the surrounding `ErrorBoundary`, which renders `RetryButton` and resets both boundaries on press.
 :::
 
 :::rust
