@@ -156,7 +156,7 @@ function firstParagraph(lines: string[]): string {
     }
     paragraph.push(line);
   }
-  return compact(paragraph.join(" "));
+  return compact(paragraph.join(" ")).replace(/\[`([^`]+)`\]/g, "`$1`");
 }
 
 function bracketDelta(text: string): number {
@@ -313,6 +313,7 @@ function findRustFnEnd(src: string, start: number): number {
 
 function formatRustFnSignature(raw: string): string {
   const tightened = tightenSignature(raw)
+    .replace(/\bcrate::(?:[a-z0-9_]+::)*/g, "")
     .replace(/\|/g, "\\|")
     .replace(/,\s*$/, "")
     .replace(/\s+where$/, "")
@@ -662,24 +663,42 @@ function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): s
 
     for (const section of detailSections) {
       if (section.fields.length > 0) {
+        const hasSummary = section.fields.some((f) => f.summary || f.cfg);
         lines.push(`### \`${section.typeName}\` fields`);
         lines.push("");
-        lines.push("| Field | Type | Summary |");
-        lines.push("|---|---|---|");
-        for (const field of section.fields) {
-          const featureNote = field.cfg ? ` (${field.cfg.replace(/#/g, "")})` : "";
-          lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary}${featureNote} |`);
+        if (hasSummary) {
+          lines.push("| Field | Type | Summary |");
+          lines.push("|---|---|---|");
+          for (const field of section.fields) {
+            const featureNote = field.cfg ? ` (${field.cfg.replace(/#/g, "")})` : "";
+            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary}${featureNote} |`);
+          }
+        } else {
+          lines.push("| Field | Type |");
+          lines.push("|---|---|");
+          for (const field of section.fields) {
+            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} |`);
+          }
         }
         lines.push("");
       }
       if (section.variants.length > 0) {
+        const hasSummary = section.variants.some((v) => v.summary || v.cfg);
         lines.push(`### \`${section.typeName}\` variants`);
         lines.push("");
-        lines.push("| Variant | Summary |");
-        lines.push("|---|---|");
-        for (const variant of section.variants) {
-          const featureNote = variant.cfg ? ` (${variant.cfg.replace(/#/g, "")})` : "";
-          lines.push(`| ${formatCodeSpan(variant.signature)} | ${variant.summary}${featureNote} |`);
+        if (hasSummary) {
+          lines.push("| Variant | Summary |");
+          lines.push("|---|---|");
+          for (const variant of section.variants) {
+            const featureNote = variant.cfg ? ` (${variant.cfg.replace(/#/g, "")})` : "";
+            lines.push(`| ${formatCodeSpan(variant.signature)} | ${variant.summary}${featureNote} |`);
+          }
+        } else {
+          lines.push("| Variant |");
+          lines.push("|---|");
+          for (const variant of section.variants) {
+            lines.push(`| ${formatCodeSpan(variant.signature)} |`);
+          }
         }
         lines.push("");
       }
@@ -1270,12 +1289,21 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     if (entry.kind === "type") {
       const fields = findTsxTypeFields(entry.source, entry.name);
       if (fields.length > 0) {
+        const hasSummary = fields.some((f) => f.summary);
         lines.push(`### \`${entry.name}\` fields`);
         lines.push("");
-        lines.push("| Field | Type | Summary |");
-        lines.push("|---|---|---|");
-        for (const field of fields) {
-          lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary} |`);
+        if (hasSummary) {
+          lines.push("| Field | Type | Summary |");
+          lines.push("|---|---|---|");
+          for (const field of fields) {
+            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary} |`);
+          }
+        } else {
+          lines.push("| Field | Type |");
+          lines.push("|---|---|");
+          for (const field of fields) {
+            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} |`);
+          }
         }
         lines.push("");
       }

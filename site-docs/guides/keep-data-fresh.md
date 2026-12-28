@@ -279,4 +279,4 @@ Pass `clock: {}` and a mocked `network` map to `open("../App.tsx", ...)`. Wait f
 Add `nsh-testing` and `nsh-engine` as dev-dependencies (`EngineConfig`, `Clock`, and `Root` come from `nsh-engine`). Build an `EngineConfig` with `clock: Clock::manual(start_time)` and `Root::of::<YourScreen>()`, then start it with `Headless::start(config)`. Advance timers and poll async work with `app.run_for(Duration::from_millis(...))` and assert rendered output with `app.wait_for("text:...")`.
 :::
 
-For retry timing, see [Retries and errors](/query/latest/docs/guides/errors/). To keep cached data across restarts, see [Persistence](/query/latest/docs/guides/persistence/).
+For retry timing, see [Retries and errors](/query/latest/docs/guides/errors/). To keep cached data across restarts, see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).

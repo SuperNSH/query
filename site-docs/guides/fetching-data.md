@@ -263,7 +263,7 @@ The screen shows `Loading...` at first, or `Waiting for network...` when paused 
 > [!NOTE]
 > Components run once on Native Shell. Branch inside the returned view instead of returning early before reading query state, or the screen stays stuck on the first state.
 
-Network status starts as online. Follow [Offline & persistence](/query/latest/docs/guides/persistence/) to wire `network().online` into the online manager so the paused state triggers when connectivity drops.
+Network status starts as online. Follow [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to wire `network().online` into the online manager so the paused state triggers when connectivity drops.
 
 :::tsx
 Read `isPending`, `isError`, `isPaused`, and `isRefetching` on the query object inside your view. Do not destructure them at the top of the component, because that reads them once and stops updates.

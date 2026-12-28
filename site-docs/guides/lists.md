@@ -182,7 +182,7 @@ For page-numbered queries instead of infinite feeds, keep the previous page visi
 :::
 
 :::tsx
-Infinite queries support the full observer options, including `staleTime`, `gcTime`, and `enabled`, and dehydrate like regular queries. See [Persistence](/query/latest/docs/guides/persistence/) to save feeds across restarts.
+Infinite queries support the full observer options, including `staleTime`, `gcTime`, and `enabled`, and dehydrate like regular queries. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to save feeds across restarts.
 :::
 
 ## Next steps

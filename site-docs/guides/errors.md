@@ -225,6 +225,6 @@ Call `.throw_on_error()` on `QueryConfig<T, E>` or `MutationOptions<V, T, E, C>`
 
 ## Next steps
 
-- Learn how queries handle offline pauses in [Offline & persistence](/query/latest/docs/guides/persistence/).
+- Learn how queries handle offline pauses in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 - Check common error codes and traps in [Troubleshooting](/query/latest/docs/guides/troubleshooting/).
 - Review fetching and cancellation in [Fetching data](/query/latest/docs/guides/fetching-data/).

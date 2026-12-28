@@ -61,85 +61,85 @@ kind: api
 
 ### `HydrationBoundaryProps` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `state?` | `DehydratedState \| null` |  |
-| `options?` | `HydrateOptions` |  |
-| `children?` | `JSX.Element` |  |
+| Field | Type |
+|---|---|
+| `state?` | `DehydratedState \| null` |
+| `options?` | `HydrateOptions` |
+| `children?` | `JSX.Element` |
 
 ### `MutationDiagnosticEntry` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `mutationId` | `number` |  |
-| `mutationKey` | `readonly unknown[] \| undefined` |  |
-| `status` | `string` |  |
-| `failureCount` | `number` |  |
+| Field | Type |
+|---|---|
+| `mutationId` | `number` |
+| `mutationKey` | `readonly unknown[] \| undefined` |
+| `status` | `string` |
+| `failureCount` | `number` |
 
 ### `MutationStateOptions` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `filters?` | `MutationFilters` |  |
-| `select?` | `(mutation: Mutation<any, any, any, any>) => TResult` |  |
+| Field | Type |
+|---|---|
+| `filters?` | `MutationFilters` |
+| `select?` | `(mutation: Mutation<any, any, any, any>) => TResult` |
 
 ### `PersistQueryClientProviderProps` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `client` | `QueryClient` |  |
-| `persistOptions` | `Omit<PersistQueryClientOptions, "queryClient">` |  |
-| `onSuccess?` | `() => unknown` |  |
-| `onError?` | `(error: unknown) => unknown` |  |
-| `children?` | `JSX.Element` |  |
+| Field | Type |
+|---|---|
+| `client` | `QueryClient` |
+| `persistOptions` | `Omit<PersistQueryClientOptions, "queryClient">` |
+| `onSuccess?` | `() => unknown` |
+| `onError?` | `(error: unknown) => unknown` |
+| `children?` | `JSX.Element` |
 
 ### `QueryClientProviderProps` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `client` | `QueryClient` |  |
-| `children?` | `JSX.Element` |  |
+| Field | Type |
+|---|---|
+| `client` | `QueryClient` |
+| `children?` | `JSX.Element` |
 
 ### `QueryDiagnosticEntry` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `queryHash` | `string` |  |
-| `queryKey` | `readonly unknown[]` |  |
-| `status` | `string` |  |
-| `fetchStatus` | `string` |  |
-| `observers` | `number` |  |
-| `stale` | `boolean` |  |
-| `dataUpdatedAt` | `number` |  |
-| `failureCount` | `number` |  |
+| Field | Type |
+|---|---|
+| `queryHash` | `string` |
+| `queryKey` | `readonly unknown[]` |
+| `status` | `string` |
+| `fetchStatus` | `string` |
+| `observers` | `number` |
+| `stale` | `boolean` |
+| `dataUpdatedAt` | `number` |
+| `failureCount` | `number` |
 
 ### `QueryDiagnostics` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `queries` | `QueryDiagnosticEntry[]` |  |
-| `mutations` | `MutationDiagnosticEntry[]` |  |
+| Field | Type |
+|---|---|
+| `queries` | `QueryDiagnosticEntry[]` |
+| `mutations` | `MutationDiagnosticEntry[]` |
 
 ### `QueryErrorResetBoundaryProps` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `children?` | `JSX.Element` |  |
+| Field | Type |
+|---|---|
+| `children?` | `JSX.Element` |
 
 ### `QueryErrorResetValue` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `isReset` | `(): boolean` |  |
-| `reset` | `(): void` |  |
-| `clearReset` | `(): void` |  |
+| Field | Type |
+|---|---|
+| `isReset` | `(): boolean` |
+| `reset` | `(): void` |
+| `clearReset` | `(): void` |
 
 ### `UseQueriesOptions` fields
 
-| Field | Type | Summary |
-|---|---|---|
-| `queries` | `readonly [...T]` |  |
-| `combine?` | `(results: QueriesResults<T>) => TCombinedResult` |  |
+| Field | Type |
+|---|---|
+| `queries` | `readonly [...T]` |
+| `combine?` | `(results: QueriesResults<T>) => TCombinedResult` |
 
 ### `errorCodes` values
 
