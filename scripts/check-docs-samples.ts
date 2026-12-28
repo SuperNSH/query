@@ -64,29 +64,61 @@ interface FenceInfo {
   char: "`" | "~";
   len: number;
   lang: string;
+  quoteDepth: number;
+}
+
+interface ExpectedSample {
+  spec: string;
+  expectedLang?: "tsx" | "rust";
 }
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function expectedLangForSpec(spec: string): "tsx" | "rust" | null {
+  const filePart = spec.split("#")[0].trim().toLowerCase();
+  if (filePart.endsWith(".tsx") || filePart.endsWith(".ts")) return "tsx";
+  if (filePart.endsWith(".rs")) return "rust";
+  return null;
+}
+
+function normalizeFenceLang(lang: string): "tsx" | "rust" | null {
+  if (lang === "tsx" || lang === "ts" || lang === "typescript") return "tsx";
+  if (lang === "rust" || lang === "rs") return "rust";
+  return null;
+}
+
+function stripQuotePrefix(line: string, quoteDepth: number): string {
+  let out = line;
+  for (let i = 0; i < quoteDepth; i += 1) {
+    const next = out.replace(/^\s*>\s?/, "");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
 function parseOpeningFence(line: string): FenceInfo | null {
-  const match = line.match(/^\s*(`{3,}|~{3,})([^\n]*)$/);
+  const match = line.match(/^(\s*(?:>\s*)*)(`{3,}|~{3,})([^\n]*)$/);
   if (!match) return null;
-  const marker = match[1];
-  const rest = match[2];
+  const prefix = match[1];
+  const marker = match[2];
+  const rest = match[3];
   if (marker[0] === "`" && rest.includes("`")) return null;
   const langToken = rest.trim().split(/\s+/)[0] ?? "";
   return {
     char: marker[0] as "`" | "~",
     len: marker.length,
     lang: langToken.toLowerCase(),
+    quoteDepth: (prefix.match(/>/g) ?? []).length,
   };
 }
 
 function isClosingFence(line: string, open: FenceInfo): boolean {
   const escapedChar = escapeRegExp(open.char);
-  return new RegExp(`^\\s*${escapedChar}{${open.len},}\\s*$`).test(line);
+  const candidate = open.quoteDepth > 0 ? stripQuotePrefix(line, open.quoteDepth) : line;
+  return new RegExp(`^\\s*${escapedChar}{${open.len},}\\s*$`).test(candidate);
 }
 
 function listMarkdown(dir: string): string[] {
@@ -114,8 +146,8 @@ function readSource(spec: string, errors: string[], where: string): string | nul
   const region = rawRegion?.trim();
   if (!region) return normalize(raw);
   const escaped = escapeRegExp(region);
-  const startRe = new RegExp(`^\\s*//\\s*#region\\s+${escaped}\\s*$`, "m");
-  const endRe = new RegExp(`^\\s*//\\s*#endregion\\s+${escaped}\\s*$`, "m");
+  const startRe = new RegExp(`^[ \\t]*//\\s*#region\\s+${escaped}\\s*$`, "m");
+  const endRe = new RegExp(`^[ \\t]*//\\s*#endregion\\s+${escaped}\\s*$`, "m");
   const start = raw.search(startRe);
   if (start === -1) {
     errors.push(`${where}: missing region "${region}" in "${relPath.trim()}"`);
@@ -150,7 +182,7 @@ let checkedBlocks = 0;
 for (const file of listMarkdown(docsRoot)) {
   const rel = relative(root, file);
   const lines = readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
-  let expectedQueue: string[] = [];
+  let expectedQueue: ExpectedSample[] = [];
   let antiPatternPending = false;
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -169,7 +201,19 @@ for (const file of listMarkdown(docsRoot)) {
         errors.push(`${rel}:${i + 1}: cannot combine <!-- anti-pattern --> with sample-pair marker`);
         antiPatternPending = false;
       }
-      expectedQueue.push(pairMatch[1].trim(), pairMatch[2].trim());
+      const firstSpec = pairMatch[1].trim();
+      const secondSpec = pairMatch[2].trim();
+      const firstLang = expectedLangForSpec(firstSpec);
+      const secondLang = expectedLangForSpec(secondSpec);
+      if (!firstLang || !secondLang || firstLang === secondLang) {
+        errors.push(
+          `${rel}:${i + 1}: <!-- sample-pair --> must pair one .ts/.tsx file and one .rs file (got "${firstSpec}" | "${secondSpec}")`,
+        );
+      }
+      expectedQueue.push(
+        { spec: firstSpec, expectedLang: firstLang ?? undefined },
+        { spec: secondSpec, expectedLang: secondLang ?? undefined },
+      );
       continue;
     }
     const singleMatch = line.match(/^<!--\s*sample:\s*([^>]+?)\s*-->\s*$/);
@@ -178,7 +222,7 @@ for (const file of listMarkdown(docsRoot)) {
         errors.push(`${rel}:${i + 1}: cannot combine <!-- anti-pattern --> with sample marker`);
         antiPatternPending = false;
       }
-      expectedQueue.push(singleMatch[1].trim());
+      expectedQueue.push({ spec: singleMatch[1].trim() });
       continue;
     }
     const openFence = parseOpeningFence(line);
@@ -188,7 +232,8 @@ for (const file of listMarkdown(docsRoot)) {
       const bodyLines: string[] = [];
       i += 1;
       while (i < lines.length && !isClosingFence(lines[i], openFence)) {
-        bodyLines.push(lines[i]);
+        const bodyLine = openFence.quoteDepth > 0 ? stripQuotePrefix(lines[i], openFence.quoteDepth) : lines[i];
+        bodyLines.push(bodyLine);
         i += 1;
       }
       if (antiPatternPending) {
@@ -200,7 +245,9 @@ for (const file of listMarkdown(docsRoot)) {
       }
       if (!CODE_LANGS.has(lang)) {
         if (expectedQueue.length > 0) {
-          errors.push(`${rel}:${startLine}: sample marker(s) followed by non-target ${lang || "plain"} fence: ${expectedQueue.join(", ")}`);
+          errors.push(
+            `${rel}:${startLine}: sample marker(s) followed by non-target ${lang || "plain"} fence: ${expectedQueue.map((e) => e.spec).join(", ")}`,
+          );
           expectedQueue = [];
         }
         if (lang === "text") {
@@ -217,13 +264,18 @@ for (const file of listMarkdown(docsRoot)) {
         errors.push(`${rel}:${startLine}: ${lang} code block has no <!-- sample: ... --> or <!-- sample-pair: ... --> marker`);
         continue;
       }
-      const spec = expectedQueue.shift()!;
-      const expected = readSource(spec, errors, `${rel}:${startLine}`);
+      const entry = expectedQueue.shift()!;
+      if (entry.expectedLang && normalizeFenceLang(lang) !== entry.expectedLang) {
+        errors.push(
+          `${rel}:${startLine}: sample-pair expected "${entry.expectedLang}" fence for "${entry.spec}", got "${lang}"`,
+        );
+      }
+      const expected = readSource(entry.spec, errors, `${rel}:${startLine}`);
       if (expected === null) continue;
       const actual = normalize(bodyLines.join("\n"));
       checkedBlocks += 1;
       if (actual !== expected) {
-        errors.push(`${rel}:${startLine}: code block differs from "${spec}"`);
+        errors.push(`${rel}:${startLine}: code block differs from "${entry.spec}"`);
       }
       continue;
     }
@@ -233,7 +285,9 @@ for (const file of listMarkdown(docsRoot)) {
         antiPatternPending = false;
       }
       if (expectedQueue.length > 0) {
-        errors.push(`${rel}:${i + 1}: unused sample marker before non-code line: ${expectedQueue.join(", ")}`);
+        errors.push(
+          `${rel}:${i + 1}: unused sample marker before non-code line: ${expectedQueue.map((e) => e.spec).join(", ")}`,
+        );
         expectedQueue = [];
       }
     }
@@ -242,7 +296,7 @@ for (const file of listMarkdown(docsRoot)) {
     errors.push(`${rel}: trailing unused <!-- anti-pattern --> marker`);
   }
   if (expectedQueue.length > 0) {
-    errors.push(`${rel}: trailing unused sample marker(s): ${expectedQueue.join(", ")}`);
+    errors.push(`${rel}: trailing unused sample marker(s): ${expectedQueue.map((e) => e.spec).join(", ")}`);
   }
 }
 

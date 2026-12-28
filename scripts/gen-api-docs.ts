@@ -34,6 +34,30 @@ interface RustMethod {
   cfg?: string;
 }
 
+interface RustField {
+  name: string;
+  type: string;
+  summary: string;
+  cfg?: string;
+}
+
+interface RustVariant {
+  signature: string;
+  summary: string;
+  cfg?: string;
+}
+
+interface TsxField {
+  name: string;
+  type: string;
+  summary: string;
+}
+
+interface TsxConstEntry {
+  key: string;
+  value: string;
+}
+
 interface TsxGroup {
   source: string;
   names: string[];
@@ -334,6 +358,174 @@ function findRustDecl(moduleName: string, name: string): RustDecl | null {
   return null;
 }
 
+function findMatchingBrace(src: string, openIdx: number, allowSingleQuote = true): number {
+  let depth = 0;
+  for (let i = openIdx; i < src.length; i += 1) {
+    const skipped = skipStringOrComment(src, i, allowSingleQuote);
+    if (skipped !== -1) {
+      i = skipped;
+      continue;
+    }
+    const ch = src[i];
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function splitTopLevelRanges(
+  src: string,
+  start: number,
+  end: number,
+  separators: Set<string>,
+  allowSingleQuote = true,
+): Array<{ start: number; end: number }> {
+  const ranges: Array<{ start: number; end: number }> = [];
+  let parens = 0;
+  let braces = 0;
+  let brackets = 0;
+  let angles = 0;
+  let segStart = start;
+
+  for (let i = start; i < end; i += 1) {
+    const skipped = skipStringOrComment(src, i, allowSingleQuote);
+    if (skipped !== -1) {
+      i = Math.min(skipped, end - 1);
+      continue;
+    }
+    const ch = src[i];
+    if (ch === "(") parens += 1;
+    else if (ch === ")") parens = Math.max(0, parens - 1);
+    else if (ch === "{") braces += 1;
+    else if (ch === "}") braces = Math.max(0, braces - 1);
+    else if (ch === "[") brackets += 1;
+    else if (ch === "]") brackets = Math.max(0, brackets - 1);
+    else if (ch === "<") angles += 1;
+    else if (ch === ">" && src[i - 1] !== "=") angles = Math.max(0, angles - 1);
+    else if (parens === 0 && braces === 0 && brackets === 0 && angles === 0 && separators.has(ch)) {
+      ranges.push({ start: segStart, end: i });
+      segStart = i + 1;
+    }
+  }
+  if (segStart < end) ranges.push({ start: segStart, end });
+  return ranges;
+}
+
+function skipLeadingTrivia(src: string, start: number, end: number, isRust: boolean): number {
+  let i = start;
+  while (i < end) {
+    if (/\s/.test(src[i])) {
+      i += 1;
+      continue;
+    }
+    if (src[i] === "/" && (src[i + 1] === "/" || src[i + 1] === "*")) {
+      i = Math.min(skipStringOrComment(src, i, !isRust), end - 1) + 1;
+      continue;
+    }
+    if (isRust && src[i] === "#" && src[i + 1] === "[") {
+      let depth = 1;
+      let j = i + 2;
+      while (j < end && depth > 0) {
+        const skipped = skipStringOrComment(src, j, false);
+        if (skipped !== -1) {
+          j = skipped + 1;
+          continue;
+        }
+        if (src[j] === "[") depth += 1;
+        else if (src[j] === "]") depth -= 1;
+        j += 1;
+      }
+      i = j;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function findRustStructFields(moduleName: string, typeName: string): RustField[] {
+  const file = join(root, `src/${moduleName}.rs`);
+  if (!existsSync(file)) return [];
+  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const escaped = escapeRegExp(typeName);
+  const structMatch = src.match(new RegExp(`^pub\\s+struct\\s+${escaped}\\b`, "m"));
+  if (!structMatch || structMatch.index === undefined) return [];
+
+  let openIdx = structMatch.index + structMatch[0].length;
+  while (openIdx < src.length) {
+    const skipped = skipStringOrComment(src, openIdx, false);
+    if (skipped !== -1) {
+      openIdx = skipped + 1;
+      continue;
+    }
+    const ch = src[openIdx];
+    if (ch === "{") break;
+    if (ch === ";" || ch === "(") return [];
+    openIdx += 1;
+  }
+  if (src[openIdx] !== "{") return [];
+  const closeIdx = findMatchingBrace(src, openIdx, false);
+  if (closeIdx === -1) return [];
+
+  const fields: RustField[] = [];
+  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]), false)) {
+    const declStart = skipLeadingTrivia(src, range.start, range.end, true);
+    if (declStart >= range.end) continue;
+    const raw = src.slice(declStart, range.end).trim();
+    const match = raw.match(/^pub\s+([a-z_][a-z0-9_]*)\s*:\s*([\s\S]+)$/);
+    if (!match) continue;
+    fields.push({
+      name: match[1],
+      type: compact(tightenSignature(match[2])),
+      summary: extractRustDoc(src, declStart),
+      cfg: extractRustCfg(src, declStart),
+    });
+  }
+  return fields;
+}
+
+function findRustEnumVariants(moduleName: string, typeName: string): RustVariant[] {
+  const file = join(root, `src/${moduleName}.rs`);
+  if (!existsSync(file)) return [];
+  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const escaped = escapeRegExp(typeName);
+  const enumMatch = src.match(new RegExp(`^pub\\s+enum\\s+${escaped}\\b`, "m"));
+  if (!enumMatch || enumMatch.index === undefined) return [];
+
+  let openIdx = enumMatch.index + enumMatch[0].length;
+  while (openIdx < src.length) {
+    const skipped = skipStringOrComment(src, openIdx, false);
+    if (skipped !== -1) {
+      openIdx = skipped + 1;
+      continue;
+    }
+    const ch = src[openIdx];
+    if (ch === "{") break;
+    if (ch === ";") return [];
+    openIdx += 1;
+  }
+  if (src[openIdx] !== "{") return [];
+  const closeIdx = findMatchingBrace(src, openIdx, false);
+  if (closeIdx === -1) return [];
+
+  const variants: RustVariant[] = [];
+  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]), false)) {
+    const declStart = skipLeadingTrivia(src, range.start, range.end, true);
+    if (declStart >= range.end) continue;
+    const raw = src.slice(declStart, range.end).trim();
+    if (!raw || !/^[A-Za-z_][A-Za-z0-9_]*/.test(raw)) continue;
+    variants.push({
+      signature: compact(tightenSignature(raw)),
+      summary: extractRustDoc(src, declStart),
+      cfg: extractRustCfg(src, declStart),
+    });
+  }
+  return variants;
+}
+
 function findRustMethods(moduleName: string, typeName: string): RustMethod[] {
   const file = join(root, `src/${moduleName}.rs`);
   if (!existsSync(file)) return [];
@@ -442,7 +634,12 @@ function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): s
       continue;
     }
 
-    const methodSections: Array<{ typeName: string; methods: RustMethod[] }> = [];
+    const detailSections: Array<{
+      typeName: string;
+      fields: RustField[];
+      variants: RustVariant[];
+      methods: RustMethod[];
+    }> = [];
     lines.push("| Export | Kind | Signature | Summary |");
     lines.push("|---|---|---|---|");
     for (const name of group.names) {
@@ -453,24 +650,50 @@ function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): s
       }
       lines.push(`| \`${name}\` | ${decl.kind} | ${formatCodeSpan(decl.signature)} | ${decl.summary} |`);
       if (decl.kind === "struct" || decl.kind === "enum") {
+        const fields = decl.kind === "struct" ? findRustStructFields(group.module, name) : [];
+        const variants = decl.kind === "enum" ? findRustEnumVariants(group.module, name) : [];
         const methods = findRustMethodsAcrossSrc(name, group.module);
-        if (methods.length > 0) {
-          methodSections.push({ typeName: name, methods });
+        if (fields.length > 0 || variants.length > 0 || methods.length > 0) {
+          detailSections.push({ typeName: name, fields, variants, methods });
         }
       }
     }
     lines.push("");
 
-    for (const section of methodSections) {
-      lines.push(`### \`${section.typeName}\` methods`);
-      lines.push("");
-      lines.push("| Method | Signature | Summary |");
-      lines.push("|---|---|---|");
-      for (const method of section.methods) {
-        const featureNote = method.cfg ? ` (${method.cfg.replace(/#/g, "")})` : "";
-        lines.push(`| \`${method.name}\` | ${formatCodeSpan(method.signature)} | ${method.summary}${featureNote} |`);
+    for (const section of detailSections) {
+      if (section.fields.length > 0) {
+        lines.push(`### \`${section.typeName}\` fields`);
+        lines.push("");
+        lines.push("| Field | Type | Summary |");
+        lines.push("|---|---|---|");
+        for (const field of section.fields) {
+          const featureNote = field.cfg ? ` (${field.cfg.replace(/#/g, "")})` : "";
+          lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary}${featureNote} |`);
+        }
+        lines.push("");
       }
-      lines.push("");
+      if (section.variants.length > 0) {
+        lines.push(`### \`${section.typeName}\` variants`);
+        lines.push("");
+        lines.push("| Variant | Summary |");
+        lines.push("|---|---|");
+        for (const variant of section.variants) {
+          const featureNote = variant.cfg ? ` (${variant.cfg.replace(/#/g, "")})` : "";
+          lines.push(`| ${formatCodeSpan(variant.signature)} | ${variant.summary}${featureNote} |`);
+        }
+        lines.push("");
+      }
+      if (section.methods.length > 0) {
+        lines.push(`### \`${section.typeName}\` methods`);
+        lines.push("");
+        lines.push("| Method | Signature | Summary |");
+        lines.push("|---|---|---|");
+        for (const method of section.methods) {
+          const featureNote = method.cfg ? ` (${method.cfg.replace(/#/g, "")})` : "";
+          lines.push(`| \`${method.name}\` | ${formatCodeSpan(method.signature)} | ${method.summary}${featureNote} |`);
+        }
+        lines.push("");
+      }
     }
   }
 
@@ -779,9 +1002,111 @@ function splitTypeParams(rawParams: string): string[] {
   return parts;
 }
 
-function findTsxExportInfo(relModule: string, name: string): TsxExportInfo {
+function resolveTsxModuleFile(relModule: string): string {
   const base = relModule.replace(/^\.\//, "");
-  const file = join(root, "tsx", base.endsWith(".ts") ? base : `${base}.ts`);
+  return join(root, "tsx", base.endsWith(".ts") ? base : `${base}.ts`);
+}
+
+function findTsxTypeFields(relModule: string, name: string): TsxField[] {
+  const file = resolveTsxModuleFile(relModule);
+  if (!existsSync(file)) return [];
+  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const escaped = escapeRegExp(name);
+
+  let openIdx = -1;
+  const ifaceMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?interface\\s+${escaped}\\b`, "m"));
+  if (ifaceMatch && ifaceMatch.index !== undefined) {
+    let i = ifaceMatch.index + ifaceMatch[0].length;
+    while (i < src.length && /\s/.test(src[i])) i += 1;
+    if (src[i] === "<") {
+      const closeAngle = scanAngleBlock(src, i);
+      if (closeAngle !== -1) i = closeAngle + 1;
+    }
+    while (i < src.length) {
+      const skipped = skipStringOrComment(src, i);
+      if (skipped !== -1) {
+        i = skipped + 1;
+        continue;
+      }
+      if (src[i] === "{") {
+        openIdx = i;
+        break;
+      }
+      if (src[i] === ";") return [];
+      i += 1;
+    }
+  } else {
+    const typeMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?type\\s+${escaped}\\b`, "m"));
+    if (!typeMatch || typeMatch.index === undefined) return [];
+    let i = typeMatch.index + typeMatch[0].length;
+    while (i < src.length && /\s/.test(src[i])) i += 1;
+    if (src[i] === "<") {
+      const closeAngle = scanAngleBlock(src, i);
+      if (closeAngle !== -1) i = closeAngle + 1;
+    }
+    while (i < src.length && /\s/.test(src[i])) i += 1;
+    if (src[i] !== "=") return [];
+    i += 1;
+    while (i < src.length && /\s/.test(src[i])) i += 1;
+    if (src[i] !== "{") return [];
+    openIdx = i;
+  }
+
+  if (openIdx === -1) return [];
+  const closeIdx = findMatchingBrace(src, openIdx);
+  if (closeIdx === -1) return [];
+
+  const fields: TsxField[] = [];
+  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([";", ","]))) {
+    const declStart = skipLeadingTrivia(src, range.start, range.end, false);
+    if (declStart >= range.end) continue;
+    const raw = src.slice(declStart, range.end).trim();
+    if (!raw || raw.startsWith("[")) continue;
+    const methodMatch = raw.match(/^(?:readonly\s+)?([A-Za-z_$][A-Za-z0-9_$]*\??)\s*((?:<[^>]*>)?\s*\([\s\S]*\)\s*:\s*[\s\S]+)$/);
+    if (methodMatch) {
+      fields.push({
+        name: methodMatch[1],
+        type: compact(tightenSignature(methodMatch[2])),
+        summary: extractTsDoc(src, declStart),
+      });
+      continue;
+    }
+    const propMatch = raw.match(/^(?:readonly\s+)?([A-Za-z_$][A-Za-z0-9_$]*\??)\s*:\s*([\s\S]+)$/);
+    if (propMatch) {
+      fields.push({
+        name: propMatch[1],
+        type: compact(tightenSignature(propMatch[2])),
+        summary: extractTsDoc(src, declStart),
+      });
+    }
+  }
+  return fields;
+}
+
+function findTsxConstObjectEntries(relModule: string, name: string): TsxConstEntry[] {
+  const file = resolveTsxModuleFile(relModule);
+  if (!existsSync(file)) return [];
+  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const escaped = escapeRegExp(name);
+  const constMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?const\\s+${escaped}\\s*=\\s*\\{`, "m"));
+  if (!constMatch || constMatch.index === undefined) return [];
+  const openIdx = constMatch.index + constMatch[0].length - 1;
+  const closeIdx = findMatchingBrace(src, openIdx);
+  if (closeIdx === -1) return [];
+
+  const entries: TsxConstEntry[] = [];
+  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]))) {
+    const declStart = skipLeadingTrivia(src, range.start, range.end, false);
+    if (declStart >= range.end) continue;
+    const raw = src.slice(declStart, range.end).trim();
+    const match = raw.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*["'`]([^"'`]+)["'`]/);
+    if (match) entries.push({ key: match[1], value: match[2] });
+  }
+  return entries;
+}
+
+function findTsxExportInfo(relModule: string, name: string): TsxExportInfo {
+  const file = resolveTsxModuleFile(relModule);
   if (!existsSync(file)) return { signature: "", summary: "" };
   const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   const escaped = escapeRegExp(name);
@@ -923,13 +1248,15 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     "|---|---|---|---|",
   ];
 
-  const entries: Array<{ name: string; row: string }> = [];
+  const entries: Array<{ name: string; source: string; kind: string; row: string }> = [];
   for (const group of groups) {
     for (const name of group.names) {
       const kind = group.typeOnly.has(name) ? "type" : "value";
       const info = findTsxExportInfo(group.source, name);
       entries.push({
         name,
+        source: group.source,
+        kind,
         row: `| \`${name}\` | ${kind} | ${info.signature} | ${info.summary} |`,
       });
     }
@@ -938,6 +1265,34 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
   const adapterNames = new Set(entries.map((e) => e.name));
   lines.push(...entries.map((e) => e.row));
   lines.push("");
+
+  for (const entry of entries) {
+    if (entry.kind === "type") {
+      const fields = findTsxTypeFields(entry.source, entry.name);
+      if (fields.length > 0) {
+        lines.push(`### \`${entry.name}\` fields`);
+        lines.push("");
+        lines.push("| Field | Type | Summary |");
+        lines.push("|---|---|---|");
+        for (const field of fields) {
+          lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary} |`);
+        }
+        lines.push("");
+      }
+    } else if (entry.name === "errorCodes") {
+      const codes = findTsxConstObjectEntries(entry.source, entry.name);
+      if (codes.length > 0) {
+        lines.push("### `errorCodes` values");
+        lines.push("");
+        lines.push("| Key | Value |");
+        lines.push("|---|---|");
+        for (const code of codes) {
+          lines.push(`| \`${code.key}\` | ${formatCodeSpan(`"${code.value}"`)} |`);
+        }
+        lines.push("");
+      }
+    }
+  }
 
   renderUpstreamTsxSection(
     lines,

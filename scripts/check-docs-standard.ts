@@ -64,6 +64,7 @@ interface PageMeta {
   fullPath: string;
   slug: string;
   tab: string;
+  manifestTitle: string;
   frontmatter: Record<string, string>;
   body: string;
   bodyStartLine: number;
@@ -323,6 +324,7 @@ for (const group of manifest.groups ?? []) {
       fullPath,
       slug: item.slug,
       tab: group.tab,
+      manifestTitle: item.title ?? "",
       frontmatter: fields,
       body: cleanBody,
       bodyStartLine,
@@ -346,7 +348,13 @@ for (const fullPath of listMarkdown(docsRoot)) {
 
 for (const page of pages) {
   const { title, summary, kind } = page.frontmatter;
-  if (!title) errors.push(`${page.relFile}: missing frontmatter "title"`);
+  if (!title) {
+    errors.push(`${page.relFile}: missing frontmatter "title"`);
+  } else if (page.manifestTitle && page.manifestTitle !== title) {
+    errors.push(
+      `${page.relFile}: frontmatter title "${title}" does not match docs.json title "${page.manifestTitle}"`,
+    );
+  }
   if (!summary) {
     errors.push(`${page.relFile}: missing frontmatter "summary"`);
   } else {
@@ -367,7 +375,7 @@ for (const page of pages) {
   }
 
   const proseLines = noFencesNoComments.split("\n");
-  const directiveStack: string[] = [];
+  const directiveStack: Array<{ name: string; lineNo: number }> = [];
   let prevLangBullet: string | null = null;
   let inNextSteps = false;
   const nextStepTargets = new Set<string>();
@@ -385,7 +393,7 @@ for (const page of pages) {
 
     const openDir = trimmed.match(DIRECTIVE_OPEN_RE);
     if (openDir) {
-      directiveStack.push(openDir[1].toLowerCase());
+      directiveStack.push({ name: openDir[1].toLowerCase(), lineNo });
       prevLangBullet = null;
       continue;
     }
@@ -408,7 +416,7 @@ for (const page of pages) {
       prevLangBullet = null;
     }
 
-    const inLangContainer = directiveStack.includes("tsx") || directiveStack.includes("rust");
+    const inLangContainer = directiveStack.some((entry) => entry.name === "tsx" || entry.name === "rust");
     if (!inLangContainer) {
       const bulletMatch = rawLine.match(LANG_BULLET_RE);
       if (bulletMatch) {
@@ -451,7 +459,12 @@ for (const page of pages) {
       } else if (pathPart.startsWith("/")) {
         const cleaned = pathPart.replace(/\/+$/, "");
         const docsMatch = cleaned.match(/^\/([^/]+)\/latest\/docs(?:\/(.*))?$/);
-        if (!docsMatch) continue;
+        if (!docsMatch) {
+          if (/^\/(?:[^/]+\/)?docs(?:\/|$)/.test(cleaned)) {
+            errors.push(`${page.relFile}:${lineNo}: broken internal link "${targetRaw}"`);
+          }
+          continue;
+        }
         if (libSlug && docsMatch[1] !== libSlug) {
           errors.push(`${page.relFile}:${lineNo}: broken internal link "${targetRaw}"`);
           continue;
@@ -485,6 +498,10 @@ for (const page of pages) {
         }
       }
     }
+  }
+
+  for (const unclosed of directiveStack) {
+    errors.push(`${page.relFile}:${unclosed.lineNo}: unclosed ":::${unclosed.name}" directive container`);
   }
 
   const words = countProseWords(page.body);
