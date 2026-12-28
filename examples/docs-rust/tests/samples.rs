@@ -3,7 +3,10 @@ use std::time::{Duration, SystemTime};
 use nsh_core::platform::NetworkKind;
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
-use nsh_query::{QueryOptions, online_manager, use_query_with};
+use nsh_query::{
+    MutationStatus, QueryOptions, online_manager, query_client, use_diagnostics, use_query,
+    use_query_with,
+};
 use nsh_testing::Headless;
 
 fn start(root: Root) -> Headless {
@@ -88,12 +91,31 @@ fn http_cache_displays_fetched_body() {
     app.wait_for("text:cached response").unwrap();
 }
 
+#[component]
+pub fn LikeButtonRoot() -> impl IntoElement {
+    let diagnostics = use_diagnostics();
+    let failed = move || {
+        diagnostics
+            .get()
+            .mutations
+            .iter()
+            .filter(|m| m.status == MutationStatus::Failure)
+            .count()
+    };
+    view()
+        .child(docs_rust::guide_optimistic::like_button())
+        .child(text(move || format!("failed {}", failed())))
+}
+
 #[test]
 fn like_button_rolls_back_failed_mutation() {
-    let mut app = start(Root::of::<docs_rust::guide_optimistic::LikeButton>());
+    let mut app = start(Root::of::<LikeButtonRoot>());
     app.wait_for("text:Like").unwrap();
+    assert!(app.shows("failed 0"));
     app.press("text:Like").unwrap();
-    app.wait_for("text:Like").unwrap();
+    app.wait_for("text:failed 1").unwrap();
+    assert!(app.shows("Like"));
+    assert!(!app.shows("Liked"));
 }
 
 #[test]
@@ -116,16 +138,35 @@ pub fn RetriesRoot() -> impl IntoElement {
 fn resilient_profile_retries_then_succeeds() {
     let mut app = start(Root::of::<RetriesRoot>());
     app.wait_for("text:Attempt 2").unwrap();
-    app.run_for(Duration::from_secs(1)).unwrap();
+    app.run_for(Duration::from_millis(500)).unwrap();
+    assert!(app.shows("Attempt 2"));
+    assert!(!app.shows("Attempt 3"));
+    app.run_for(Duration::from_millis(500)).unwrap();
     app.wait_for("text:Attempt 3").unwrap();
-    app.run_for(Duration::from_secs(2)).unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.shows("Attempt 3"));
+    assert!(!app.shows("Ada"));
+    app.run_for(Duration::from_secs(1)).unwrap();
     app.wait_for("text:Ada").unwrap();
+}
+
+#[component]
+pub fn AddAndPatchTodoRoot() -> impl IntoElement {
+    let client = query_client();
+    let todos = use_query::<Vec<String>, String, _, _>("todos", move |_ctx| async move {
+        Ok(client.data::<Vec<String>, String>("todos").unwrap_or_default())
+    });
+    view()
+        .child(docs_rust::guide_invalidation::add_and_patch_todo())
+        .child(text(move || {
+            todos.data().map_or_else(String::new, |list| list.join(", "))
+        }))
 }
 
 #[test]
 fn add_and_patch_todo_mounts_and_adds() {
-    let mut app = start(Root::of::<docs_rust::guide_invalidation::AddAndPatchTodo>());
+    let mut app = start(Root::of::<AddAndPatchTodoRoot>());
     app.wait_for("text:Add").unwrap();
     app.press("text:Add").unwrap();
-    app.wait_for("text:Add").unwrap();
+    app.wait_for("text:Write docs").unwrap();
 }
