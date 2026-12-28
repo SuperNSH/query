@@ -51,10 +51,13 @@ function parseRustExports(allowlist: ApiAllowlist | null, driftErrors: string[])
   const source = readFileSync(join(root, "src/lib.rs"), "utf8");
   const names = new Set<string>();
   const moduleNames = new Map<string, string[]>();
-  for (const match of source.matchAll(/pub\s+use\s+([a-z0-9_]+)::\{([\s\S]*?)\}\s*;/g)) {
+  for (const match of source.matchAll(
+    /pub\s+use\s+([a-z0-9_]+)::(?:\{([\s\S]*?)\}|([A-Za-z_][A-Za-z0-9_]*(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?))\s*;/g,
+  )) {
     const mod = match[1];
     const items = moduleNames.get(mod) ?? [];
-    for (const raw of match[2].split(",")) {
+    const rawList = match[2] ?? match[3] ?? "";
+    for (const raw of rawList.split(",")) {
       const part = raw.trim();
       if (!part) continue;
       const aliased = part.split(/\s+as\s+/);

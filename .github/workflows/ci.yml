@@ -53,8 +53,8 @@ jobs:
       - run: bun scripts/gen-api-docs.ts --check
       - run: bun scripts/check-docs-exports.ts
       - run: bun scripts/check-docs-samples.ts --check-text-code
-      - run: bun scripts/check-docs-standard.ts
-      - run: bun scripts/check-docs-freshness.ts
+      - run: bun scripts/check-docs-standard.ts --strict
+      - run: bun scripts/check-docs-freshness.ts --strict
 
   docs-rust:
     runs-on: ubuntu-latest

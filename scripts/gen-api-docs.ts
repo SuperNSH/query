@@ -31,6 +31,7 @@ interface RustMethod {
   name: string;
   signature: string;
   summary: string;
+  cfg?: string;
 }
 
 interface TsxGroup {
@@ -190,6 +191,21 @@ function extractRustDoc(src: string, index: number): string {
   return firstParagraph(collected);
 }
 
+function extractRustCfg(src: string, index: number): string | undefined {
+  const lines = src.slice(0, index).split("\n");
+  lines.pop();
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) break;
+    if (trimmed.startsWith("///")) continue;
+    const cfgMatch = trimmed.match(/^(#\[cfg\(feature\s*=\s*"[^"]+"\)\])$/);
+    if (cfgMatch) return cfgMatch[1];
+    if (trimmed.startsWith("#[") && trimmed.endsWith("]")) continue;
+    break;
+  }
+  return undefined;
+}
+
 function extractTsDoc(src: string, index: number): string {
   const before = src.slice(0, index).replace(/[ \t]*(?:\n[ \t]*)?$/, "");
   if (!before.endsWith("*/")) return "";
@@ -229,9 +245,10 @@ function scanAngleBlock(src: string, openIdx: number): number {
 function parseRustGroups(): RustGroup[] {
   const source = readFileSync(join(root, "src/lib.rs"), "utf8").replace(/\r\n/g, "\n");
   const groups: RustGroup[] = [];
-  const re = /(?:(#\[cfg\([^\]]+\)\])\s*)?pub\s+use\s+([a-z0-9_]+)::\{([\s\S]*?)\}\s*;/g;
+  const re = /(?:(#\[cfg\([^\]]+\)\])\s*)?pub\s+use\s+([a-z0-9_]+)::(?:\{([\s\S]*?)\}|([A-Za-z_][A-Za-z0-9_]*(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?))\s*;/g;
   for (const match of source.matchAll(re)) {
-    const names = match[3]
+    const rawList = match[3] ?? match[4] ?? "";
+    const names = rawList
       .split(",")
       .map((raw) => {
         const part = raw.trim();
@@ -271,7 +288,11 @@ function findRustFnEnd(src: string, start: number): number {
 }
 
 function formatRustFnSignature(raw: string): string {
-  const tightened = tightenSignature(raw).replace(/\|/g, "\\|");
+  const tightened = tightenSignature(raw)
+    .replace(/\|/g, "\\|")
+    .replace(/,\s*$/, "")
+    .replace(/\s+where$/, "")
+    .trim();
   if (formatCodeSpan(tightened).length <= 300) return tightened;
   const whereIdx = tightened.search(/\s+where\s+/);
   if (whereIdx !== -1) return tightened.slice(0, whereIdx).trim();
@@ -299,9 +320,13 @@ function findRustDecl(moduleName: string, name: string): RustDecl | null {
     const itemRe = new RegExp(`^pub\\s+${kw}\\s+${escaped}\\b[^;{\n]*`, "m");
     const itemMatch = src.match(itemRe);
     if (itemMatch && itemMatch.index !== undefined) {
+      let sig = compact(itemMatch[0]);
+      if (kw === "struct" && /\(\s*pub\(crate\)/.test(sig)) {
+        sig = sig.slice(0, sig.indexOf("(")).trim();
+      }
       return {
         kind: kw,
-        signature: compact(itemMatch[0]),
+        signature: sig,
         summary: extractRustDoc(src, itemMatch.index),
       };
     }
@@ -339,6 +364,7 @@ function findRustMethods(moduleName: string, typeName: string): RustMethod[] {
         name,
         signature: formatRustFnSignature(src.slice(absIndex, end)),
         summary: extractRustDoc(src, absIndex),
+        cfg: extractRustCfg(src, absIndex),
       });
     }
   }
@@ -357,6 +383,8 @@ function findRustMethodsAcrossSrc(typeName: string, ownModule: string): RustMeth
       const existing = byName.get(method.name);
       if (!existing || (!existing.summary && method.summary)) {
         byName.set(method.name, method);
+      } else if (!existing.cfg && method.cfg) {
+        existing.cfg = method.cfg;
       }
     }
   }
@@ -439,7 +467,8 @@ function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): s
       lines.push("| Method | Signature | Summary |");
       lines.push("|---|---|---|");
       for (const method of section.methods) {
-        lines.push(`| \`${method.name}\` | ${formatCodeSpan(method.signature)} | ${method.summary} |`);
+        const featureNote = method.cfg ? ` (${method.cfg.replace(/#/g, "")})` : "";
+        lines.push(`| \`${method.name}\` | ${formatCodeSpan(method.signature)} | ${method.summary}${featureNote} |`);
       }
       lines.push("");
     }
@@ -848,14 +877,16 @@ function renderUpstreamTsxSection(
   allow: string[] | undefined,
   label: string,
   driftErrors: string[],
+  exclude?: Set<string>,
 ): void {
   const { items, filtered } = filterAllowed(names, allow, label, driftErrors);
+  const visible = exclude ? items.filter((n) => !exclude.has(n)) : items;
   lines.push(heading);
   lines.push("");
   lines.push(filtered ? `${description} Allowlisted subset shown below.` : description);
   lines.push("");
-  if (items.length > 0) {
-    lines.push(items.map((n) => `- \`${n}\``).join("\n"));
+  if (visible.length > 0) {
+    lines.push(visible.map((n) => `- \`${n}\``).join("\n"));
     lines.push("");
   }
 }
@@ -904,6 +935,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     }
   }
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const adapterNames = new Set(entries.map((e) => e.name));
   lines.push(...entries.map((e) => e.row));
   lines.push("");
 
@@ -915,6 +947,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     allowlist?.tsx?.queryCore,
     "tsx.queryCore",
     driftErrors,
+    adapterNames,
   );
 
   renderUpstreamTsxSection(
@@ -925,6 +958,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     allowlist?.tsx?.persistCore,
     "tsx.persistCore",
     driftErrors,
+    adapterNames,
   );
 
   renderUpstreamTsxSection(
@@ -935,6 +969,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     allowlist?.tsx?.asyncStoragePersister,
     "tsx.asyncStoragePersister",
     driftErrors,
+    adapterNames,
   );
 
   return `${lines.join("\n").trimEnd()}\n`;
