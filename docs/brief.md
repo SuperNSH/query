@@ -30,4 +30,4 @@ NSH 0.11.1 or later. The TypeScript package pins `@tanstack/query-core`, `@tanst
 
 ## Status
 
-`site-docs/` holds the user documentation and API reference. `scripts/check-docs-exports.mjs` verifies that every Rust and TSX export is documented in `site-docs/api/`. `docs/decisions.md` records the choices, and `docs/goals.md` the acceptance gates.
+`site-docs/` holds the user documentation and API reference. `scripts/check-docs-exports.ts` verifies that every Rust and TSX export is documented in `site-docs/api/`. `docs/decisions.md` records the choices, and `docs/goals.md` the acceptance gates.
