@@ -19,4 +19,5 @@ pub mod guide_stale_refetch;
 pub mod guide_status;
 pub mod hero;
 pub mod quick_start;
+pub mod quick_start_fetch;
 pub mod todo_app;

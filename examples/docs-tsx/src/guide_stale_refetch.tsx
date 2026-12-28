@@ -17,5 +17,13 @@ export function LiveMetrics() {
     refetchIntervalInBackground: false,
   }));
 
-  return <Text>{`${metrics.data?.activeUsers ?? 0} active`}</Text>;
+  return (
+    <Text>
+      {metrics.isPending
+        ? "Loading..."
+        : metrics.isError
+          ? `Error: ${metrics.error.message}`
+          : `${metrics.data.activeUsers} active`}
+    </Text>
+  );
 }

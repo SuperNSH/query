@@ -1,3 +1,4 @@
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
 
@@ -10,7 +11,13 @@ pub fn OfflineBanner() -> impl IntoElement {
     let notes = use_query_with::<Vec<String>, String, _, _>(
         "notes",
         QueryOptions::new().network_mode(NetworkMode::Online),
-        |_ctx| async { Ok(vec!["Saved note".to_owned()]) },
+        |_ctx| async {
+            let res = fetch(HttpRequest::new("GET", "https://api.example.com/notes")).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            serde_json::from_slice::<Vec<String>>(&res.body).map_err(|err| err.to_string())
+        },
     );
 
     view()

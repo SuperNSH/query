@@ -6,6 +6,6 @@ pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
     use_query_with(
         "todos",
         QueryOptions::default().stale_time(Duration::from_secs(30)),
-        |_ctx| async { Ok(vec!["Ship multi-repo docs".to_string()]) },
+        |_ctx| async { Ok(vec!["Buy milk".to_owned()]) },
     )
 }

@@ -1,29 +1,39 @@
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{
     QueryConfig, QueryOptions, RetryPolicy, use_query_config, use_query_error_reset_boundary,
 };
+use serde::Deserialize;
+
+#[derive(Clone, PartialEq, Deserialize)]
+struct Profile {
+    name: String,
+}
 
 #[component]
 pub fn ProfileWithBoundary() -> impl IntoElement {
-    let attempts = signal(0_u32);
-    let profile = use_query_config::<String, String, _, _>(
+    let profile = use_query_config::<Profile, String, _, _>(
         "profile",
-        QueryConfig::<String, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
+        QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
             .throw_on_error(),
-        move |_ctx| async move {
-            let next = attempts.get_untracked() + 1;
-            attempts.set(next);
-            if next == 1 {
-                Err("boom".to_owned())
-            } else {
-                Ok("Ada".to_owned())
+        |_ctx| async {
+            let res = fetch(HttpRequest::new("GET", "https://api.example.com/profile")).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
             }
+            serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())
         },
     );
     let boundary = use_query_error_reset_boundary();
 
     catch_error(
-        move || text(move || profile.data().unwrap_or_else(|| "Loading...".to_owned())),
+        move || {
+            text(move || {
+                profile
+                    .data()
+                    .map_or_else(|| "Loading...".to_owned(), |p| p.name)
+            })
+        },
         move |error, reset| {
             view()
                 .gap_2()

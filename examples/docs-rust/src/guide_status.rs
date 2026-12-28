@@ -1,10 +1,15 @@
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{Status, use_query};
 
 #[component]
 pub fn StatusScreen() -> impl IntoElement {
     let items = use_query::<Vec<String>, String, _, _>("items", |_ctx| async {
-        Ok(vec!["one".to_owned()])
+        let response = fetch(HttpRequest::new("GET", "https://api.example.com/items")).await?;
+        if !(200..300).contains(&response.status()) {
+            return Err(format!("HTTP {}", response.status()));
+        }
+        serde_json::from_slice(&response.body).map_err(|err| err.to_string())
     });
 
     view()

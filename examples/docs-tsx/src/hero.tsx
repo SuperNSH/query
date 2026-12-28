@@ -6,7 +6,7 @@ const client = new QueryClient();
 function Todos() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
-    queryFn: async () => ["Ship multi-repo docs"],
+    queryFn: async () => ["Buy milk"],
     staleTime: 30_000,
   }));
 

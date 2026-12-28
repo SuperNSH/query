@@ -18,7 +18,11 @@ export function OpenTodoCount() {
 
   return (
     <Text role="button" onPress={() => client.invalidateQueries({ queryKey: ["todos"] })}>
-      {`${todos.data?.length ?? 0} open`}
+      {todos.isPending
+        ? "Loading..."
+        : todos.isError
+          ? `Error: ${todos.error.message}`
+          : `${todos.data.length} open`}
     </Text>
   );
 }

@@ -1,9 +1,12 @@
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{InfiniteQueryOptions, use_infinite_query};
+use serde::Deserialize;
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize)]
 pub struct FeedPage {
     pub items: Vec<String>,
+    #[serde(rename = "nextCursor")]
     pub next_cursor: Option<u32>,
 }
 
@@ -13,10 +16,12 @@ pub fn PagedFeed() -> impl IntoElement {
         "feed",
         InfiniteQueryOptions::new(1_u32, |page: &FeedPage| page.next_cursor).max_pages(5),
         |page, _ctx| async move {
-            Ok(FeedPage {
-                items: vec![format!("Item {page}")],
-                next_cursor: (page < 3).then_some(page + 1),
-            })
+            let url = format!("https://api.example.com/feed?page={page}");
+            let res = fetch(HttpRequest::new("GET", &url)).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
         },
     );
 
