@@ -3,7 +3,7 @@
   "slug": "query",
   "name": "nsh-query",
   "shortName": "Query",
-  "tagline": "TanStack Query-style async caching, retries, mutations, and persistence for Native Shell Rust and TSX apps.",
+  "tagline": "Cache requests, retry failures, update data, and save results offline in Native Shell Rust and TSX apps.",
   "surface": "Rust + TSX",
   "install": {
     "tsx": "nsh add github:SuperNSH/query",
@@ -12,16 +12,16 @@
   "targets": ["macOS", "iOS", "Android", "Windows", "Linux", "Web"],
   "features": [
     {
-      "title": "Shared mental model",
-      "body": "The Rust crate ports TanStack Query behavior in snake_case on gpui-query types, while TSX wraps @tanstack/query-core. Keys and default stale times differ between the two."
+      "title": "One model, two languages",
+      "body": "Use the same query keys, caching, and update patterns in Rust and TSX. Both use NSH signals, with camelCase in TSX and snake_case in Rust."
     },
     {
-      "title": "Fine-grained reactivity",
-      "body": "Vendored query-core in TSX and native signals in Rust avoid heavy runtime dependencies across iOS, Android, desktop, and web."
+      "title": "Small, native footprint",
+      "body": "No native module or extra runtime is required. Apps run on macOS, iOS, Android, Windows, Linux, and Web."
     },
     {
-      "title": "Built-in persistence",
-      "body": "Enable persist or http-cache in Rust (with manual save and restore), or wire createStoragePersister and PersistQueryClientProvider in TSX."
+      "title": "Offline persistence",
+      "body": "Save cached responses to NSH Storage and restore them on startup, plus optional HTTP header caching in Rust."
     }
   ],
   "examples": [

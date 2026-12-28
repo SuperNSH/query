@@ -4,7 +4,9 @@ summary: Complete runnable todo app with create, toggle, rename, delete, optimis
 kind: example
 ---
 
-This screen implements a full todo workflow using one cache entry for the list. Every mutation writes the predicted list immediately, rolls back on failure, and invalidates the list when settled.
+This screen implements a todo workflow with one cache entry for the list. Each mutation updates the list right away, rolls back on failure, and invalidates when done.
+
+The TSX sample calls `fetch` with text inputs and per-row controls. The Rust sample uses an in-memory store with action buttons to keep the code focused.
 
 <!-- sample-pair: examples/docs-tsx/src/todo_app.tsx | examples/docs-rust/src/todo_app.rs -->
 ```tsx
@@ -457,7 +459,7 @@ Replace `https://api.example.com` with your API base URL. This screen expects:
 - `PATCH /todos/:id` with `{ "done": boolean }` or `{ "title": string }` returning `200 OK`
 - `DELETE /todos/:id` returning `200 OK`
 
-Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate` so stale responses cannot overwrite optimistic updates. Adding before the first load completes writes `[optimistic]`, and `onError` skips restore because `previous` is `undefined`. Reading `todos.isPending`, `todos.isError`, and `todos.data` inside JSX bindings updates only those nodes. When rendering editable rows dynamically, use a keyed `<List>` and lift edit state out of each row so edits survive additions, deletions, or reorders.
+Each mutation cancels in-flight reads and snapshots `previous` inside `onMutate`. Adding before the first load completes writes `[optimistic]`, and `onError` skips restore when `previous` is `undefined`. Read `todos.isPending`, `todos.isError`, and `todos.data` inside JSX bindings so only those nodes update. For editable rows, use a keyed `<List>` and lift edit state out of each row.
 :::
 
 :::rust
@@ -465,12 +467,14 @@ For desktop windows, wrap `TodoApp` in `window().id("main").content(TodoApp)` in
 
 This screen keeps an in-memory store seeded with `Read the docs`, so it runs without a backend. It is button-driven and edits hard-coded id `"1"` without text inputs or per-row controls.
 
-Each mutation uses `use_mutation_with_context` to snapshot `todos.data()` in `on_mutate` and restore that per-call snapshot in `on_error_ctx`, so overlapping mutations do not clobber a shared `rollback()` slot. Use `.on_settled(...)` to invalidate on both success and failure; `.invalidates("todos")` runs only on `Ok`. Every call runs its own callbacks and invalidation, even when a newer `mutate` starts first. Add `.scope("todos")` to run calls one at a time.
+Each mutation uses `use_mutation_with_context` to snapshot `todos.data()` in `on_mutate` and restore it in `on_error_ctx`. That way overlapping mutations do not overwrite a shared `rollback()` slot. Use `.on_settled(...)` to invalidate on both success and failure; `.invalidates("todos")` runs only on `Ok`. Add `.scope("todos")` to run calls one at a time.
 :::
 
 ## Next steps
 
-- [Mutations](/query/latest/docs/guides/mutations/)
+- [Create, update, and delete data](/query/latest/docs/guides/mutations/)
 - [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
 - [Fetching data](/query/latest/docs/guides/fetching-data/)
 - [Retries and errors](/query/latest/docs/guides/errors/)
+- [TSX API](/query/latest/docs/api/tsx/)
+- [Rust API](/query/latest/docs/api/rust/)

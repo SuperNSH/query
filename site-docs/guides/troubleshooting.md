@@ -13,7 +13,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
 - **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` loses NSH focus tracking because only `QueryClientProvider` registers app lifecycle tracking, so focus refetching and background polling pause stops working.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` skips app lifecycle tracking, so focus refetching and background polling pause stop working.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 
@@ -37,7 +37,11 @@ Find your symptom below to see why it happens and how to fix it.
 - **Fix:** Branch inside the returned view instead of returning early, and call `refetch` after cancelling an initial load.
 
 :::tsx
-Destructuring `const { data } = createQuery(...)` at the top of a component also reads once and stops updates. Read properties directly on the query object inside your view.
+### Component never updates when data arrives
+
+- **Symptom:** Reading a destructured field like `data` stays stuck at its initial value.
+- **Cause:** Destructuring `const { data } = createQuery(...)` at the top of a component reads once and stops reactive updates.
+- **Fix:** Read properties directly on the query object inside your view, such as `query.data`.
 
 ### Status hooks always take the truthy branch
 
@@ -59,7 +63,7 @@ Destructuring `const { data } = createQuery(...)` at the top of a component also
 
 - **Symptom:** Checking `query.status()` gives the older `QueryStatus` enum instead of `Pending`, `Error`, or `Success`.
 - **Cause:** `Query::status()` keeps the legacy enum for compatibility.
-- **Fix:** Call `query.status_v5()` (or `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()`, which all read `status_v5()`).
+- **Fix:** Call `query.status_v5()` (or `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()`).
 
 ### Queries retry forever on failure
 
@@ -80,7 +84,7 @@ Destructuring `const { data } = createQuery(...)` at the top of a component also
 ### Persisted cache is empty or mutations vanish after restart
 
 - **Symptom:** `persist_to_storage` omits succeeded queries, or paused mutations are gone after restarting the app.
-- **Cause:** Only queries built with `QueryConfig::persist()` that currently have data are saved (the default predicate checks `has_data`, not `Status::Success`, so errored queries with cached data are saved too). Infinite queries are never persisted, and `hydrate_with` ignores persisted mutations.
+- **Cause:** Only queries built with `QueryConfig::persist()` that currently hold data are saved (errored queries with cached data are saved too). Infinite queries are never persisted, and `hydrate_with` (the function that restores a saved cache snapshot) ignores persisted mutations.
 - **Fix:** Build persistent queries with `use_query_config` and `QueryConfig::from(...).persist()`, and do not rely on paused mutations surviving restarts in Rust.
 :::
 
@@ -94,7 +98,7 @@ Destructuring `const { data } = createQuery(...)` at the top of a component also
 
 ## Inspect live state with a diagnostics panel
 
-Add a debug panel to watch active fetches, mutations, and cache entries directly on screen.
+Add a debug panel to watch active fetches, mutations, and cache totals on screen.
 
 Put `QueryDebugPanel` in `src/screens/debug.tsx` or `src/screens/debug.rs`.
 
@@ -144,18 +148,18 @@ pub fn QueryDebugPanel() -> impl IntoElement {
 }
 ```
 
-Both panels display live fetching and mutating counts plus total queries and mutations.
+Both panels display active fetch and mutation counts plus total cached queries and mutations.
 
 :::tsx
-`QueryDebugPanel` also lists each query's hash, status, fetch status, and observer count. Use `client.getQueryCache().subscribe(listener)` for event logging, or see the [TSX API reference](/query/latest/docs/api/tsx/).
+`QueryDebugPanel` also lists each query's hash, status, fetch status, and how many mounted screens are subscribed to it (`obs`). Use `client.getQueryCache().subscribe(listener)` for event logging, or see the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-`use_diagnostics()` returns a `Memo<ClientDiagnostic>` driven by cache activity, so `cache_age_ms` updates on activity rather than every millisecond. Use `client.get_query_cache().subscribe(listener)` for event logging, or see the [Rust API reference](/query/latest/docs/api/rust/).
+`use_diagnostics()` returns a `Memo<ClientDiagnostic>` driven by cache activity, so `cache_age_ms` updates on activity rather than every millisecond. Use `client.get_query_cache().subscribe(listener)` for event logging, or see the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Next steps
 
-- Review retry rules and error boundaries in [Retries and errors](/query/latest/docs/guides/errors/).
-- Wire offline status and persistence in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
-- Check fetching, keys, and cancellation in [Fetching data](/query/latest/docs/guides/fetching-data/).
+- [Retries and errors](/query/latest/docs/guides/errors/)
+- [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
+- [Fetching data](/query/latest/docs/guides/fetching-data/)

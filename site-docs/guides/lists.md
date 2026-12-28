@@ -6,9 +6,9 @@ kind: guide
 
 ## Fetch an infinite list
 
-Append pages from a cursor API while wiring a single control to request the next page.
+Append pages from a cursor API with one button to request the next page.
 
-Place the `PagedFeed` component in `src/screens/paged-feed.tsx` or `src/screens/paged_feed.rs`.
+Place `PagedFeed` in `src/screens/paged-feed.tsx` or `src/screens/paged_feed.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_infinite.tsx | examples/docs-rust/src/guide_infinite.rs -->
 ```tsx
@@ -53,12 +53,15 @@ export function PagedFeed() {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{InfiniteQueryOptions, use_infinite_query};
+use serde::Deserialize;
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize)]
 pub struct FeedPage {
     pub items: Vec<String>,
+    #[serde(rename = "nextCursor")]
     pub next_cursor: Option<u32>,
 }
 
@@ -68,10 +71,12 @@ pub fn PagedFeed() -> impl IntoElement {
         "feed",
         InfiniteQueryOptions::new(1_u32, |page: &FeedPage| page.next_cursor).max_pages(5),
         |page, _ctx| async move {
-            Ok(FeedPage {
-                items: vec![format!("Item {page}")],
-                next_cursor: (page < 3).then_some(page + 1),
-            })
+            let url = format!("https://api.example.com/feed?page={page}");
+            let res = fetch(HttpRequest::new("GET", &url)).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
         },
     );
 
@@ -103,28 +108,28 @@ pub fn PagedFeed() -> impl IntoElement {
 }
 ```
 
-You see loaded items above a button labeled `Load more`. While the next page loads, the label changes to `Loading more...`, then `End` once no cursor remains.
+Loaded items appear above a **Load more** button. While loading, the label changes to `Loading more...`, then `End` when no cursor remains.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling `createInfiniteQuery`.
 
-Pass `queryKey`, `initialPageParam`, `queryFn` (receiving `pageParam`, `direction`, and `signal`), and `getNextPageParam`. Add `getPreviousPageParam` for bidirectional scrolling. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/infinite-queries) for all options, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
+Pass `queryKey`, `initialPageParam`, `queryFn`, and `getNextPageParam`. Add `getPreviousPageParam` to scroll backward. See the [TSX API](/query/latest/docs/api/tsx/) for exported names and signatures.
 :::
 
 :::rust
-Pass `InfiniteQueryOptions::new(initial_param, |page: &T| Option<P>)` and a fetcher taking `(page_param, context)`. Add `.get_previous(|page: &T| Option<P>)` for bidirectional scrolling. Check the [Rust API reference](/query/latest/docs/api/rust/) for all options.
+Pass `InfiniteQueryOptions::new(initial_param, |page: &T| Option<P>)` and a fetcher taking `(page_param, context)`. Add `.get_previous(|page: &T| Option<P>)` to scroll backward. See the [Rust API](/query/latest/docs/api/rust/) for all options.
 :::
 
 ## Guard next-page loads
 
-Check both state flags before requesting another page: confirm a next page exists and no next-page request is already running.
+Check two flags before loading the next page: confirm another page exists and no next-page request is already running.
 
 :::tsx
-Without this guard, calling `fetchNextPage()` while a fetch is already running cancels and restarts the in-flight request (`cancelRefetch` defaults to `true`). Calling it when no next page parameter remains resolves immediately without starting a network request.
+Without this guard, `fetchNextPage()` cancels and restarts the running request (`cancelRefetch` defaults to `true`). Calling it when no cursor remains resolves immediately without a network request.
 :::
 
 :::rust
-Without this guard, calling `fetch_next_page()` while a page is already loading is ignored (`RequestPolicy::IgnoreWhileLoading`). Calling it when no next page parameter remains returns immediately without fetching.
+Without this guard, `fetch_next_page()` ignores the call while a page is already loading (`RequestPolicy::IgnoreWhileLoading`). Calling it when no cursor remains returns immediately.
 :::
 
 ## Cap memory with a page limit
@@ -132,43 +137,43 @@ Without this guard, calling `fetch_next_page()` while a page is already loading 
 Loaded pages grow without bound by default. Set a page limit on long feeds to cap memory. Adding a page past the cap drops a page from the opposite end.
 
 :::tsx
-Pass `maxPages` in your query options. Leave it unset for unbounded growth.
+Set `maxPages` in your query options. Leave it unset for unbounded growth.
 :::
 
 :::rust
-Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded, overriding the core 50-page limit. Call `.unbounded_pages()` to remove an earlier cap.
+Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded. Call `.unbounded_pages()` to remove an earlier cap.
 :::
 
 ## Reload vs reset a feed
 
-Refetching reloads loaded pages while existing pages stay visible until the new ones finish. Resetting drops all loaded pages and starts over from the initial parameter.
+Refetching reloads loaded pages while keeping them visible until new data arrives. Resetting drops all loaded pages and restarts from the first parameter.
 
 :::rust
-Refetching reloads every page currently in memory in order using each stored page parameter.
+Refetching reloads every page in memory in order using each stored parameter.
 :::
 
 :::tsx
-Refetching keeps only the first stored page parameter and recomputes the remaining parameters with `getNextPageParam` from the freshly fetched pages.
+Refetching keeps only the first page parameter and computes the rest with `getNextPageParam`.
 :::
 
 > [!NOTE]
-> Once a page limit trims page 1, refetching will not bring back the newest items. Reset the feed when you want to restart from the top.
+> Once a page limit drops page 1, refetching will not bring back the newest items. Reset the feed to start from the top.
 
 ## Handle page errors without blocking the list
 
-When a next-page or previous-page load fails, already loaded pages remain on screen. Check the dedicated error flags to display an inline retry button instead of replacing the whole list.
+If loading the next or previous page fails, already loaded pages stay on screen. Check the dedicated error flags to show an inline retry button.
 
 :::tsx
-Check `isFetchNextPageError` for next-page failures and `isFetchPreviousPageError` for previous-page failures.
+Check `isFetchNextPageError` and `isFetchPreviousPageError`.
 :::
 
 :::rust
-Check `is_fetch_next_page_error()` for next-page failures and `is_fetch_previous_page_error()` for previous-page failures.
+Check `is_fetch_next_page_error()` and `is_fetch_previous_page_error()`.
 :::
 
 ## Keep previous page visible in paginated queries
 
-For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads using placeholder data. See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the placeholder data pattern applied to an item view.
+For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads. See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the full example.
 
 :::tsx
 Pass `placeholderData: keepPreviousData`.
@@ -181,16 +186,21 @@ Pass `.placeholder_data(keep_previous_data)` on `QueryOptions`.
 ## Platform caveats
 
 :::rust
-- Stale pages older than the 60-second default `stale_time` reload on remount, return from background, and reconnect. Page loads pause while offline.
+- Pages older than the 60-second default `stale_time` reload when a screen reopens, returns from background, or reconnects.
+- Page loads pause while offline.
 - `use_infinite_query` has no reactive-key variant and ignores client default options.
-- `InfiniteQueryOptions` has no `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, or `persist`.
-- Infinite entries use a fixed 300-second retention timer in the client.
-- `persist_to_storage` never persists infinite queries.
-- `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages. `QueryClient::ensure_infinite_query_data` skips starting a fetch when pages are cached, but still waits for any in-flight fetch and returns `Err` if the last fetch failed even when pages are cached.
+- `InfiniteQueryOptions` omits `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, and `persist`.
+- Infinite entries stay in the client cache for a fixed 300 seconds after use.
+- `persist_to_storage` never saves infinite queries.
+- `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages.
+- `QueryClient::ensure_infinite_query_data` skips fetching when pages are cached, waits for any running request, and returns `Err` if the last fetch failed.
 :::
 
 :::tsx
-Infinite queries support the full observer options, including `staleTime`, `gcTime`, and `enabled`, and dehydrate like regular queries. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to save feeds across restarts.
+- Infinite queries support all standard query options, including `staleTime`, `gcTime`, and `enabled`.
+- They save and restore with the same persistence APIs as regular queries.
+
+See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to keep feeds across restarts.
 :::
 
 ## Next steps

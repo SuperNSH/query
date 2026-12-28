@@ -4,11 +4,11 @@ summary: Control retry counts and backoff delays, track failures, and catch thro
 kind: guide
 ---
 
-Failed queries retry automatically with backoff before surfacing an error, while mutations do not retry by default.
+Failed queries retry with backoff before showing an error. Mutations do not retry by default.
 
 ## Retry failed requests with backoff
 
-Configure retry predicates and delays to stop early on permanent errors like `404` and slow down between transient failures.
+Use retry predicates and delays to stop early on permanent errors like `404`. Slow down between transient failures.
 
 Put `ResilientProfile` or `resilient_profile` in `src/screens/profile.tsx` or `src/screens/profile.rs`.
 
@@ -45,70 +45,83 @@ export function ResilientProfile(props: { id: string }) {
 }
 ```
 ```rust
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryConfig, QueryOptions, RetryPolicy, use_query_config};
+use serde::Deserialize;
+
+#[derive(Clone, PartialEq, Deserialize)]
+struct Profile {
+    name: String,
+}
 
 pub fn resilient_profile(id: String) -> impl IntoElement {
     let config =
-        QueryConfig::<String, String>::from(QueryOptions::new().retry(RetryPolicy::new(3)))
-            .retry_if(|failure_count, error: &String| error != "not-found" && failure_count < 3)
+        QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::new(3)))
+            .retry_if(|failure_count, error: &String| error != "HTTP 404" && failure_count < 3)
             .retry_delay(|attempt, _error: &String| {
                 let ms = (1_000_u64.saturating_mul(1_u64 << attempt.min(4))).min(10_000);
                 Duration::from_millis(ms)
             });
 
-    let attempts = Arc::new(AtomicUsize::new(0));
-    let profile =
-        use_query_config::<String, String, _, _>(["profile", id.as_str()], config, move |_ctx| {
-            let attempts = attempts.clone();
+    let url = format!("https://api.example.com/users/{id}");
+    let profile = use_query_config::<Profile, String, _, _>(
+        ["profile", id.as_str()],
+        config,
+        move |_ctx| {
+            let url = url.clone();
             async move {
-                let attempt = attempts.fetch_add(1, Ordering::Relaxed) + 1;
-                if attempt < 3 {
-                    return Err(format!("transient failure {attempt}"));
+                let res = fetch(HttpRequest::new("GET", url.as_str())).await?;
+                if !(200..300).contains(&res.status()) {
+                    return Err(format!("HTTP {}", res.status()));
                 }
-                Ok("Ada".to_owned())
+                serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())
             }
-        });
+        },
+    );
 
     text(move || match profile.error() {
         Some(err) => err,
         None => profile
             .data()
-            .unwrap_or_else(|| format!("Attempt {}", profile.failure_count() + 1)),
+            .map_or_else(|| format!("Attempt {}", profile.failure_count() + 1), |p| p.name),
     })
 }
 ```
 
-On a transient failure, the screen displays `Attempt 1`, `Attempt 2`, and so on. Delays grow from 1 to 2 to 4 seconds, capped at 10 seconds. After three retries or a permanent error, it displays the error message. The Rust sample fails twice before succeeding so you can watch `Attempt 1`, `Attempt 2`, and `Attempt 3` progress to `Ada`.
+On a transient failure, the screen shows `Attempt 1`, `Attempt 2`, and so on. Delays grow from 1 to 2 to 4 seconds, capped at 10 seconds. After three retries or a `404`, the screen shows the error message.
 
-While retries run on a first load, the query remains pending. The failure counter increments after each failed attempt and resets on success or when a new load starts. The failure reason holds the latest attempt's error during retries and the final error once retries stop.
-
-Both callbacks receive the number of failures before the current attempt (`0` on the first failure) and the error value.
+While retries run on a first load, the query stays pending. The failure count rises after each failed attempt and resets on success or when a new load starts. Both callbacks receive the count of earlier failures (`0` on the first failure) and the error value.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling query hooks.
 
-Queries retry 3 times (4 total attempts) by default with delay `Math.min(1000 * 2 ** failureCount, 30_000)`. Mutations and `client.query` do not retry by default.
+- Queries retry 3 times (4 total attempts) by default with delay `Math.min(1000 * 2 ** failureCount, 30_000)`.
+- Mutations and `client.query` do not retry by default.
+- Pass `retry: false`, a number, or `(failureCount, error) => boolean`.
+- Pass a millisecond number or `(attemptIndex, error) => number` to `retryDelay`.
 
-Pass `retry: false`, a number, or `(failureCount, error) => boolean` on the query options. Pass a millisecond number or `(attemptIndex, error) => number` to `retryDelay`. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-retries) for retry options, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
+See the [TSX API](/query/latest/docs/api/tsx/) for exported names, or the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-retries) for retry options.
 :::
 
 :::rust
-Queries use `RetryPolicy::default()`: 3 retries (4 total attempts) with exponential backoff starting at `1000` ms and capped at `30_000` ms (`RetryPolicy::new(3).with_exponential_backoff()`). `RetryPolicy::new(n)` uses a fixed `1000` ms delay unless you chain `.with_exponential_backoff()`. Mutations and `client.query` do not retry by default.
+- Queries default to `RetryPolicy::default()`: 3 retries with backoff from `1000` ms up to `30_000` ms.
+- `RetryPolicy::new(n)` uses a fixed `1000` ms delay unless you chain `.with_exponential_backoff()`.
+- Mutations and `client.query` do not retry by default.
+- Set `retry_if` and `retry_delay` on `QueryConfig<T, E>` when you need to inspect `&E`, then pass it to `use_query_config` or `use_query_by_config`.
+- Use `QueryOptions::retry(RetryPolicy::no_retries())` or `RetryPolicy::new(n).with_delay(ms)` when you do not need error inspection.
 
-Because `retry_if` and `retry_delay` take the typed error `&E`, configure them on `QueryConfig<T, E>` and pass it to `use_query_config` or `use_query_by_config`. Use `QueryOptions::retry(RetryPolicy::no_retries())` or `RetryPolicy::new(n).with_delay(ms)` when you do not need error inspection. See the [Rust API reference](/query/latest/docs/api/rust/).
+See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
 
 > [!WARNING]
-> In Rust, `retry_if` replaces the retry count limit completely. `RetryPolicy::new(3)` is ignored once `retry_if` is set, so always check `failure_count < max` inside the predicate or transient errors will retry forever.
+> In Rust, `retry_if` replaces the retry count limit. `RetryPolicy::new(3)` is ignored once `retry_if` is set, so always check `failure_count < max` inside the predicate.
 :::
 
 ## Catch errors with an error boundary
 
-Route query failures to a surrounding error boundary when you want a shared fallback screen with a reset button.
+Route query failures to a surrounding error boundary when you want a shared fallback screen with a reset button. In Rust, calling the query reset boundary refetches every query currently in `Status::Error`, not only queries inside that subtree.
 
 Put `ProfileWithBoundary` in `src/screens/profile_boundary.tsx` or `src/screens/profile_boundary.rs`.
 
@@ -169,32 +182,42 @@ export function ProfileWithBoundary() {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{
     QueryConfig, QueryOptions, RetryPolicy, use_query_config, use_query_error_reset_boundary,
 };
+use serde::Deserialize;
+
+#[derive(Clone, PartialEq, Deserialize)]
+struct Profile {
+    name: String,
+}
 
 #[component]
 pub fn ProfileWithBoundary() -> impl IntoElement {
-    let attempts = signal(0_u32);
-    let profile = use_query_config::<String, String, _, _>(
+    let profile = use_query_config::<Profile, String, _, _>(
         "profile",
-        QueryConfig::<String, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
+        QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
             .throw_on_error(),
-        move |_ctx| async move {
-            let next = attempts.get_untracked() + 1;
-            attempts.set(next);
-            if next == 1 {
-                Err("boom".to_owned())
-            } else {
-                Ok("Ada".to_owned())
+        |_ctx| async {
+            let res = fetch(HttpRequest::new("GET", "https://api.example.com/profile")).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
             }
+            serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())
         },
     );
     let boundary = use_query_error_reset_boundary();
 
     catch_error(
-        move || text(move || profile.data().unwrap_or_else(|| "Loading...".to_owned())),
+        move || {
+            text(move || {
+                profile
+                    .data()
+                    .map_or_else(|| "Loading...".to_owned(), |p| p.name)
+            })
+        },
         move |error, reset| {
             view()
                 .gap_2()
@@ -208,23 +231,30 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 }
 ```
 
-When the request fails, the fallback displays `Failed: <message>` and a `Try again` button. Pressing `Try again` resets the query error state and the boundary so the screen retries and renders the loaded profile on success.
+When the request fails, the fallback displays `Failed: <message>` and a `Try again` button. Pressing **Try again** resets the query error state and the view boundary so the screen retries.
 
-Call `boundary.reset()` before resetting the view boundary in the fallback button. With default retry-on-mount, remounting refetches and reports pending; with `retryOnMount: false`, the error effect runs again once reset clears.
+Call `boundary.reset()` before resetting the view boundary. With default retry-on-mount, remounting refetches and shows pending.
 
 :::tsx
-Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>` and set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`. Predicate functions receive `(error, query)` on queries and `(error)` on mutations. `useMutation` does not read `useQueryErrorResetBoundary()`. With `throwOnError: true`, errors throw directly to the surrounding `ErrorBoundary`, which renders `RetryButton` and resets both boundaries on press.
+- Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>`.
+- Set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`.
+- Predicate functions receive `(error, query)` on queries and `(error)` on mutations.
+- `createMutation` does not read `useQueryErrorResetBoundary()`.
 :::
 
 :::rust
 > [!WARNING]
-> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"`, throwing ends the app instead of reaching `catch_error`. Web builds set `panic = "abort"`, so read `error()` and render it directly in web apps instead.
+> Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"` (including web builds), throwing ends the app instead of reaching `catch_error`. Read `error()` directly on web.
 
-Call `.throw_on_error()` on `QueryConfig<T, E>` or `MutationOptions<V, T, E, C>` (both require `E: Debug`), then wrap the view in `catch_error`. `Query::with()`, `data()`, `select()`, and `error()` panic when the query is in error and not fetching; `Mutation::error()` panics when an error is stored. Calling `use_query_error_reset_boundary().reset()` refetches every query currently in `Status::Error`.
+- Call `.throw_on_error()` on `QueryConfig<T, E>` or `MutationOptions<V, T, E, C>` (both require `E: Debug`).
+- Wrap the view in `catch_error`.
+- `Query::with()`, `data()`, `select()`, and `error()` panic when the query is in error and not fetching.
+- `Mutation::error()` panics when an error is stored.
+- `use_query_error_reset_boundary().reset()` refetches every query in `Status::Error` across the client.
 :::
 
 ## Next steps
 
-- Learn how queries handle offline pauses in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
-- Check common error codes and traps in [Troubleshooting](/query/latest/docs/guides/troubleshooting/).
-- Review fetching and cancellation in [Fetching data](/query/latest/docs/guides/fetching-data/).
+- [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
+- [Troubleshooting](/query/latest/docs/guides/troubleshooting/)
+- [Fetching data](/query/latest/docs/guides/fetching-data/)

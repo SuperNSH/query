@@ -6,9 +6,9 @@ kind: guide
 
 ## Chain dependent and parallel queries
 
-Wait for prerequisite data before starting follow-up requests, then fetch independent sections at the same time.
+Wait for required data before starting follow-up requests. Fetch independent sections at the same time.
 
-Place the `UserProjects` component in `src/screens/user-projects.tsx` or `src/screens/user_projects.rs`.
+Place `UserProjects` in `src/screens/user-projects.tsx` or `src/screens/user_projects.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_dependent_parallel.tsx | examples/docs-rust/src/guide_dependent_parallel.rs -->
 ```tsx
@@ -55,49 +55,81 @@ export function UserProjects(props: { userId: string | null }) {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, use_query_by};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+#[derive(Clone, Deserialize)]
+struct User {
+    id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Section {
+    label: String,
+}
+
+async fn fetch_json<T: DeserializeOwned>(url: String) -> Result<T, String> {
+    let res = fetch(HttpRequest::new("GET", &url)).await?;
+    if !(200..300).contains(&res.status()) {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+}
 
 pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
-    let user = use_query_by::<String, String, _, _, _>(
+    let user = use_query_by::<User, String, _, _, _>(
         move || QueryKey::new(["user".to_owned(), user_id.get().unwrap_or_default()]),
         QueryOptions::new().enabled(move || user_id.get().is_some()),
         |ctx| async move {
-            let id = ctx.key.parts().get(1).map_or("", |part| part.as_ref());
+            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
             if id.is_empty() {
                 return Err("missing user id".to_owned());
             }
-            Ok(format!("Ada ({id})"))
+            fetch_json(format!("https://api.example.com/users/{id}")).await
         },
     );
 
     let summary = use_query_by::<String, String, _, _, _>(
         move || {
-            QueryKey::new([
-                "user".to_owned(),
-                user_id.get().unwrap_or_default(),
-                "summary".to_owned(),
-            ])
+            let id = user.data().map_or_else(String::new, |u| u.id);
+            QueryKey::new(["user".to_owned(), id, "summary".to_owned()])
         },
-        QueryOptions::new().enabled(move || user_id.get().is_some() && user.data().is_some()),
-        |ctx| async move { Ok(ctx.key.parts()[2].to_string()) },
+        QueryOptions::new().enabled(move || user.data().is_some()),
+        |ctx| async move {
+            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
+            if id.is_empty() {
+                return Err("missing user id".to_owned());
+            }
+            let section: Section =
+                fetch_json(format!("https://api.example.com/users/{id}/summary")).await?;
+            Ok(section.label)
+        },
     );
 
     let settings = use_query_by::<String, String, _, _, _>(
         move || {
-            QueryKey::new([
-                "user".to_owned(),
-                user_id.get().unwrap_or_default(),
-                "settings".to_owned(),
-            ])
+            let id = user.data().map_or_else(String::new, |u| u.id);
+            QueryKey::new(["user".to_owned(), id, "settings".to_owned()])
         },
-        QueryOptions::new().enabled(move || user_id.get().is_some() && user.data().is_some()),
-        |ctx| async move { Ok(ctx.key.parts()[2].to_string()) },
+        QueryOptions::new().enabled(move || user.data().is_some()),
+        |ctx| async move {
+            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
+            if id.is_empty() {
+                return Err("missing user id".to_owned());
+            }
+            let section: Section =
+                fetch_json(format!("https://api.example.com/users/{id}/settings")).await?;
+            Ok(section.label)
+        },
     );
 
     view()
         .child(text(move || {
-            user.data().unwrap_or_else(|| "No user".to_owned())
+            user.data().map_or_else(|| "No user".to_owned(), |u| u.name)
         }))
         .child(text(move || {
             summary.data().unwrap_or_else(|| "...".to_owned())
@@ -108,23 +140,34 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
 }
 ```
 
-You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and populate each row independently.
+You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and update each line independently.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling query hooks.
 
-Pass `enabled: Boolean(id)` or `queryFn: id ? (...) => ... : skipToken` for type-safe gating. `createQueries` and `useQueries` take independent options per entry; without `combine`, each index and field tracks separately. If you pass `combine`, return an object or array—returning a primitive throws `NshQueryError` (`ERR_NSH_QUERY_COMBINE_VALUE`). The presence of `combine` is read once at mount. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/reference/useQueries) for option details, or the [TSX API reference](/query/latest/docs/api/tsx/) for exported names.
+- Gate dependent requests with `enabled: Boolean(id)` or `queryFn: id ? (...) => ... : skipToken`.
+- `createQueries` and `useQueries` take separate options per entry.
+- Without `combine`, each index and field updates independently.
+- With `combine`, return an object or array; returning a primitive throws `ERR_NSH_QUERY_COMBINE_VALUE`.
+
+See the [TSX API](/query/latest/docs/api/tsx/) for full signatures.
 :::
 
 :::rust
-Call `QueryOptions::new().enabled(move || user_id.get().is_some())`. Reading a signal inside the closure starts the query as soon as it returns `true`. Because `enabled(false)` gates automatic triggers, keep the fetcher safe when prerequisite IDs are missing during manual `refetch()`. Use `use_query_manual` to fetch only on demand, or `subscribed(false)` to read cached data without observing. `use_queries` takes `Vec<(K, QueryOptions)>` with one shared fetcher; use `use_queries_combined` to derive a `Memo<R>`. See the [Rust API reference](/query/latest/docs/api/rust/).
+- Pass `.enabled(move || user_id.get().is_some())` to start the query when the signal turns `true`.
+- Guard your fetcher against missing IDs in case `refetch()` is called manually.
+- Use `use_query_manual` to fetch only on demand, or `subscribed(false)` to read cached data without watching updates.
+- `use_queries` takes `Vec<(K, QueryOptions)>` with one shared fetcher.
+- `use_queries_combined` derives a single reactive value from multiple queries.
+
+See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
 :::
 
 ## Prefetch before navigation
 
-Start loading data while a list item is rendered or pressed so the next screen opens with cached content ready.
+Start loading data when a list row renders or is pressed so the next screen opens with cached data ready.
 
-Place the `ArticleListItem` component in `src/screens/article-list-item.tsx` or `src/screens/article_list_item.rs`.
+Place `ArticleListItem` in `src/screens/article-list-item.tsx` or `src/screens/article_list_item.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_prefetch.tsx | examples/docs-rust/src/guide_prefetch.rs -->
 ```tsx
@@ -185,53 +228,93 @@ export function ArticleListItem(props: { id: string }) {
 ```rust
 use std::time::Duration;
 
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, query_client, use_prefetch_query, use_query_with};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+#[derive(Clone, Deserialize)]
+struct Article {
+    #[allow(dead_code)]
+    id: String,
+    title: String,
+}
+
+async fn fetch_json<T: DeserializeOwned>(url: String) -> Result<T, String> {
+    let res = fetch(HttpRequest::new("GET", &url)).await?;
+    if !(200..300).contains(&res.status()) {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+}
 
 pub fn article_list_item(id: String) -> impl IntoElement {
     let key = QueryKey::new(["article".to_owned(), id.clone()]);
     let detail_key = QueryKey::new(["article-detail".to_owned(), id.clone()]);
-    let comments_key = QueryKey::new(["article-comments".to_owned(), id]);
+    let comments_key = QueryKey::new(["article-comments".to_owned(), id.clone()]);
+    let article_id = id.clone();
+    let detail_id = id.clone();
 
-    let article = use_query_with::<String, String, _, _>(
+    let article = use_query_with::<Article, String, _, _>(
         key,
         QueryOptions::new().stale_time(Duration::from_secs(60)),
-        |_ctx| async { Ok("Loaded article".to_owned()) },
+        move |_ctx| {
+            let id = article_id.clone();
+            async move { fetch_json(format!("https://api.example.com/articles/{id}")).await }
+        },
     );
 
     use_prefetch_query(
         detail_key,
         QueryOptions::new().stale_time(Duration::from_secs(60)),
-        |_ctx| async { Ok::<String, String>("Loaded article detail".to_owned()) },
+        move |_ctx| {
+            let id = detail_id.clone();
+            async move {
+                fetch_json::<Article>(format!("https://api.example.com/articles/{id}/detail")).await
+            }
+        },
     );
 
-    text(move || article.data().unwrap_or_else(|| "Loading...".to_owned())).on_press(move || {
-        query_client().prefetch(comments_key.clone(), QueryOptions::new(), |_ctx| async {
-            Ok::<Vec<String>, String>(vec!["First comment".to_owned()])
+    text(move || {
+        article
+            .data()
+            .map_or_else(|| "Loading...".to_owned(), |a| a.title)
+    })
+    .on_press(move || {
+        let id = id.clone();
+        query_client().prefetch(comments_key.clone(), QueryOptions::new(), move |_ctx| {
+            let id = id.clone();
+            async move {
+                fetch_json::<Vec<String>>(format!("https://api.example.com/articles/{id}/comments"))
+                    .await
+            }
         });
     })
 }
 ```
 
-You see `Loading...` until the article resolves, then the article title. Pressing the item starts loading comments in the background.
+You see `Loading...` until the article resolves, then its title. Pressing the row loads comments in the background.
 
-Prefetching helps when you preload a *different* screen or detail key (such as `article-comments` when hovering or pressing a list row) before the user opens that view. Calling prefetch for a key already mounted on the same screen starts the request once, though the screen's own query hook would load it anyway.
-
-Prefetched entries have no observer, so their retention timer starts immediately (5 minutes by default). Opening the target screen before that timer expires reuses the cached data and cancels eviction.
+Prefetching pays off when you preload a *different* screen or detail key before the user opens it. Prefetched entries start their cleanup timer immediately (5 minutes by default) because no mounted screen reads them yet. Opening the target screen before that timer expires reuses the cached data and cancels removal.
 
 :::tsx
-`usePrefetchQuery` and `usePrefetchInfiniteQuery` re-run whenever the options accessor changes. For press handlers, prefer `client.query(options)` (chained with `.catch(() => undefined)` if you want to ignore errors) over the deprecated `client.prefetchQuery` and `ensureQueryData`. Pass `staleTime: "static"` to `client.query` when you want to return any existing cached value without refetching.
+- `usePrefetchQuery` and `usePrefetchInfiniteQuery` re-run when the options accessor changes.
+- In press handlers, use `client.query(options)` with `.catch(() => {})` instead of deprecated `client.prefetchQuery` and `ensureQueryData`.
+- Pass `staleTime: "static"` to `client.query` to reuse any cached value without refetching.
 :::
 
 :::rust
-`use_prefetch_query` and `use_prefetch_infinite_query` run once when the component builds. For press handlers, `client.prefetch` ignores errors; `client.ensure_query_data` returns cached data regardless of staleness, or fetches and returns `Result<T, FetchQueryError<E>>`.
+- `use_prefetch_query` and `use_prefetch_infinite_query` run once when the component builds.
+- `client.prefetch` ignores errors in press handlers.
+- `client.ensure_query_data` returns cached data regardless of staleness, or fetches and returns `Result<T, FetchQueryError<E>>`.
 :::
 
 ## Select narrow values for fine-grained updates
 
-Transform cached responses into smaller values so text bindings update only when the displayed value changes.
+Transform cached responses into smaller values so text updates only when the displayed field changes.
 
-Place the `ProfileNameOnly` component in `src/screens/profile-name.tsx` or `src/screens/profile_name.rs`.
+Place `ProfileNameOnly` in `src/screens/profile-name.tsx` or `src/screens/profile_name.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_select_fine.tsx | examples/docs-rust/src/guide_select_fine.rs -->
 ```tsx
@@ -264,37 +347,42 @@ export function ProfileNameOnly(props: { id: string }) {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryOptions, use_query_select, use_query_with};
+use serde::Deserialize;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Deserialize)]
 pub struct Profile {
     pub id: String,
     pub name: String,
+    pub bio: String,
+}
+
+async fn fetch_profile(id: String) -> Result<Profile, String> {
+    let url = format!("https://api.example.com/users/{id}");
+    let res = fetch(HttpRequest::new("GET", &url)).await?;
+    if !(200..300).contains(&res.status()) {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
 }
 
 pub fn profile_name_only(id: String) -> impl IntoElement {
+    let select_id = id.clone();
+    let status_id = id.clone();
+
     let name = use_query_select::<Profile, String, String, _, _>(
         ["profile", id.as_str()],
         QueryOptions::new(),
-        |_ctx| async {
-            Ok(Profile {
-                id: "1".to_owned(),
-                name: "Ada".to_owned(),
-            })
-        },
+        move |_ctx| fetch_profile(select_id.clone()),
         |profile| profile.name.clone(),
     );
 
     let status = use_query_with::<Profile, String, _, _>(
         ["profile", id.as_str()],
         QueryOptions::new(),
-        |_ctx| async {
-            Ok(Profile {
-                id: "1".to_owned(),
-                name: "Ada".to_owned(),
-            })
-        },
+        move |_ctx| fetch_profile(status_id.clone()),
     );
 
     view()
@@ -311,16 +399,19 @@ pub fn profile_name_only(id: String) -> impl IntoElement {
 }
 ```
 
-You see `Ada` (or `Loading...`) and `Syncing...` or `Idle`. Starting a background refetch updates the status line without waking the name binding when the name stays the same.
+You see `Ada` (or `Loading...`) and `Syncing...` or `Idle`. A background refetch updates the status text without re-rendering the name when the name stays the same.
 
-The full response remains cached while each binding subscribes only to the value it reads.
+The full response stays in the cache while each binding tracks only the value it reads.
 
 :::tsx
-Each result field is a getter backed by its own memo. Do not destructure `const { data } = createQuery(...)` or return early on `query.isPending` at the top of a component. Components run once, so both read a single snapshot and stop updating. Branch inside JSX instead, and call `useIsFetching()`-style accessors with `()`.
+Each result field is a reactive getter. Do not destructure `const { data } = createQuery(...)` or return early on `query.isPending` at the top of a component. Components run once, so both read a snapshot and stop updating. Branch inside JSX instead, and call `useIsFetching()`-style accessors with `()`.
 :::
 
 :::rust
-Each result field reads its own memo. `query.select` and `use_query_select` return a `Memo<Option<U>>` requiring `U: PartialEq`; `client.query_selected` selects imperatively. Use `query.with` or `client.with_query_data` to borrow cached data without cloning `T`. Opt in to `QueryConfig::structural_sharing` when `T: PartialEq` so equal refetches keep data bindings asleep.
+- `query.select` and `use_query_select` return a derived reactive value (`Memo<Option<U>>`) requiring `U: PartialEq`.
+- `client.query_selected` selects a value imperatively.
+- `query.with` and `client.with_query_data` borrow cached data without cloning `T`.
+- Enable `QueryConfig::structural_sharing` when `T: PartialEq` so equal refetches skip data updates.
 :::
 
 ## Next steps

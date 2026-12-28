@@ -6,7 +6,7 @@ kind: guide
 
 ## Send a write request
 
-Use a mutation to create, update, or delete data on a server and track its pending, error, and success states. Place this component inside a profile screen.
+Use a mutation to create, update, or delete data on a server. It tracks pending, error, and success states. Place this component inside a profile screen.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_mutations.tsx | examples/docs-rust/src/guide_mutations.rs -->
 ```tsx
@@ -41,13 +41,40 @@ export function RenameUser(props: { id: string }) {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{MutationOptions, use_mutation_with};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct UserName {
+    name: String,
+}
 
 pub fn rename_user(id: String) -> impl IntoElement {
+    let fetch_id = id.clone();
     let rename = use_mutation_with::<String, String, String, _, _>(
         MutationOptions::new().scope(format!("user-{id}")),
-        |name, _signal| async move { Ok(name) },
+        move |name, _signal| {
+            let id = fetch_id.clone();
+            async move {
+                let body = serde_json::to_vec(&serde_json::json!({ "name": name }))
+                    .map_err(|e| e.to_string())?;
+                let url = format!("https://api.example.com/users/{id}");
+                let res = fetch(
+                    HttpRequest::new("PATCH", &url)
+                        .header("content-type", "application/json")
+                        .body(body),
+                )
+                .await?;
+                if !(200..300).contains(&res.status()) {
+                    return Err(format!("HTTP {}", res.status()));
+                }
+                let updated: UserName =
+                    serde_json::from_slice(&res.body).map_err(|e| e.to_string())?;
+                Ok(updated.name)
+            }
+        },
     );
 
     view()
@@ -72,19 +99,35 @@ pub fn rename_user(id: String) -> impl IntoElement {
 
 Pressing **Rename** changes the button label to `Saving...` while the request runs. When it finishes, the screen displays `Ada` or the error message. Pressing **Reset** clears the result back to idle.
 
-Mutations do not retry by default. An in-flight write finishes even if you leave the screen, and its settled result stays cached for five minutes. Add a scope ID so concurrent writes for the same resource run one at a time in order. If you start a second write before the first finishes, the handle reflects only the latest call and runs per-call callbacks only while mounted.
+Mutations do not retry by default. A running write finishes even if you leave the screen, and its final result stays cached for five minutes. Add a scope ID so concurrent writes for the same resource run one at a time. Starting a second write before the first finishes updates the handle with only the latest call. Per-call callbacks run only while the screen stays mounted.
 
 :::tsx
-Wrap your app root in `<QueryClientProvider client={queryClient}>`. Generic arguments are ordered `<Data, Error, Variables, Context>`. `mutate` never rejects because errors stay on the mutation state; call `mutateAsync` when you need a promise to await or catch. Pass per-call `{ onSuccess, onError, onSettled }` as the second argument to `mutate`, and pass `scope: { id }` to serialize writes; `onMutate` runs when `mutate` is called, while the call is still queued. For full TanStack mutation option behavior, check the TanStack Query 5.x docs alongside the [TSX API reference](/query/latest/docs/api/tsx/).
+Wrap your app root in `<QueryClientProvider client={queryClient}>`. Generic parameters are ordered `<Data, Error, Variables, Context>`.
+
+- `mutate` stores errors on mutation state and never rejects.
+- `mutateAsync` returns a promise you can await or catch.
+- Pass `{ onSuccess, onError, onSettled }` as the second argument to `mutate` for per-call callbacks.
+- Pass `scope: { id }` to run writes for one resource in order; `onMutate` runs immediately when `mutate` is called.
+
+See the [TSX API](/query/latest/docs/api/tsx/) for full option signatures.
 :::
 
 :::rust
-Generic arguments on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`. `mutate` spawns on the mutation's owner, `mutate_by_ref` borrows and clones once, and `mutate_async` returns `Option<Result<T, E>>`. Pass per-call callbacks with `mutate_with` and `MutateOptions`. With `.scope(...)`, `on_mutate` runs when `mutate` is called, and queued calls report pending and paused until their turn. Calling `reset()` flips each running call's `QuerySignal`; the future keeps running unless your mutator checks that signal, and `MutationOptions` callbacks still run when it finishes. See the [Rust API reference](/query/latest/docs/api/rust/).
+Generic parameters on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`.
+
+- `mutate` spawns the request on the mutation's owner.
+- `mutate_by_ref` borrows the input and clones it once.
+- `mutate_async` returns `Option<Result<T, E>>`.
+- `mutate_with` accepts `MutateOptions` for per-call callbacks.
+- `.scope(...)` queues writes in order; `on_mutate` runs right away, and queued calls stay pending until their turn.
+- `reset()` flips each running call's `QuerySignal`, but the future keeps running unless your mutator checks it.
+
+See the [Rust API](/query/latest/docs/api/rust/) for full option signatures.
 :::
 
 ## Update the cache after a write
 
-Write the server response straight into the cache and invalidate matching keys so related screens stay current. Place this component inside a todo list screen.
+Write the server response into the cache and mark matching keys stale so active screens reload. Place this component inside a todo list screen.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
 ```tsx
@@ -123,45 +166,76 @@ export function AddAndPatchTodo() {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{MutationOptions, query_client, use_mutation_with};
+use serde::Deserialize;
+
+#[derive(Clone, Deserialize)]
+pub struct Todo {
+    pub id: String,
+    pub title: String,
+}
 
 #[component]
 pub fn AddAndPatchTodo() -> impl IntoElement {
     let client = query_client();
-    let add = use_mutation_with::<String, String, String, _, _>(
+    let add = use_mutation_with::<String, Todo, String, _, _>(
         MutationOptions::new()
-            .on_success(move |created: &String, _| {
+            .on_success(move |created: &Todo, _| {
                 let created = created.clone();
-                client.update_query_data::<Vec<String>, String>("todos", |old| {
+                client.update_query_data::<Vec<Todo>, String>("todos", |old| {
                     let mut next = old.cloned().unwrap_or_default();
                     next.insert(0, created);
                     Some(next)
                 });
             })
             .invalidates("todos"),
-        |title, _signal| async move { Ok(title) },
+        |title, _signal| async move {
+            let body = serde_json::to_vec(&serde_json::json!({ "title": title }))
+                .map_err(|e| e.to_string())?;
+            let res = fetch(
+                HttpRequest::new("POST", "https://api.example.com/todos")
+                    .header("content-type", "application/json")
+                    .body(body),
+            )
+            .await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+        },
     );
 
     text("Add").on_press(move || add.mutate("Write docs".to_owned()))
 }
 ```
 
-Pressing **Add** sends `"Write docs"`, updates the `todos` cache entry, and marks matching `todos` queries stale so active views refetch.
+Pressing **Add** sends `"Write docs"`, prepends the response to the `todos` cache entry, and marks matching `todos` queries stale so active screens reload.
 
-Invalidation matches keys by prefix by default. Enable exact matching or filter by status and observer activity when you want fewer refetches. Entries created by direct cache writes without active observers start their five-minute cleanup timer immediately.
+Invalidation matches keys by prefix by default. Use exact matching or filter by status to trigger fewer reloads. Cache entries created with direct writes and no mounted screen start their five-minute cleanup timer right away.
 
 :::tsx
-`setQueryData` creates the entry if missing. Use `client.setQueryData` for one entry or `client.setQueriesData` across filtered entries, and `client.invalidateQueries` with `{ queryKey, exact, type, stale, refetchType }`. Read cached values with `getQueryData` or `getQueriesData`. Invalidation does not cancel an initial load that has no data yet.
+- `client.setQueryData` creates or updates one entry.
+- `client.setQueriesData` updates every entry matching a filter.
+- `client.invalidateQueries` accepts `{ queryKey, exact, type, stale, refetchType }`.
+- `getQueryData` and `getQueriesData` read cached values.
+
+Invalidation does not cancel an initial load that has no data yet. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-In the sample above, `update_query_data` is a no-op when no `todos` query entry exists yet (it returns `false` if absent). Use `client.set_query_data` to replace or create an entry, `client.update_query_data` to edit an existing entry, and `client.invalidate` or `client.invalidate_queries` with `QueryFilters`. Unlike TSX, invalidation in Rust replaces an in-flight initial load with the fresh request. On mutations, `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate after both success and failure.
+- `client.set_query_data` creates or replaces an entry.
+- `client.update_query_data` edits an existing entry and returns `false` if absent.
+- `client.invalidate` and `client.invalidate_queries` take `QueryFilters`.
+- `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate after errors too.
+
+Unlike TSX, invalidation in Rust replaces a running initial load with a fresh request. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Show optimistic updates and roll back
 
-Update the cache before the server responds, then restore the previous value if the request fails. Place this component inside a list row or detail screen.
+Update the cache before the server responds. Restore the previous value if the request fails. Place this component inside a list row or detail screen.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_optimistic.tsx | examples/docs-rust/src/guide_optimistic.rs -->
 ```tsx
@@ -208,48 +282,76 @@ export function ToggleTodo(props: { todo: Todo }) {
 }
 ```
 ```rust
+use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{MutationOptions, query_client, use_mutation_with, use_query};
+use serde::Deserialize;
 
-#[component]
-pub fn LikeButton() -> impl IntoElement {
-    let liked = use_query::<bool, String, _, _>("liked", |_ctx| async { Ok(false) });
+#[derive(Clone, Deserialize)]
+pub struct Todo {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+}
 
-    let toggle = use_mutation_with::<bool, bool, String, _, _>(
+pub fn toggle_todo(id: String) -> impl IntoElement {
+    let press_id = id.clone();
+    let todos = use_query::<Vec<Todo>, String, _, _>("todos", |_ctx| async {
+        let res = fetch(HttpRequest::new("GET", "https://api.example.com/todos")).await?;
+        if !(200..300).contains(&res.status()) {
+            return Err(format!("HTTP {}", res.status()));
+        }
+        serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+    });
+
+    let toggle = use_mutation_with::<String, (), String, _, _>(
         MutationOptions::new()
-            .on_mutate(move |next: &bool| {
-                query_client().cancel("liked");
-                liked.set_data(*next);
+            .on_mutate(move |target: &String| {
+                query_client().cancel("todos");
+                let mut next = todos.data().unwrap_or_default();
+                if let Some(item) = next.iter_mut().find(|item| &item.id == target) {
+                    item.done = !item.done;
+                }
+                todos.set_data(next);
             })
-            .on_error(move |_err: &String, _next: &bool| {
-                liked.rollback();
+            .on_error(move |_err: &String, _target: &String| {
+                todos.rollback();
             })
-            .on_settled(|_| query_client().invalidate("liked")),
-        |_next, _signal| async { Err("offline".to_owned()) },
+            .on_settled(|_| query_client().invalidate("todos")),
+        |target, _signal| async move {
+            let url = format!("https://api.example.com/todos/{target}");
+            let res = fetch(HttpRequest::new("PATCH", &url)).await?;
+            if !(200..300).contains(&res.status()) {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            Ok(())
+        },
     );
 
     text(move || {
-        if liked.data().unwrap_or(false) {
-            "Liked"
-        } else {
-            "Like"
-        }
+        let done = todos
+            .data()
+            .and_then(|list| list.into_iter().find(|item| item.id == id))
+            .is_some_and(|item| item.done);
+        if done { "Done" } else { "Open" }
     })
-    .on_press(move || toggle.mutate(!liked.data().unwrap_or(false)))
+    .on_press(move || toggle.mutate(press_id.clone()))
 }
 ```
 
-Pressing the control flips its label at once while cancelling in-flight reads for that key. When the request fails, the label reverts to its previous state, and the query invalidates once settled to match the server.
+Pressing the label flips it immediately while canceling any running reads for `"todos"`. If the request fails, the label reverts. When the request finishes, the query invalidates to match the server.
 
 Follow four steps for optimistic writes:
 
-1. Cancel in-flight reads so a slow response cannot overwrite your optimistic value.
-2. Snapshot the previous value and write the optimistic update.
-3. Restore the snapshot if the request errors.
-4. Invalidate the key when settled so the cache stays accurate.
+1. Cancel running reads so a slow response cannot overwrite your change.
+2. Save the previous value and write the optimistic value.
+3. Restore the saved value if the request fails.
+4. Invalidate the key when the request finishes to stay accurate.
 
 :::tsx
-`ToggleTodo` requires a parent component mounted inside `QueryClientProvider` that runs the `["todos"]` query and passes each `todo` down as a prop; do not add a second `skipToken` query on the same key inside the row, or it overwrites `queryFn` and breaks invalidation. Return `{ previous }` from `onMutate` and restore it in `onError` with `client.setQueryData`. Call `client.invalidateQueries` inside `onSettled` to re-sync after either outcome.
+Mount `ToggleTodo` inside a parent component under `QueryClientProvider` that fetches `["todos"]` and passes each `todo` as a prop. Do not add a second `skipToken` query for the same key inside the row, or it overwrites `queryFn`.
+
+Return `{ previous }` from `onMutate` and restore it in `onError` with `client.setQueryData`. Call `client.invalidateQueries` in `onSettled` to re-sync.
 
 <!-- sample: examples/docs-tsx/App.tsx#optimistic_list -->
 ```tsx
@@ -275,7 +377,9 @@ function OptimisticTodoList() {
 :::
 
 :::rust
-`liked.rollback()` restores the single previous slot saved by that query, and every successful write or fetch overwrites it. Even with `.scope(...)`, a refetch landing between `on_mutate` and `on_error` overwrites that slot. For reliable rollback, capture a per-call snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, and restore it inside `on_error_ctx` (see the [Todo app example](/query/latest/docs/examples/basic/)). Every call runs its own `on_mutate`, `on_error`, `on_settled`, and `.invalidates(...)` callbacks. Use `.on_settled(...)` instead of `.invalidates(...)` when you want to re-sync on errors too.
+`todos.rollback()` restores the single previous slot saved by that query. Any later write or fetch overwrites that slot.
+
+For reliable rollback, save a per-call snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, and restore it in `on_error_ctx`. See [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/) for that pattern.
 
 > [!NOTE]
 > Call `on_mutate` before `on_success_ctx`, `on_error_ctx`, or `on_settled_ctx` on `MutationOptions`. Calling `on_mutate` afterward clears those context hooks.
@@ -283,7 +387,7 @@ function OptimisticTodoList() {
 
 ## Next steps
 
-- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) — tune stale times, polling, and focus refetches.
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) — tune stale times, polling, and focus reloads.
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) — pause writes offline and keep cached reads across restarts.
-- [Todo app example](/query/latest/docs/examples/basic/) — see create, update, and delete mutations in one screen.
-- [TSX API reference](/query/latest/docs/api/tsx/) and [Rust API reference](/query/latest/docs/api/rust/) — exported mutation and cache API names and signatures.
+- [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/) — see create, update, and delete mutations in one screen.
+- [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) — exported mutation and cache signatures.
