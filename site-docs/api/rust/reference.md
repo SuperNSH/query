@@ -502,7 +502,7 @@ Upstream re-exports from `gpui-query`. See its [docs.rs](https://docs.rs/gpui-qu
 | `key` | `QueryKey` |
 | `signal` | `QuerySignal` |
 | `meta` | `Option<JsonValue>` |
-| `client` | `crate::client::QueryClient` |
+| `client` | `QueryClient` |
 | `direction` | `Option<PageDirection>` |
 
 ### `QueryOptions` fields

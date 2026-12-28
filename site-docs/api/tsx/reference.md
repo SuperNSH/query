@@ -4,7 +4,7 @@ summary: Reference of public exports in the nsh-query TSX adapter and vendored T
 kind: api
 ---
 
-## Adapter exports (`tsx/`)
+## Adapter exports
 
 | Export | Kind | Signature | Summary |
 |---|---|---|---|

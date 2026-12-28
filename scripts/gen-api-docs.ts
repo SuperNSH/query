@@ -311,9 +311,12 @@ function findRustFnEnd(src: string, start: number): number {
   return src.length;
 }
 
+function stripCratePrefix(text: string): string {
+  return text.replace(/\bcrate::(?:[a-z0-9_]+::)*/g, "");
+}
+
 function formatRustFnSignature(raw: string): string {
-  const tightened = tightenSignature(raw)
-    .replace(/\bcrate::(?:[a-z0-9_]+::)*/g, "")
+  const tightened = stripCratePrefix(tightenSignature(raw))
     .replace(/\|/g, "\\|")
     .replace(/,\s*$/, "")
     .replace(/\s+where$/, "")
@@ -345,7 +348,7 @@ function findRustDecl(moduleName: string, name: string): RustDecl | null {
     const itemRe = new RegExp(`^pub\\s+${kw}\\s+${escaped}\\b[^;{\n]*`, "m");
     const itemMatch = src.match(itemRe);
     if (itemMatch && itemMatch.index !== undefined) {
-      let sig = compact(itemMatch[0]);
+      let sig = stripCratePrefix(compact(itemMatch[0]));
       if (kw === "struct" && /\(\s*pub\(crate\)/.test(sig)) {
         sig = sig.slice(0, sig.indexOf("(")).trim();
       }
@@ -480,7 +483,7 @@ function findRustStructFields(moduleName: string, typeName: string): RustField[]
     if (!match) continue;
     fields.push({
       name: match[1],
-      type: compact(tightenSignature(match[2])),
+      type: stripCratePrefix(compact(tightenSignature(match[2]))),
       summary: extractRustDoc(src, declStart),
       cfg: extractRustCfg(src, declStart),
     });
@@ -519,7 +522,7 @@ function findRustEnumVariants(moduleName: string, typeName: string): RustVariant
     const raw = src.slice(declStart, range.end).trim();
     if (!raw || !/^[A-Za-z_][A-Za-z0-9_]*/.test(raw)) continue;
     variants.push({
-      signature: compact(tightenSignature(raw)),
+      signature: stripCratePrefix(compact(tightenSignature(raw))),
       summary: extractRustDoc(src, declStart),
       cfg: extractRustCfg(src, declStart),
     });
@@ -1261,7 +1264,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
     "kind: api",
     "---",
     "",
-    "## Adapter exports (`tsx/`)",
+    "## Adapter exports",
     "",
     "| Export | Kind | Signature | Summary |",
     "|---|---|---|---|",
