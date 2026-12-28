@@ -17,8 +17,8 @@ pub use cache::{
     QueryCache, QueryCacheCallbacks, QueryClientConfig,
 };
 pub use client::{
-    MutationFilters, QueryClient, QueryFilters, QueryState, QueryType, hash_key, match_mutation,
-    match_query, query_client,
+    KeyPredicate, MutationFilters, QueryClient, QueryFilters, QueryState, QueryType, hash_key,
+    match_mutation, match_query, query_client,
 };
 pub use diagnostics::{ClientDiagnostic, MutationDiagnostic, QueryDiagnostic, use_diagnostics};
 pub use gpui_query::{

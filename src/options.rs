@@ -115,7 +115,7 @@ impl QueryOptions {
         self.ttl(stale)
     }
 
-    /// Sets a stale-while-revalidate cache policy with total TTL and stale window.
+    /// Sets a stale-while-revalidate cache policy with fresh window `ttl` and total window `ttl + stale`.
     pub fn stale_while_revalidate(self, ttl: Duration, stale: Duration) -> Self {
         self.cache(CachePolicy::StaleWhileRevalidate {
             ttl_ms: ttl.as_millis() as u64,

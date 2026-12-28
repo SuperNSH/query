@@ -300,7 +300,7 @@ pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     )
 }
 
-/// Returns a memoized flag indicating whether cache restoration is in progress.
+/// Returns a memoized flag for cache restoration; currently always `false` because nothing sets the flag.
 pub fn use_is_restoring() -> Memo<bool> {
     let client = query_client();
     computed(move || client.restoring().get())

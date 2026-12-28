@@ -1303,7 +1303,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.current.get_untracked().fetch(QueryFetchMode::Force);
     }
 
-    /// Overwrites cached data directly, clearing errors and marking the entry succeeded.
+    /// Writes cached data and clears errors without updating resource status or freshness; use [`QueryClient::set_data`] to update both.
     pub fn set_data(&self, data: T) {
         let entry = self.current.get_untracked();
         entry.resource.update(|r| r.set_data(data));
@@ -1319,7 +1319,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         query_client().touch();
     }
 
-    /// Reverts to the previous cached value saved before [`Query::set_data`].
+    /// Restores the single previous value overwritten by the last successful write or fetch.
     pub fn rollback(&self) -> bool {
         let mut rolled = false;
         let entry = self.current.get_untracked();

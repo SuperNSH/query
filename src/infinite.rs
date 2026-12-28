@@ -1143,7 +1143,7 @@ impl QueryClient {
         }
     }
 
-    /// Returns cached pages if present, otherwise fetches the first page and awaits it.
+    /// Fetches the first page if empty, waits for any in-flight fetch, and returns `Err` if the last fetch failed even when pages are cached.
     pub async fn ensure_infinite_query_data<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
