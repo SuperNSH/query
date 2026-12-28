@@ -77,3 +77,69 @@ fn mutation_scope_runs_in_series() {
     assert_eq!(DONE.load(Ordering::SeqCst), 2);
     assert_eq!(MAX_ACTIVE.load(Ordering::SeqCst), 1);
 }
+
+#[component]
+pub fn ScopeQueuedApp() -> impl IntoElement {
+    let log = signal(String::new());
+    let first = use_mutation_with::<u32, u32, String, _, _>(
+        MutationOptions::new()
+            .scope("queued-writes")
+            .on_mutate(move |v: &u32| {
+                log.update(|s| s.push_str(&format!("m{v};")));
+            }),
+        |v, _| async move {
+            timer(Duration::from_millis(100)).await;
+            Ok(v)
+        },
+    );
+    let second = use_mutation_with::<u32, u32, String, _, _>(
+        MutationOptions::new()
+            .scope("queued-writes")
+            .on_mutate(move |v: &u32| {
+                log.update(|s| s.push_str(&format!("m{v};")));
+            })
+            .on_success(move |_: &u32, v: &u32| {
+                log.update(|s| s.push_str(&format!("ok{v};")));
+            }),
+        move |v, _| async move {
+            log.update(|s| s.push_str(&format!("run{v};")));
+            timer(Duration::from_millis(100)).await;
+            Ok(v)
+        },
+    );
+    view()
+        .child(text(move || format!("log {}", log.get())))
+        .child(text(move || {
+            format!(
+                "second {} {}",
+                if second.is_pending() {
+                    "pending"
+                } else {
+                    "other"
+                },
+                if second.is_paused() {
+                    "paused"
+                } else {
+                    "active"
+                },
+            )
+        }))
+        .child(text("go").on_press(move || {
+            first.mutate(1);
+            second.mutate(2);
+        }))
+}
+
+#[test]
+fn queued_scoped_mutation_runs_on_mutate_and_pauses() {
+    let mut app = start(Root::of::<ScopeQueuedApp>());
+    app.wait_for("text:go").unwrap();
+    app.press("text:go").unwrap();
+    app.wait_for("text:log m1;m2;").unwrap();
+    app.wait_for("text:second pending paused").unwrap();
+    app.run_for(Duration::from_millis(150)).unwrap();
+    app.wait_for("text:log m1;m2;run2;").unwrap();
+    app.wait_for("text:second pending active").unwrap();
+    app.run_for(Duration::from_millis(150)).unwrap();
+    app.wait_for("text:log m1;m2;run2;ok2;").unwrap();
+}

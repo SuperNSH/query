@@ -2,6 +2,7 @@ use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use gpui_query::{
@@ -437,12 +438,8 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
             m.paused = false;
         });
         query_client().touch();
-        if let Some(scope) = scope.as_deref() {
-            let scope = scope.to_owned();
-            poll_fn(|cx| query_client().poll_scope(&scope, cx.waker())).await;
-        }
         let own = self
-            .execute(generation, now, &variables, per_call, dup)
+            .execute(generation, now, scope.as_deref(), &variables, per_call, dup)
             .await;
         if let Some(scope) = scope.as_deref() {
             query_client().release_scope(scope);
@@ -493,6 +490,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         &self,
         generation: u64,
         submitted_at: u64,
+        scope: Option<&str>,
         variables: &V,
         per_call: Option<MutateOptions<V, T, E>>,
         dup: Option<Dup<T, E>>,
@@ -524,6 +522,24 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         }
         let started = self.call_state(MutationStatus::Loading, false, submitted_at, 0);
         query_client().notify_mutation(&started, MutationEvent::Mutate);
+        if let Some(scope) = scope {
+            let mut waiting = false;
+            poll_fn(|cx| match query_client().poll_scope(scope, cx.waker()) {
+                Poll::Ready(()) => Poll::Ready(()),
+                Poll::Pending => {
+                    if !waiting {
+                        waiting = true;
+                        self.set_paused(generation, true);
+                        query_client().touch();
+                    }
+                    Poll::Pending
+                }
+            })
+            .await;
+            if waiting {
+                self.set_paused(generation, false);
+            }
+        }
         let mut failures = 0_u32;
         let outcome: Result<T, E> = loop {
             let pause = !online_manager().is_online()
