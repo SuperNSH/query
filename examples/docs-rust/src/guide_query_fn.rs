@@ -28,11 +28,8 @@ pub fn user_profile(id: String) -> impl IntoElement {
     let key = QueryKey::new(["users".to_owned(), id]);
     let cancel_key = key.clone();
     let client = query_client();
-    let user = use_query_by::<User, String, _, _, _>(
-        move || key.clone(),
-        QueryOptions::new(),
-        fetch_user,
-    );
+    let user =
+        use_query_by::<User, String, _, _, _>(move || key.clone(), QueryOptions::new(), fetch_user);
 
     view()
         .gap_2()

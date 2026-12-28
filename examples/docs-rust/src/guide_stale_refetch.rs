@@ -23,7 +23,8 @@ pub fn LiveMetrics() -> impl IntoElement {
             .refetch_interval(Duration::from_secs(15))
             .refetch_interval_in_background(false),
         |_ctx| async {
-            let response = fetch(HttpRequest::new("GET", "https://api.example.com/metrics")).await?;
+            let response =
+                fetch(HttpRequest::new("GET", "https://api.example.com/metrics")).await?;
             if !(200..300).contains(&response.status()) {
                 return Err(format!("HTTP {}", response.status()));
             }

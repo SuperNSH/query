@@ -67,10 +67,8 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
             });
 
     let url = format!("https://api.example.com/users/{id}");
-    let profile = use_query_config::<Profile, String, _, _>(
-        ["profile", id.as_str()],
-        config,
-        move |_ctx| {
+    let profile =
+        use_query_config::<Profile, String, _, _>(["profile", id.as_str()], config, move |_ctx| {
             let url = url.clone();
             async move {
                 let res = fetch(HttpRequest::new("GET", url.as_str())).await?;
@@ -79,14 +77,14 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
                 }
                 serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())
             }
-        },
-    );
+        });
 
     text(move || match profile.error() {
         Some(err) => err,
-        None => profile
-            .data()
-            .map_or_else(|| format!("Attempt {}", profile.failure_count() + 1), |p| p.name),
+        None => profile.data().map_or_else(
+            || format!("Attempt {}", profile.failure_count() + 1),
+            |p| p.name,
+        ),
     })
 }
 ```
