@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, normalize, relative, resolve } from "node:path";
+import { join, normalize, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 const docsRoot = join(root, "site-docs");
@@ -268,7 +268,6 @@ const libSlug = manifest.slug ?? "";
 const isSingleLang = manifest.surface === "Rust" || manifest.surface === "TSX";
 const pages: PageMeta[] = [];
 const pageBySlug = new Map<string, PageMeta>();
-const pageByRelFile = new Map<string, PageMeta>();
 const referencedFiles = new Set<string>();
 const seenSlugs = new Set<string>();
 
@@ -340,7 +339,6 @@ for (const group of manifest.groups ?? []) {
       body,
     });
     pageBySlug.set(item.slug, page);
-    pageByRelFile.set(normalizedFile, page);
   }
 }
 
@@ -451,7 +449,9 @@ for (const page of pages) {
     checkFillerWords(rawLine, `${page.relFile}:${lineNo}`);
 
     const lineForLinks = stripInlineCode(rawLine);
-    for (const linkMatch of lineForLinks.matchAll(/(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    const inlineLinks = lineForLinks.matchAll(/(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g);
+    const referenceLinks = lineForLinks.matchAll(/^ {0,3}\[([^\]]+)\]:\s+(\S+)/g);
+    for (const linkMatch of [...inlineLinks, ...referenceLinks]) {
       const linkLabel = linkMatch[1];
       const targetRaw = linkMatch[2];
       if (/^(?:https?:|mailto:|tel:)/i.test(targetRaw)) continue;
@@ -459,10 +459,15 @@ for (const page of pages) {
       const pathPart = hashIdx === -1 ? targetRaw : targetRaw.slice(0, hashIdx);
       const anchorPart = hashIdx === -1 ? "" : targetRaw.slice(hashIdx + 1);
 
+      if (pathPart !== "" && (!pathPart.startsWith("/") || /\.mdx?$/i.test(pathPart))) {
+        errors.push(`${page.relFile}:${lineNo}: link "${targetRaw}" is relative or points to a .md file; use a site path such as "/${libSlug || "library"}/latest/docs/api/tsx/"`);
+        continue;
+      }
+
       let targetPage: PageMeta | undefined;
       if (pathPart === "") {
         targetPage = pageBySlug.get(page.slug);
-      } else if (pathPart.startsWith("/")) {
+      } else {
         const cleaned = pathPart.replace(/\/+$/, "");
         const docsMatch = cleaned.match(/^\/([^/]+)\/latest\/docs(?:\/(.*))?$/);
         if (!docsMatch) {
@@ -477,9 +482,6 @@ for (const page of pages) {
         }
         const subSlug = docsMatch[2];
         targetPage = subSlug ? pageBySlug.get(subSlug) : pageBySlug.get("overview");
-      } else {
-        const resolved = normalize(join(dirname(relative(docsRoot, page.fullPath)), pathPart)).replace(/\\/g, "/");
-        targetPage = pageByRelFile.get(resolved) ?? pageBySlug.get(resolved.replace(/\.md$/, ""));
       }
 
       if (!targetPage) {

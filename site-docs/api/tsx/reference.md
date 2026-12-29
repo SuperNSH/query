@@ -4,7 +4,7 @@ summary: Every hook, component, function, and type that TSX apps use from nsh-qu
 kind: api
 ---
 
-Import every item on this page from `nsh-query`. For Rust, see the [Rust API](../rust/reference.md).
+Import every item on this page from `nsh-query`. For Rust, see the [Rust API](/query/latest/docs/api/rust/).
 
 The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions.
 
