@@ -10,7 +10,13 @@ import type { Accessor } from "nsh";
 import { useBaseQuery } from "./useBaseQuery";
 import type { UseInfiniteQueryOptions } from "./types";
 
-/** Subscribes to a paginated infinite query and returns a reactive result object. */
+/**
+ * Loads a list page by page and keeps all loaded pages under one key.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_SUSPENSE` when `suspense` is `true`.
+ * @throws The error from `queryFn`, when `throwOnError` is `true` or returns `true`. Your nearest `ErrorBoundary` receives it.
+ */
 export function useInfiniteQuery<
   TQueryFnData = unknown,
   TError = DefaultError,
@@ -24,5 +30,5 @@ export function useInfiniteQuery<
   return useBaseQuery<InfiniteQueryObserverResult<TData, TError>>(options as never, InfiniteQueryObserver as never, queryClient);
 }
 
-/** Alias for `useInfiniteQuery`. */
+/** The same function as `useInfiniteQuery`, under the name the guides use. */
 export const createInfiniteQuery = useInfiniteQuery;

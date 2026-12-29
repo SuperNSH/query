@@ -2,7 +2,11 @@ import type { MutationFilters, QueryClient } from "./vendor/query-core/index.js"
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
-/** Returns a reactive count of currently pending mutations matching `filters`. */
+/**
+ * Returns a function that gives the number of mutations running right now.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ */
 export function useIsMutating(
   filters?: MutationFilters | Accessor<MutationFilters>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

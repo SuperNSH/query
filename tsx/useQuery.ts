@@ -3,7 +3,15 @@ import type { Accessor } from "nsh";
 import { useBaseQuery } from "./useBaseQuery";
 import type { DefinedInitialDataOptions, UndefinedInitialDataOptions, UseQueryOptions } from "./types";
 
-/** Subscribes to a query and returns a reactive observer result object. */
+/**
+ * Loads data for a key, caches it, and returns an object that updates as the data changes.
+ *
+ * Read fields such as `data` and `isPending` inside your view. Destructuring them reads them only once.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_SUSPENSE` when `suspense` is `true`.
+ * @throws The error from `queryFn`, when `throwOnError` is `true` or returns `true`. Your nearest `ErrorBoundary` receives it.
+ */
 export function useQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(
   options: Accessor<DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey>> | DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -19,5 +27,5 @@ export function useQuery<TQueryFnData = unknown, TError = DefaultError, TData = 
   return useBaseQuery<QueryObserverResult<TData, TError>>(options as never, QueryObserver, queryClient);
 }
 
-/** Alias for `useQuery`. */
+/** The same function as `useQuery`, under the name the guides use. */
 export const createQuery = useQuery;

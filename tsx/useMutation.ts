@@ -12,7 +12,14 @@ import { reactiveResult } from "./result";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseMutateFunction, UseMutationOptions, UseMutationResult } from "./types";
 
-/** Creates a mutation observer and returns reactive status fields with `mutate` and `mutateAsync`. */
+/**
+ * Sends a change to your server, such as a save or a delete, and tracks its state.
+ *
+ * `mutate` returns nothing and never throws. `mutateAsync` returns a promise that rejects with the error from `mutationFn`.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ * @throws The error from `mutationFn`, when `throwOnError` is `true` or returns `true`. Your nearest `ErrorBoundary` receives it.
+ */
 export function useMutation<TData = unknown, TError = DefaultError, TVariables = void, TOnMutateResult = unknown>(
   options: Accessor<UseMutationOptions<TData, TError, TVariables, TOnMutateResult>> | UseMutationOptions<TData, TError, TVariables, TOnMutateResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -47,5 +54,5 @@ export function useMutation<TData = unknown, TError = DefaultError, TVariables =
   return reactiveResult(current as Accessor<object>, { mutate, mutateAsync }) as UseMutationResult<TData, TError, TVariables, TOnMutateResult>;
 }
 
-/** Alias for `useMutation`. */
+/** The same function as `useMutation`, under the name the guides use. */
 export const createMutation = useMutation;

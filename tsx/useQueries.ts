@@ -15,21 +15,30 @@ import { assertNoSuspense } from "./useBaseQuery";
 
 type AnyOptions = QueryObserverOptions<any, any, any, any, any, any>;
 
-/** Maps a single query options object type to its `QueryObserverResult`. */
+/** The result type for one query in `useQueries`. */
 export type QueryResultFor<O> = O extends QueryObserverOptions<infer TFnData, infer TError, infer TData, any, any, any>
   ? QueryObserverResult<TData, TError>
   : QueryObserverResult<unknown, DefaultError>;
 
-/** Maps a tuple of query options types to their corresponding result types. */
+/** The list of result types for all queries in `useQueries`, in the same order. */
 export type QueriesResults<T extends readonly unknown[]> = { [K in keyof T]: QueryResultFor<T[K]> };
 
-/** Options for `useQueries`, including an optional `combine` projection. */
+/** Options for `useQueries`. */
 export interface UseQueriesOptions<T extends readonly unknown[], TCombinedResult = QueriesResults<T>> {
+  /** The queries to run. Each one takes the same options as `useQuery`. */
   queries: readonly [...T];
+  /** Turns all results into one object or array, such as a total. Without it, you get the list of results. */
   combine?: (results: QueriesResults<T>) => TCombinedResult;
 }
 
-/** Subscribes to multiple queries in parallel and returns a reactive array or combined object view. */
+/**
+ * Runs a list of queries at the same time and returns their results in the same order.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_SUSPENSE` when a query has `suspense: true`.
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_COMBINE_VALUE` when `combine` returns `null` or a single value, such as a number.
+ * @throws The error of a failed query that has `throwOnError` set. Your nearest `ErrorBoundary` receives it.
+ */
 export function useQueries<T extends AnyOptions[], TCombinedResult = QueriesResults<T>>(
   options: Accessor<UseQueriesOptions<T, TCombinedResult>> | UseQueriesOptions<T, TCombinedResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -182,5 +191,5 @@ function valueView(source: () => object): object {
   });
 }
 
-/** Alias for `useQueries`. */
+/** The same function as `useQueries`, under the name the guides use. */
 export const createQueries = useQueries;

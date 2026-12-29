@@ -8,13 +8,19 @@ import {
 import { type Accessor, cleanup, effect, signal, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 
-/** Options for filtering and projecting mutation cache entries in `useMutationState`. */
+/** Options for `useMutationState`. */
 export interface MutationStateOptions<TResult = MutationState> {
+  /** Picks which mutations to read. Without it, you get all of them. */
   filters?: MutationFilters;
+  /** Picks a value from each mutation. Without it, you get the full `MutationState`. */
   select?: (mutation: Mutation<any, any, any, any>) => TResult;
 }
 
-/** Returns a reactive array of mutation states or projected values matching `options.filters`. */
+/**
+ * Returns a function that gives the state of every matching mutation. Use it to show a pending change on another screen.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ */
 export function useMutationState<TResult = MutationState>(
   options?: Accessor<MutationStateOptions<TResult>> | MutationStateOptions<TResult>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,

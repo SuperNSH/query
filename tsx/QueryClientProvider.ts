@@ -16,18 +16,24 @@ export function resolveQueryClient(queryClient?: QueryClient | Accessor<QueryCli
   return provided();
 }
 
-/** Returns the provided or context `QueryClient`, throwing if none is set. */
+/**
+ * Returns the `QueryClient` you pass in, or the one from the nearest `QueryClientProvider`.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ */
 export function useQueryClient(queryClient?: QueryClient | Accessor<QueryClient | undefined>): QueryClient {
   return resolveQueryClient(queryClient);
 }
 
 /** Props for `QueryClientProvider`. */
 export interface QueryClientProviderProps {
+  /** The client that every hook below uses. */
   client: QueryClient;
+  /** Your app. */
   children?: JSX.Element;
 }
 
-/** Mounts a `QueryClient`, links app lifecycle focus tracking, and provides it via context. */
+/** Gives one `QueryClient` to every hook below it. It also refetches stale queries when the app returns from the background. */
 export function QueryClientProvider(props: QueryClientProviderProps): JSX.Element {
   props.client.mount();
   followLifecycle();

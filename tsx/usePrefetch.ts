@@ -3,7 +3,11 @@ import { type Accessor, effect, untracked } from "nsh";
 import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseInfiniteQueryOptions, UseQueryOptions } from "./types";
 
-/** Triggers a reactive query prefetch whenever `options` updates. */
+/**
+ * Loads a query into the cache before a screen needs it. It returns nothing and never throws the fetch error.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ */
 export function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(
   options: Accessor<UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>> | UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
   queryClient?: QueryClient | Accessor<QueryClient | undefined>,
@@ -16,7 +20,11 @@ export function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, 
   });
 }
 
-/** Triggers a reactive infinite query prefetch whenever `options` updates. */
+/**
+ * Loads the first page of an infinite query into the cache before a screen needs it.
+ *
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ */
 export function usePrefetchInfiniteQuery<
   TQueryFnData = unknown,
   TError = DefaultError,

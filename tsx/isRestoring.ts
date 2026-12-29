@@ -2,10 +2,10 @@ import { type Accessor, context } from "nsh";
 
 const IsRestoringContext = context<Accessor<boolean>>(() => false);
 
-/** Context provider signaling whether a persisted cache is currently restoring. */
+/** Tells the hooks below it whether saved data is still loading. `PersistQueryClientProvider` includes it, so you need it only for your own restore code. */
 export const IsRestoringProvider = IsRestoringContext.Provider;
 
-/** Returns a reactive boolean accessor indicating whether cache restoration is in progress. */
+/** Returns a function that is `true` while saved data is being restored. Without a provider above, it always returns `false`. */
 export function useIsRestoring(): Accessor<boolean> {
   return IsRestoringContext();
 }
