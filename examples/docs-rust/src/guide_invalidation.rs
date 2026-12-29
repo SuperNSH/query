@@ -17,22 +17,20 @@ pub fn AddAndPatchTodo() -> impl IntoElement {
             .on_success(move |created: &Todo, _| {
                 let created = created.clone();
                 client.update_query_data::<Vec<Todo>, String>("todos", |old| {
-                    let mut next = old.cloned().unwrap_or_default();
+                    let mut next = old?.clone();
                     next.insert(0, created);
                     Some(next)
                 });
             })
             .invalidates("todos"),
         |title, _signal| async move {
-            let body = serde_json::to_vec(&serde_json::json!({ "title": title }))
-                .map_err(|e| e.to_string())?;
+            let body = serde_json::json!({ "title": title }).to_string();
             let res = fetch(
-                HttpRequest::new("POST", "https://api.example.com/todos")
-                    .header("content-type", "application/json")
-                    .body(body),
+                HttpRequest::post("https://api.example.com/todos", body)
+                    .header("content-type", "application/json"),
             )
             .await?;
-            if !(200..300).contains(&res.status()) {
+            if !res.ok() {
                 return Err(format!("HTTP {}", res.status()));
             }
             serde_json::from_slice(&res.body).map_err(|e| e.to_string())

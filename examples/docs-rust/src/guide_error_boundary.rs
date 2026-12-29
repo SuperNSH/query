@@ -1,4 +1,3 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{
     QueryConfig, QueryOptions, RetryPolicy, use_query_config, use_query_error_reset_boundary,
@@ -17,8 +16,8 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
         QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::no_retries()))
             .throw_on_error(),
         |_ctx| async {
-            let res = fetch(HttpRequest::new("GET", "https://api.example.com/profile")).await?;
-            if !(200..300).contains(&res.status()) {
+            let res = fetch("https://api.example.com/profile").await?;
+            if !res.ok() {
                 return Err(format!("HTTP {}", res.status()));
             }
             serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())

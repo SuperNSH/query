@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryConfig, QueryOptions, RetryPolicy, use_query_config};
 use serde::Deserialize;
@@ -24,8 +23,8 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
         use_query_config::<Profile, String, _, _>(["profile", id.as_str()], config, move |_ctx| {
             let url = url.clone();
             async move {
-                let res = fetch(HttpRequest::new("GET", url.as_str())).await?;
-                if !(200..300).contains(&res.status()) {
+                let res = fetch(url.as_str()).await?;
+                if !res.ok() {
                     return Err(format!("HTTP {}", res.status()));
                 }
                 serde_json::from_slice::<Profile>(&res.body).map_err(|err| err.to_string())

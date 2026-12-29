@@ -12,8 +12,18 @@ gpui-query-http = "0.1"
 http = "1"
 nsh-core = "0.11.1"
 nsh-query = { path = "../..", features = ["persist", "http-cache"] }
+send_wrapper = { version = "0.6", features = ["futures"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "0.11.1", default-features = false, features = ["net"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "0.11.1", default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "0.11.1", default-features = false, features = ["net"] }
 
 [dev-dependencies]
 nsh-engine = { version = "0.11.1", default-features = false }

@@ -1,200 +1,200 @@
 use std::cell::RefCell;
-use std::rc::Rc;
-use std::time::Duration;
 
+use nsh_core::element::input;
 use nsh_core::prelude::*;
 use nsh_query::{
-    MutationOptions, QueryOptions, query_client, use_mutation_with_context, use_query_with,
+    MutateOptions, Mutation, MutationOptions, query_client, use_mutation_with_context, use_query,
 };
 
 #[derive(Clone, PartialEq)]
-pub struct Todo {
-    pub id: String,
-    pub title: String,
-    pub done: bool,
+struct Todo {
+    id: u32,
+    title: String,
+    done: bool,
 }
 
-#[derive(Clone)]
-pub enum TodoEdit {
-    Toggle(String),
-    Rename { id: String, title: String },
-}
-
-#[component]
-pub fn TodoApp() -> impl IntoElement {
-    let store = Rc::new(RefCell::new(vec![Todo {
-        id: "1".to_owned(),
+thread_local! {
+    static SAVED: RefCell<Vec<Todo>> = RefCell::new(vec![Todo {
+        id: 1,
         title: "Read the docs".to_owned(),
         done: false,
-    }]));
-    let next_id = Rc::new(RefCell::new(2_u32));
+    }]);
+}
 
-    let list_store = store.clone();
-    let todos = use_query_with::<Vec<Todo>, String, _, _>(
-        "todos",
-        QueryOptions::new().stale_time(Duration::from_secs(30)),
-        move |_ctx| {
-            let items = list_store.borrow().clone();
-            async move { Ok(items) }
-        },
-    );
+fn check_title(todos: &[Todo], id: u32, title: &str) -> Result<(), String> {
+    if todos
+        .iter()
+        .any(|todo| todo.id != id && todo.title == title)
+    {
+        return Err(format!("{title} is already on the list"));
+    }
+    Ok(())
+}
 
-    let add_store = store.clone();
-    let add_id = next_id.clone();
-    let add = use_mutation_with_context::<String, Todo, String, Option<Vec<Todo>>, _, _>(
+fn save_new(title: String) -> Result<(), String> {
+    SAVED.with_borrow_mut(|todos| {
+        check_title(todos, 0, &title)?;
+        let id = todos.iter().map(|todo| todo.id).max().unwrap_or(0) + 1;
+        let done = false;
+        todos.insert(0, Todo { id, title, done });
+        Ok(())
+    })
+}
+
+fn save_change(changed: Todo) -> Result<(), String> {
+    SAVED.with_borrow_mut(|todos| {
+        check_title(todos, changed.id, &changed.title)?;
+        replace_todo(todos, &changed);
+        Ok(())
+    })
+}
+
+fn save_removal(id: u32) -> Result<(), String> {
+    SAVED.with_borrow_mut(|todos| todos.retain(|todo| todo.id != id));
+    Ok(())
+}
+
+fn replace_todo(todos: &mut [Todo], changed: &Todo) {
+    if let Some(todo) = todos.iter_mut().find(|todo| todo.id == changed.id) {
+        *todo = changed.clone();
+    }
+}
+
+type Snapshot = Option<Vec<Todo>>;
+
+fn use_todo_mutation<V: Clone + 'static>(
+    save: fn(V) -> Result<(), String>,
+    apply: fn(&mut Vec<Todo>, &V),
+) -> Mutation<V, (), String, Snapshot> {
+    use_mutation_with_context::<V, (), String, Snapshot, _, _>(
         MutationOptions::new()
-            .on_mutate(move |title: &String| {
-                query_client().cancel("todos");
-                let previous = todos.data();
-                let optimistic = Todo {
-                    id: format!("temp-{title}"),
-                    title: title.clone(),
-                    done: false,
-                };
-                todos.set_data({
-                    let mut list = previous.clone().unwrap_or_default();
-                    list.insert(0, optimistic);
-                    list
-                });
-                previous
-            })
-            .on_error_ctx(
-                move |_err: &String, _title: &String, previous: &Option<Vec<Todo>>| {
-                    if let Some(previous) = previous {
-                        todos.set_data(previous.clone());
-                    }
-                },
-            )
-            .on_settled(|_| query_client().invalidate("todos")),
-        move |title, _signal| {
-            let store = add_store.clone();
-            let id_counter = add_id.clone();
-            async move {
-                let id = {
-                    let mut current = id_counter.borrow_mut();
-                    let out = current.to_string();
-                    *current += 1;
-                    out
-                };
-                let todo = Todo {
-                    id,
-                    title,
-                    done: false,
-                };
-                store.borrow_mut().insert(0, todo.clone());
-                Ok(todo)
-            }
-        },
-    );
-
-    let edit_store = store.clone();
-    let edit = use_mutation_with_context::<TodoEdit, (), String, Option<Vec<Todo>>, _, _>(
-        MutationOptions::new()
-            .on_mutate(move |change: &TodoEdit| {
-                query_client().cancel("todos");
-                let previous = todos.data();
-                query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
-                    let mut next = old.cloned()?;
-                    match change {
-                        TodoEdit::Toggle(id) => {
-                            if let Some(item) = next.iter_mut().find(|item| item.id == *id) {
-                                item.done = !item.done;
-                            }
-                        }
-                        TodoEdit::Rename { id, title } => {
-                            if let Some(item) = next.iter_mut().find(|item| item.id == *id) {
-                                item.title = title.clone();
-                            }
-                        }
-                    }
+            .on_mutate(move |value: &V| {
+                let client = query_client();
+                client.cancel("todos");
+                let previous = client.data::<Vec<Todo>, String>("todos");
+                client.update_query_data::<Vec<Todo>, String>("todos", |old| {
+                    let mut next = old?.clone();
+                    apply(&mut next, value);
                     Some(next)
                 });
                 previous
             })
-            .on_error_ctx(
-                move |_err: &String, _change: &TodoEdit, previous: &Option<Vec<Todo>>| {
-                    if let Some(previous) = previous {
-                        todos.set_data(previous.clone());
-                    }
-                },
-            )
-            .on_settled(|_| query_client().invalidate("todos")),
-        move |change, _signal| {
-            let store = edit_store.clone();
-            async move {
-                let mut list = store.borrow_mut();
-                match change {
-                    TodoEdit::Toggle(id) => {
-                        if let Some(item) = list.iter_mut().find(|item| item.id == id) {
-                            item.done = !item.done;
-                        }
-                    }
-                    TodoEdit::Rename { id, title } => {
-                        if let Some(item) = list.iter_mut().find(|item| item.id == id) {
-                            item.title = title;
-                        }
-                    }
+            .on_error_ctx(|_err, _value, previous| {
+                if let Some(previous) = previous {
+                    query_client().set_query_data::<Vec<Todo>, String>("todos", previous.clone());
                 }
-                Ok(())
-            }
-        },
-    );
-
-    let delete_store = store;
-    let remove = use_mutation_with_context::<String, (), String, Option<Vec<Todo>>, _, _>(
-        MutationOptions::new()
-            .on_mutate(move |id: &String| {
-                query_client().cancel("todos");
-                let previous = todos.data();
-                query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
-                    Some(
-                        old.cloned()
-                            .unwrap_or_default()
-                            .into_iter()
-                            .filter(|item| item.id != *id)
-                            .collect(),
-                    )
-                });
-                previous
             })
-            .on_error_ctx(
-                move |_err: &String, _id: &String, previous: &Option<Vec<Todo>>| {
-                    if let Some(previous) = previous {
-                        todos.set_data(previous.clone());
-                    }
+            .on_settled(|_value| query_client().invalidate("todos")),
+        move |value, _signal| async move { save(value) },
+    )
+}
+
+fn todo_row(todo: ReadSignal<Todo>) -> impl IntoElement {
+    let id = todo.get_untracked().id;
+    let change = use_todo_mutation(save_change, |todos, changed| replace_todo(todos, changed));
+    let remove = use_todo_mutation(save_removal, |todos, id| {
+        todos.retain(|todo| todo.id != *id);
+    });
+    let editing = signal(false);
+    let draft = signal(String::new());
+
+    let toggle = move || {
+        let mut changed = todo.get_untracked();
+        changed.done = !changed.done;
+        change.mutate(changed);
+    };
+    let start_editing = move || {
+        draft.set(todo.get_untracked().title);
+        editing.set(true);
+    };
+    let rename = move || {
+        let mut changed = todo.get_untracked();
+        changed.title = draft.get_untracked().trim().to_owned();
+        if !changed.title.is_empty() {
+            change.mutate(changed);
+            editing.set(false);
+        }
+    };
+
+    view()
+        .flex_row()
+        .gap_2()
+        .child(
+            text(move || if todo.get().done { "[x]" } else { "[ ]" })
+                .test_id(&format!("toggle-{id}"))
+                .on_press(toggle),
+        )
+        .child(
+            when(
+                move || editing.get(),
+                move || {
+                    view()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            input()
+                                .test_id(&format!("title-{id}"))
+                                .value(move || draft.get())
+                                .on_change(move |title: &str| draft.set(title.to_owned())),
+                        )
+                        .child(text("Save").on_press(rename))
                 },
             )
-            .on_settled(|_| query_client().invalidate("todos")),
-        move |id, _signal| {
-            let store = delete_store.clone();
-            async move {
-                store.borrow_mut().retain(|item| item.id != id);
-                Ok(())
-            }
-        },
-    );
+            .otherwise(move || text(move || todo.get().title).on_press(start_editing)),
+        )
+        .child(
+            text("Delete")
+                .test_id(&format!("delete-{id}"))
+                .on_press(move || remove.mutate(id)),
+        )
+        .child(text(move || change.error().unwrap_or_default()))
+}
+
+#[component]
+pub fn TodoApp() -> impl IntoElement {
+    let todos = use_query::<Vec<Todo>, String, _, _>("todos", |_ctx| async {
+        Ok(SAVED.with_borrow(Vec::clone))
+    });
+    let add = use_todo_mutation(save_new, |todos, title: &String| {
+        let title = title.clone();
+        let (id, done) = (0, false);
+        todos.insert(0, Todo { id, title, done });
+    });
+    let draft = signal(String::new());
+    let submit = move || {
+        let title = draft.get_untracked().trim().to_owned();
+        if !title.is_empty() {
+            let clear = MutateOptions::new().on_success(move |_, _| draft.set(String::new()));
+            add.mutate_with(title, clear);
+        }
+    };
 
     view()
         .gap_3()
         .p_4()
-        .child(text(move || {
-            todos.with(|list| match list {
-                None => "Loading todos...".to_owned(),
-                Some(items) if items.is_empty() => "No todos yet.".to_owned(),
-                Some(items) => items
-                    .iter()
-                    .map(|item| format!("{} {}", if item.done { "[x]" } else { "[ ]" }, item.title))
-                    .collect::<Vec<_>>()
-                    .join(" | "),
-            })
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    input()
+                        .test_id("new-todo")
+                        .placeholder("Add a todo")
+                        .value(move || draft.get())
+                        .on_change(move |title: &str| draft.set(title.to_owned()))
+                        .on_submit(move |_: &str| submit()),
+                )
+                .child(text("Add").on_press(submit)),
+        )
+        .child(text(move || add.error().unwrap_or_default()))
+        .child(text(move || match (todos.error(), todos.data()) {
+            (Some(err), _) => format!("Failed: {err}"),
+            (None, None) => "Loading todos...".to_owned(),
+            (None, Some(list)) => format!("{} todos", list.len()),
         }))
-        .child(text("Add").on_press(move || add.mutate("Write examples".to_owned())))
-        .child(text("Toggle first").on_press(move || edit.mutate(TodoEdit::Toggle("1".to_owned()))))
-        .child(text("Rename first").on_press(move || {
-            edit.mutate(TodoEdit::Rename {
-                id: "1".to_owned(),
-                title: "Updated".to_owned(),
-            });
-        }))
-        .child(text("Delete first").on_press(move || remove.mutate("1".to_owned())))
+        .child(each(
+            move || todos.data().unwrap_or_default(),
+            |todo| todo.id,
+            |todo, _index| todo_row(todo),
+        ))
 }

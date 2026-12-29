@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryOptions, use_query_with};
 
@@ -9,12 +8,9 @@ pub fn TodoList() -> impl IntoElement {
     let todos = use_query_with::<Vec<String>, String, _, _>(
         "todos",
         QueryOptions::new().stale_time(Duration::from_secs(30)),
-        |ctx| async move {
-            if ctx.signal.is_cancelled() {
-                return Err("cancelled".to_owned());
-            }
-            let response = fetch(HttpRequest::new("GET", "https://api.example.com/todos")).await?;
-            if !(200..300).contains(&response.status()) {
+        |_ctx| async {
+            let response = fetch("https://api.example.com/todos").await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())

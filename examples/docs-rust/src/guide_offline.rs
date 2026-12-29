@@ -1,4 +1,3 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
 
@@ -12,8 +11,8 @@ pub fn OfflineBanner() -> impl IntoElement {
         "notes",
         QueryOptions::new().network_mode(NetworkMode::Online),
         |_ctx| async {
-            let res = fetch(HttpRequest::new("GET", "https://api.example.com/notes")).await?;
-            if !(200..300).contains(&res.status()) {
+            let res = fetch("https://api.example.com/notes").await?;
+            if !res.ok() {
                 return Err(format!("HTTP {}", res.status()));
             }
             serde_json::from_slice::<Vec<String>>(&res.body).map_err(|err| err.to_string())

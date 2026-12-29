@@ -1,4 +1,3 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, Status, query_client, use_query_with};
 
@@ -14,8 +13,8 @@ pub fn OpenTodoCount() -> impl IntoElement {
         QueryOptions::new(),
         |_ctx| async {
             let url = "https://api.example.com/todos?filter=open";
-            let response = fetch(HttpRequest::new("GET", url)).await?;
-            if !(200..300).contains(&response.status()) {
+            let response = fetch(url).await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())

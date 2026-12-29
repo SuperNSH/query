@@ -29,7 +29,7 @@ fn json_response(status: u16, body: &str) -> StubResponse {
 
 #[test]
 fn quick_start_loads_todos() {
-    let mut app = start(Root::of::<docs_rust::quick_start::TodoList>());
+    let mut app = start(Root::of::<docs_rust::todos::TodoList>());
     app.wait_for("text:Ship docs, Verify samples").unwrap();
 }
 
@@ -39,21 +39,40 @@ fn quick_start_fetch_loads_todos() {
         "GET https://api.example.com/todos".to_owned(),
         StubRoute::Response(json_response(200, r#"["Buy milk","Walk dog"]"#)),
     )];
-    let mut app = start_with_network(Root::of::<docs_rust::quick_start_fetch::TodoList>(), routes);
+    let mut app = start_with_network(Root::of::<docs_rust::todos_fetch::TodoList>(), routes);
     app.wait_for("text:Buy milk, Walk dog").unwrap();
 }
 
 #[test]
-fn todo_app_creates_edits_and_deletes() {
+fn todo_app_adds_toggles_renames_and_deletes() {
     let mut app = start(Root::of::<docs_rust::todo_app::TodoApp>());
-    app.wait_for("text:[ ] Read the docs").unwrap();
-    app.press("text:Toggle first").unwrap();
-    app.wait_for("text:[x] Read the docs").unwrap();
-    app.press("text:Rename first").unwrap();
-    app.wait_for("text:[x] Updated").unwrap();
+    app.wait_for("text:Read the docs").unwrap();
+    app.type_text("id:new-todo", "Write examples").unwrap();
     app.press("text:Add").unwrap();
-    app.wait_for("text:[ ] Write examples | [x] Updated")
+    app.wait_for("text:Write examples").unwrap();
+    app.wait_for("text:Todos: 2").unwrap();
+    app.press("id:toggle-1").unwrap();
+    app.wait_for("text:[x]").unwrap();
+    app.press("text:Read the docs").unwrap();
+    app.wait_for("id:title-1").unwrap();
+    app.clear("id:title-1").unwrap();
+    app.type_text("id:title-1", "Read the guide").unwrap();
+    app.press("text:Save").unwrap();
+    app.wait_for("text:Read the guide").unwrap();
+    app.wait_for("id:delete-2").unwrap();
+    app.press("id:delete-2").unwrap();
+    app.wait_for("text:Todos: 1").unwrap();
+    assert!(!app.shows("Write examples"));
+    assert!(app.shows("Read the guide"));
+}
+
+#[test]
+fn todo_app_rolls_back_a_rejected_todo() {
+    let mut app = start(Root::of::<docs_rust::todo_app::TodoApp>());
+    app.wait_for("text:Todos: 1").unwrap();
+    app.type_text("id:new-todo", "Read the docs").unwrap();
+    app.press("text:Add").unwrap();
+    app.wait_for("text:Read the docs is already on the list")
         .unwrap();
-    app.press("text:Delete first").unwrap();
-    app.wait_for("text:[ ] Write examples").unwrap();
+    app.wait_for("text:Todos: 1").unwrap();
 }

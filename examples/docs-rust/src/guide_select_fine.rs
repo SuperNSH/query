@@ -1,47 +1,34 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, use_query_select, use_query_with};
+use nsh_query::use_query;
 use serde::Deserialize;
 
-#[derive(Clone, PartialEq, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Profile {
-    pub id: String,
     pub name: String,
     pub bio: String,
 }
 
-async fn fetch_profile(id: String) -> Result<Profile, String> {
-    let url = format!("https://api.example.com/users/{id}");
-    let res = fetch(HttpRequest::new("GET", &url)).await?;
-    if !(200..300).contains(&res.status()) {
+async fn fetch_profile(url: String) -> Result<Profile, String> {
+    let res = fetch(url).await?;
+    if !res.ok() {
         return Err(format!("HTTP {}", res.status()));
     }
-    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
 }
 
-pub fn profile_name_only(id: String) -> impl IntoElement {
-    let select_id = id.clone();
-    let status_id = id.clone();
-
-    let name = use_query_select::<Profile, String, String, _, _>(
-        ["profile", id.as_str()],
-        QueryOptions::new(),
-        move |_ctx| fetch_profile(select_id.clone()),
-        |profile| profile.name.clone(),
-    );
-
-    let status = use_query_with::<Profile, String, _, _>(
-        ["profile", id.as_str()],
-        QueryOptions::new(),
-        move |_ctx| fetch_profile(status_id.clone()),
-    );
+pub fn profile_name(id: String) -> impl IntoElement {
+    let url = format!("https://api.example.com/users/{id}");
+    let profile = use_query(["profile", id.as_str()], move |_ctx| {
+        fetch_profile(url.clone())
+    });
+    let name = profile.select(|profile| profile.name.clone());
 
     view()
         .child(text(move || {
             name.get().unwrap_or_else(|| "Loading...".to_owned())
         }))
         .child(text(move || {
-            if status.is_fetching() {
+            if profile.is_fetching() {
                 "Syncing..."
             } else {
                 "Idle"

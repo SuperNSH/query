@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryOptions, RefetchTrigger, Status, use_query_with};
 use serde::Deserialize;
@@ -23,9 +22,8 @@ pub fn LiveMetrics() -> impl IntoElement {
             .refetch_interval(Duration::from_secs(15))
             .refetch_interval_in_background(false),
         |_ctx| async {
-            let response =
-                fetch(HttpRequest::new("GET", "https://api.example.com/metrics")).await?;
-            if !(200..300).contains(&response.status()) {
+            let response = fetch("https://api.example.com/metrics").await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())

@@ -1,55 +1,41 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, query_client, use_mutation_with, use_query};
-use serde::Deserialize;
+use nsh_query::{MutationOptions, query_client, use_mutation_with_context, use_query};
 
-#[derive(Clone, Deserialize)]
-pub struct Todo {
-    pub id: String,
-    pub title: String,
-    pub done: bool,
-}
+use crate::todo_api::{Todo, fetch_todos, send_toggle};
 
 pub fn toggle_todo(id: String) -> impl IntoElement {
-    let press_id = id.clone();
-    let todos = use_query::<Vec<Todo>, String, _, _>("todos", |_ctx| async {
-        let res = fetch(HttpRequest::new("GET", "https://api.example.com/todos")).await?;
-        if !(200..300).contains(&res.status()) {
-            return Err(format!("HTTP {}", res.status()));
-        }
-        serde_json::from_slice(&res.body).map_err(|e| e.to_string())
-    });
+    let todos = use_query::<Vec<Todo>, String, _, _>("todos", |_ctx| fetch_todos());
 
-    let toggle = use_mutation_with::<String, (), String, _, _>(
+    let toggle = use_mutation_with_context::<String, (), String, Option<Vec<Todo>>, _, _>(
         MutationOptions::new()
-            .on_mutate(move |target: &String| {
+            .on_mutate(move |id: &String| {
                 query_client().cancel("todos");
-                let mut next = todos.data().unwrap_or_default();
-                if let Some(item) = next.iter_mut().find(|item| &item.id == target) {
-                    item.done = !item.done;
+                let previous = todos.data();
+                query_client().update_query_data::<Vec<Todo>, String>("todos", |old| {
+                    let mut next = old?.clone();
+                    let todo = next.iter_mut().find(|todo| todo.id == *id)?;
+                    todo.done = !todo.done;
+                    Some(next)
+                });
+                previous
+            })
+            .on_error_ctx(move |_err, _id, previous| {
+                if let Some(previous) = previous {
+                    todos.set_data(previous.clone());
                 }
-                todos.set_data(next);
             })
-            .on_error(move |_err: &String, _target: &String| {
-                todos.rollback();
-            })
-            .on_settled(|_| query_client().invalidate("todos")),
-        |target, _signal| async move {
-            let url = format!("https://api.example.com/todos/{target}");
-            let res = fetch(HttpRequest::new("PATCH", &url)).await?;
-            if !(200..300).contains(&res.status()) {
-                return Err(format!("HTTP {}", res.status()));
-            }
-            Ok(())
-        },
+            .on_settled(|_id| query_client().invalidate("todos")),
+        |id, _signal| send_toggle(id),
     );
 
+    let press_id = id.clone();
     text(move || {
-        let done = todos
-            .data()
-            .and_then(|list| list.into_iter().find(|item| item.id == id))
-            .is_some_and(|item| item.done);
-        if done { "Done" } else { "Open" }
+        let list = todos.data().unwrap_or_default();
+        match list.iter().find(|todo| todo.id == id) {
+            Some(todo) if todo.done => "Done",
+            Some(_) => "Open",
+            None => "Loading...",
+        }
     })
     .on_press(move || toggle.mutate(press_id.clone()))
 }

@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, use_query_by};
 use serde::Deserialize;
@@ -18,8 +17,8 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
             .keep_previous_data(),
         |ctx| async move {
             let url = format!("https://api.example.com/articles/{}", ctx.key.parts()[1]);
-            let response = fetch(HttpRequest::new("GET", url)).await?;
-            if !(200..300).contains(&response.status()) {
+            let response = fetch(url).await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())

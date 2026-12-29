@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
 use serde::Deserialize;
@@ -25,8 +24,8 @@ pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl 
         config,
         |ctx| async move {
             let url = format!("https://api.example.com/articles/{}", ctx.key.parts()[1]);
-            let response = fetch(HttpRequest::new("GET", url)).await?;
-            if !(200..300).contains(&response.status()) {
+            let response = fetch(url).await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())

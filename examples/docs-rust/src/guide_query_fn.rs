@@ -1,4 +1,3 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryContext, QueryKey, QueryOptions, query_client, use_query_by};
 use serde::Deserialize;
@@ -9,16 +8,13 @@ struct User {
 }
 
 async fn fetch_user(ctx: QueryContext) -> Result<User, String> {
-    if ctx.signal.is_cancelled() {
-        return Err("cancelled".to_owned());
-    }
     let id = ctx.key.parts().get(1).map_or("0", |part| part.as_ref());
     let url = format!("https://api.example.com/users/{id}");
-    let response = fetch(HttpRequest::new("GET", url)).await?;
+    let response = fetch(url).await?;
     if ctx.signal.is_cancelled() {
         return Err("cancelled".to_owned());
     }
-    if !(200..300).contains(&response.status()) {
+    if !response.ok() {
         return Err(format!("HTTP {}", response.status()));
     }
     serde_json::from_slice(&response.body).map_err(|err| err.to_string())

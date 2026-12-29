@@ -1,15 +1,18 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
-use nsh_core::platform::NetworkKind;
+use docs_rust::cache::CACHE_KEY;
+use nsh_core::platform::{Lifecycle, NetworkKind};
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_query::{
     MutationStatus, QueryOptions, online_manager, query_client, use_diagnostics, use_query,
     use_query_with,
 };
-use nsh_testing::{Headless, StubHandler, StubNetwork, StubReply, StubResponse, StubRoute};
+use nsh_testing::{
+    Headless, MemoryStorage, StubHandler, StubNetwork, StubReply, StubResponse, StubRoute,
+};
 
 fn start(root: Root) -> Headless {
     let config = EngineConfig {
@@ -24,6 +27,43 @@ fn start_with_network(root: Root, routes: Vec<(String, StubRoute)>) -> Headless 
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_258_000));
     config.network = Some(Arc::new(StubNetwork::new(routes)));
     Headless::start(config).expect("engine starts")
+}
+
+fn start_recorded(
+    root: Root,
+    routes: Vec<(String, StubRoute)>,
+    storage: Arc<MemoryStorage>,
+) -> (Headless, Arc<StubNetwork>) {
+    let mut config = EngineConfig::new(root);
+    config.clock = Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_258_000));
+    let network = Arc::new(StubNetwork::new(routes).with_clock(config.clock.clone()));
+    config.network = Some(network.clone());
+    config.storage = Some(storage);
+    (Headless::start(config).expect("engine starts"), network)
+}
+
+fn start_with_requests(
+    root: Root,
+    routes: Vec<(String, StubRoute)>,
+) -> (Headless, Arc<StubNetwork>) {
+    start_recorded(root, routes, MemoryStorage::new([]))
+}
+
+fn run_until(app: &mut Headless, what: &str, done: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        app.run_for(Duration::from_millis(50)).unwrap();
+    }
+    panic!("timed out waiting for {what}");
+}
+
+fn get(path: &str, response: StubResponse) -> (String, StubRoute) {
+    (
+        format!("GET https://api.example.com/{path}"),
+        StubRoute::Response(response),
+    )
 }
 
 fn json_response(status: u16, body: &str) -> StubResponse {
@@ -114,23 +154,87 @@ fn a_stale_query_refetches_on_remount() {
 }
 
 #[component]
-pub fn HttpCacheRoot() -> impl IntoElement {
-    let cache = docs_rust::guide_http_cache::create_http_cache();
-    docs_rust::guide_http_cache::http_cached_text(cache)
+pub fn HeadlineRoot() -> impl IntoElement {
+    let shown = signal(true);
+    view()
+        .child(text("toggle").on_press(move || shown.update(|s| *s = !*s)))
+        .child(text("empty").on_press(docs_rust::guide_http_cache::empty_http_cache))
+        .child(when(
+            move || shown.get(),
+            docs_rust::guide_http_cache::headline,
+        ))
+}
+
+fn headline_routes(cache_control: &'static str) -> Vec<(String, StubRoute)> {
+    let handler: StubHandler = Arc::new(move |request, reply: StubReply| {
+        let unchanged = request
+            .headers
+            .iter()
+            .any(|(name, value)| name.eq_ignore_ascii_case("if-none-match") && value == "\"v1\"");
+        let mut response = StubResponse::default();
+        response.status = if unchanged { 304 } else { 200 };
+        response.headers = vec![
+            ("cache-control".to_owned(), cache_control.to_owned()),
+            ("etag".to_owned(), "\"v1\"".to_owned()),
+        ];
+        if !unchanged {
+            response.body = b"Big news".to_vec();
+        }
+        reply.send(response);
+    });
+    vec![(
+        "GET https://api.example.com/headline".to_owned(),
+        StubRoute::Handler(handler),
+    )]
 }
 
 #[test]
-fn http_cache_displays_fetched_body() {
+fn an_expired_headline_is_checked_with_its_etag() {
+    let (mut app, network) =
+        start_with_requests(Root::of::<HeadlineRoot>(), headline_routes("max-age=0"));
+    app.wait_for("text:Big news").unwrap();
+    app.press("text:toggle").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.press("text:toggle").unwrap();
+    run_until(&mut app, "the second request", || {
+        network.requests().len() == 2
+    });
+    let second = network.requests().remove(1);
+    assert!(
+        second
+            .headers
+            .iter()
+            .any(|(name, value)| name == "if-none-match" && value == "\"v1\"")
+    );
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.shows("Big news"));
+}
+
+#[test]
+fn a_fresh_headline_is_reused_without_a_request() {
+    let (mut app, network) =
+        start_with_requests(Root::of::<HeadlineRoot>(), headline_routes("max-age=300"));
+    app.wait_for("text:Big news").unwrap();
+    app.press("text:Reload").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.shows("Big news"));
+    assert_eq!(network.requests().len(), 1);
+
+    app.press("text:empty").unwrap();
+    app.press("text:Reload").unwrap();
+    run_until(&mut app, "a new download", || network.requests().len() == 2);
+}
+
+#[test]
+fn a_server_error_is_not_shown_as_a_headline() {
     let mut response = StubResponse::default();
-    response.status = 200;
-    response.headers = vec![("cache-control".to_owned(), "max-age=60".to_owned())];
-    response.body = b"cached response".to_vec();
-    let routes = vec![(
-        "GET https://api.example.com/data".to_owned(),
-        StubRoute::Response(response),
-    )];
-    let mut app = start_with_network(Root::of::<HttpCacheRoot>(), routes);
-    app.wait_for("text:cached response").unwrap();
+    response.status = 500;
+    response.body = b"server exploded".to_vec();
+    let mut app = start_with_network(Root::of::<HeadlineRoot>(), vec![get("headline", response)]);
+    app.wait_for("text:Loading...").unwrap();
+    app.run_for(Duration::from_secs(10)).unwrap();
+    app.wait_for("text:backend request failed").unwrap();
+    assert!(!app.shows("server exploded"));
 }
 
 #[component]
@@ -144,23 +248,27 @@ pub fn ToggleTodoRoot() -> impl IntoElement {
             .filter(|m| m.status == MutationStatus::Failure)
             .count()
     };
+    let cached = move || {
+        diagnostics.get();
+        query_client()
+            .data::<Vec<docs_rust::todo_api::Todo>, String>("todos")
+            .map_or("nothing".to_owned(), |list| format!("{} todos", list.len()))
+    };
     view()
         .child(docs_rust::guide_optimistic::toggle_todo("1".to_owned()))
         .child(text(move || format!("failed {}", failed())))
+        .child(text(move || format!("cached {}", cached())))
 }
 
 #[test]
 fn toggle_todo_rolls_back_failed_mutation() {
     let routes = vec![
-        (
-            "GET https://api.example.com/todos".to_owned(),
-            StubRoute::Response(json_response(
-                200,
-                r#"[{"id":"1","title":"Demo","done":false}]"#,
-            )),
+        get(
+            "todos",
+            json_response(200, r#"[{"id":"1","title":"Demo","done":false}]"#),
         ),
         (
-            "PATCH https://api.example.com/todos/1".to_owned(),
+            "POST https://api.example.com/todos/1/toggle".to_owned(),
             StubRoute::Response(json_response(500, r#"{"error":"offline"}"#)),
         ),
     ];
@@ -169,36 +277,268 @@ fn toggle_todo_rolls_back_failed_mutation() {
     assert!(app.shows("failed 0"));
     app.press("text:Open").unwrap();
     app.wait_for("text:failed 1").unwrap();
-    assert!(app.shows("Open"));
+    app.wait_for("text:Open").unwrap();
     assert!(!app.shows("Done"));
+}
+
+#[test]
+fn toggle_todo_writes_nothing_before_the_list_loads() {
+    let routes = vec![
+        get("todos", json_response(500, r#"{"error":"down"}"#)),
+        (
+            "POST https://api.example.com/todos/1/toggle".to_owned(),
+            StubRoute::Response(json_response(200, "{}")),
+        ),
+    ];
+    let (mut app, network) = start_with_requests(Root::of::<ToggleTodoRoot>(), routes);
+    app.wait_for("text:Loading...").unwrap();
+    app.press("text:Loading...").unwrap();
+    run_until(&mut app, "the write", || {
+        network.requests().iter().any(|r| r.method == "POST")
+    });
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.shows("Loading..."));
+    assert!(app.shows("cached nothing"));
+}
+
+#[component]
+pub fn FeedRoot() -> impl IntoElement {
+    view()
+        .child(docs_rust::paged_feed::paged_feed())
+        .child(docs_rust::feed_actions::feed_actions())
 }
 
 #[test]
 fn paged_feed_loads_all_pages() {
     let routes = vec![
-        (
-            "GET https://api.example.com/feed?page=1".to_owned(),
-            StubRoute::Response(json_response(200, r#"{"items":["Item 1"],"nextCursor":2}"#)),
+        get(
+            "feed?page=1",
+            json_response(200, r#"{"items":["Item 1"],"nextCursor":2}"#),
         ),
-        (
-            "GET https://api.example.com/feed?page=2".to_owned(),
-            StubRoute::Response(json_response(200, r#"{"items":["Item 2"],"nextCursor":3}"#)),
+        get(
+            "feed?page=2",
+            json_response(200, r#"{"items":["Item 2"],"nextCursor":3}"#),
         ),
-        (
-            "GET https://api.example.com/feed?page=3".to_owned(),
-            StubRoute::Response(json_response(
-                200,
-                r#"{"items":["Item 3"],"nextCursor":null}"#,
-            )),
+        get(
+            "feed?page=3",
+            json_response(200, r#"{"items":["Item 3"],"nextCursor":null}"#),
         ),
     ];
-    let mut app = start_with_network(Root::of::<docs_rust::guide_infinite::PagedFeed>(), routes);
+    let mut app = start_with_network(Root::of::<docs_rust::paged_feed::PagedFeed>(), routes);
     app.wait_for("text:Item 1").unwrap();
     app.press("text:Load more").unwrap();
     app.wait_for("text:Item 1, Item 2").unwrap();
     app.press("text:Load more").unwrap();
     app.wait_for("text:Item 1, Item 2, Item 3").unwrap();
     assert!(app.shows("End"));
+}
+
+#[test]
+fn feed_actions_retry_a_page_reload_and_start_over() {
+    let broken = Arc::new(AtomicBool::new(true));
+    let page_two_broken = broken.clone();
+    let handler: StubHandler = Arc::new(move |_request, reply: StubReply| {
+        if page_two_broken.load(Ordering::SeqCst) {
+            reply.send(json_response(500, r#"{"error":"boom"}"#));
+        } else {
+            reply.send(json_response(
+                200,
+                r#"{"items":["Item 2"],"nextCursor":null}"#,
+            ));
+        }
+    });
+    let routes = vec![
+        get(
+            "feed?page=1",
+            json_response(200, r#"{"items":["Item 1"],"nextCursor":2}"#),
+        ),
+        (
+            "GET https://api.example.com/feed?page=2".to_owned(),
+            StubRoute::Handler(handler),
+        ),
+    ];
+    let (mut app, network) = start_with_requests(Root::of::<FeedRoot>(), routes);
+    app.wait_for("text:Item 1").unwrap();
+    app.press("text:Load more").unwrap();
+    app.run_for(Duration::from_secs(10)).unwrap();
+    app.wait_for("text:Page failed. Try again").unwrap();
+    assert!(app.shows("Item 1"));
+
+    broken.store(false, Ordering::SeqCst);
+    app.press("text:Page failed. Try again").unwrap();
+    app.wait_for("text:Item 1, Item 2").unwrap();
+
+    let before = network.requests().len();
+    app.press("text:Reload").unwrap();
+    run_until(&mut app, "both pages again", || {
+        network.requests().len() == before + 2
+    });
+    app.wait_for("text:Item 1, Item 2").unwrap();
+
+    app.press("text:Start over").unwrap();
+    app.wait_for("text:Item 1").unwrap();
+    assert_eq!(network.requests().len(), before + 3);
+}
+
+#[component]
+pub fn PrefetchRoot() -> impl IntoElement {
+    let open = signal(false);
+    view()
+        .child(docs_rust::guide_prefetch::article_row("1".to_owned()))
+        .child(text("open").on_press(move || open.set(true)))
+        .child(when(
+            move || open.get(),
+            || docs_rust::guide_prefetch::article_screen("1".to_owned()),
+        ))
+}
+
+#[test]
+fn a_prefetched_article_opens_without_a_second_request() {
+    let routes = vec![get(
+        "articles/1",
+        json_response(200, r#"{"title":"Caching guide"}"#),
+    )];
+    let (mut app, network) = start_with_requests(Root::of::<PrefetchRoot>(), routes);
+    app.press("text:Read the article").unwrap();
+    run_until(&mut app, "the prefetch", || network.requests().len() == 1);
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.press("text:open").unwrap();
+    app.wait_for("text:Caching guide").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert_eq!(network.requests().len(), 1);
+}
+
+#[component]
+pub fn SummaryRoot() -> impl IntoElement {
+    docs_rust::guide_dependent::user_summary("1".to_owned())
+}
+
+#[test]
+fn the_summary_waits_for_the_user() {
+    let mut user = json_response(200, r#"{"id":"1","name":"Ada"}"#);
+    user.delay = Duration::from_secs(1);
+    let routes = vec![
+        get("users/1", user),
+        get(
+            "users/1/summary",
+            json_response(200, r#"{"label":"Admin"}"#),
+        ),
+    ];
+    let (mut app, network) = start_with_requests(Root::of::<SummaryRoot>(), routes);
+    app.wait_for("text:Loading user...").unwrap();
+    app.run_for(Duration::from_millis(500)).unwrap();
+    assert_eq!(network.requests().len(), 1);
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.wait_for("text:Ada: Admin").unwrap();
+    assert_eq!(network.requests().len(), 2);
+}
+
+#[test]
+fn the_dashboard_starts_both_requests_together() {
+    let mut messages = json_response(200, r#"["Hi","Hello"]"#);
+    messages.delay = Duration::from_secs(1);
+    let mut alerts = json_response(200, r#"["Low disk"]"#);
+    alerts.delay = Duration::from_secs(1);
+    let routes = vec![get("messages", messages), get("alerts", alerts)];
+    let (mut app, network) =
+        start_with_requests(Root::of::<docs_rust::guide_parallel::Dashboard>(), routes);
+    app.run_for(Duration::from_millis(500)).unwrap();
+    assert_eq!(network.requests().len(), 2);
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.wait_for("text:2 messages").unwrap();
+    app.wait_for("text:1 alerts").unwrap();
+}
+
+#[component]
+pub fn ProfileNameRoot() -> impl IntoElement {
+    docs_rust::guide_select_fine::profile_name("1".to_owned())
+}
+
+#[test]
+fn the_profile_shows_only_the_name() {
+    let routes = vec![get(
+        "users/1",
+        json_response(200, r#"{"name":"Ada","bio":"Mathematician"}"#),
+    )];
+    let mut app = start_with_network(Root::of::<ProfileNameRoot>(), routes);
+    app.wait_for("text:Ada").unwrap();
+    app.wait_for("text:Idle").unwrap();
+}
+
+#[component]
+pub fn CachedRoot() -> impl IntoElement {
+    let edit = || {
+        query_client()
+            .set_query_data::<Vec<String>, String>("saved-todos", vec!["Edited".to_owned()]);
+    };
+    view()
+        .child(docs_rust::cached_app::cached_app())
+        .child(text("edit").on_press(edit))
+        .child(text("sign out").on_press(docs_rust::sign_out::sign_out))
+}
+
+fn saved_todos_route() -> Vec<(String, StubRoute)> {
+    vec![get("todos", json_response(200, r#"["Buy milk"]"#))]
+}
+
+#[test]
+fn a_restart_shows_the_saved_todos_without_a_request() {
+    let storage = MemoryStorage::new([]);
+    let (mut app, _) = start_recorded(
+        Root::of::<CachedRoot>(),
+        saved_todos_route(),
+        storage.clone(),
+    );
+    app.wait_for("text:Buy milk").unwrap();
+    run_until(&mut app, "the save", || {
+        storage.entries().contains_key(CACHE_KEY)
+    });
+    drop(app);
+
+    let (mut app, network) = start_recorded(Root::of::<CachedRoot>(), Vec::new(), storage);
+    app.wait_for("text:Buy milk").unwrap();
+    assert!(network.requests().is_empty());
+}
+
+#[test]
+fn moving_to_the_background_saves_local_changes() {
+    let storage = MemoryStorage::new([]);
+    let (mut app, _) = start_recorded(
+        Root::of::<CachedRoot>(),
+        saved_todos_route(),
+        storage.clone(),
+    );
+    app.wait_for("text:Buy milk").unwrap();
+    app.press("text:edit").unwrap();
+    app.wait_for("text:Edited").unwrap();
+    app.set_environment("background", |e| e.lifecycle = Lifecycle::Background)
+        .unwrap();
+    run_until(&mut app, "the edited copy", || {
+        storage
+            .entries()
+            .get(CACHE_KEY)
+            .is_some_and(|saved| saved.contains("Edited"))
+    });
+}
+
+#[test]
+fn signing_out_deletes_the_saved_cache() {
+    let storage = MemoryStorage::new([]);
+    let (mut app, _) = start_recorded(
+        Root::of::<CachedRoot>(),
+        saved_todos_route(),
+        storage.clone(),
+    );
+    app.wait_for("text:Buy milk").unwrap();
+    run_until(&mut app, "the save", || {
+        storage.entries().contains_key(CACHE_KEY)
+    });
+    app.press("text:sign out").unwrap();
+    run_until(&mut app, "the removal", || {
+        !storage.entries().contains_key(CACHE_KEY)
+    });
+    app.run_for(Duration::from_secs(5)).unwrap();
+    assert!(!storage.entries().contains_key(CACHE_KEY));
 }
 
 #[component]

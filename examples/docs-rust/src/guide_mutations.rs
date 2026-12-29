@@ -15,16 +15,15 @@ pub fn rename_user(id: String) -> impl IntoElement {
         move |name, _signal| {
             let id = fetch_id.clone();
             async move {
-                let body = serde_json::to_vec(&serde_json::json!({ "name": name }))
-                    .map_err(|e| e.to_string())?;
+                let body = serde_json::json!({ "name": name }).to_string();
                 let url = format!("https://api.example.com/users/{id}");
                 let res = fetch(
-                    HttpRequest::new("PATCH", &url)
+                    HttpRequest::new("PATCH", url)
                         .header("content-type", "application/json")
                         .body(body),
                 )
                 .await?;
-                if !(200..300).contains(&res.status()) {
+                if !res.ok() {
                     return Err(format!("HTTP {}", res.status()));
                 }
                 let updated: UserName =
