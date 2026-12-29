@@ -190,7 +190,7 @@ pub fn TodoApp() -> impl IntoElement {
         .child(text(move || match (todos.error(), todos.data()) {
             (Some(err), _) => format!("Failed: {err}"),
             (None, None) => "Loading todos...".to_owned(),
-            (None, Some(list)) => format!("{} todos", list.len()),
+            (None, Some(list)) => format!("Todos: {}", list.len()),
         }))
         .child(each(
             move || todos.data().unwrap_or_default(),

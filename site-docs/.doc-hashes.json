@@ -72,6 +72,6 @@
   },
   "site-docs/examples/basic.md": {
     "examples/docs-tsx/src/todo_app.tsx": "b3b6aa02d335995baa272d3cdc8565e9769584b040e8743a492617e6e40641d6",
-    "examples/docs-rust/src/todo_app.rs": "6951eb6b32a6fc45755fa9379c81ce21518a66c225437c82f73f41eceb388161"
+    "examples/docs-rust/src/todo_app.rs": "6e383bb737f9850fcc18bb17e4b5462b46be0e526c6f08da2707ae69b86a8054"
   }
 }
