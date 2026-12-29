@@ -17,7 +17,7 @@
     },
     {
       "title": "Small, native footprint",
-      "body": "No native module or extra runtime is required. Apps run on macOS, iOS, Android, Windows, Linux, and Web."
+      "body": "You do not need a native module or extra runtime. Apps run on macOS, iOS, Android, Windows, Linux, and Web."
     },
     {
       "title": "Offline persistence",
@@ -52,13 +52,13 @@
       "tab": "guides",
       "items": [
         { "slug": "guides/fetching-data", "file": "guides/fetching-data.md", "title": "Fetching data", "lang": "both" },
-        { "slug": "guides/errors", "file": "guides/errors.md", "title": "Retries and errors", "lang": "both" },
+        { "slug": "guides/errors", "file": "guides/errors.md", "title": "Retry failed requests", "lang": "both" },
         { "slug": "guides/keep-data-fresh", "file": "guides/keep-data-fresh.md", "title": "Keep data fresh", "lang": "both" },
         { "slug": "guides/related-data", "file": "guides/related-data.md", "title": "Load related data", "lang": "both" },
         { "slug": "guides/lists", "file": "guides/lists.md", "title": "Load paginated lists", "lang": "both" },
         { "slug": "guides/mutations", "file": "guides/mutations.md", "title": "Create, update, and delete data", "lang": "both" },
         { "slug": "guides/persistence", "file": "guides/persistence.md", "title": "Handle offline mode and persistence", "lang": "both" },
-        { "slug": "guides/http-caching", "file": "guides/http-caching.md", "title": "HTTP caching in Rust", "lang": "rust" },
+        { "slug": "guides/http-caching", "file": "guides/http-caching.md", "title": "Cache HTTP responses in Rust", "lang": "rust" },
         { "slug": "guides/troubleshooting", "file": "guides/troubleshooting.md", "title": "Troubleshooting", "lang": "both" }
       ]
     },
@@ -66,7 +66,7 @@
       "label": "Examples",
       "tab": "examples",
       "items": [
-        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo App with Optimistic Updates", "lang": "both" }
+        { "slug": "examples/basic", "file": "examples/basic.md", "title": "Todo app with optimistic updates", "lang": "both" }
       ]
     },
     {

@@ -6,7 +6,7 @@ kind: guide
 
 ## Fetch an infinite list
 
-Append pages from a cursor API with one button to request the next page.
+Append pages from a cursor API (an endpoint that returns one page and a token for the next page) with one button to request more.
 
 Place `PagedFeed` in `src/screens/paged-feed.tsx` or `src/screens/paged_feed.rs`.
 
@@ -108,7 +108,7 @@ pub fn PagedFeed() -> impl IntoElement {
 }
 ```
 
-Loaded items appear above a **Load more** button. While loading, the label changes to `Loading more...`, then `End` when no cursor remains.
+Loaded items appear above a **Load more** button. While loading another page, the label changes to `Loading more...`, then `End` when no cursor remains. This sample omits first-load and error states.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling `createInfiniteQuery`.
@@ -129,7 +129,7 @@ Without this guard, `fetchNextPage()` cancels and restarts the running request (
 :::
 
 :::rust
-Without this guard, `fetch_next_page()` ignores the call while a page is already loading (`RequestPolicy::IgnoreWhileLoading`). Calling it when no cursor remains returns immediately.
+Without this guard, `fetch_next_page()` ignores the call while a page is already loading (the default `RequestPolicy::IgnoreWhileLoading` policy). Calling it when no cursor remains returns immediately.
 :::
 
 ## Cap memory with a page limit
@@ -137,23 +137,23 @@ Without this guard, `fetch_next_page()` ignores the call while a page is already
 Loaded pages grow without bound by default. Set a page limit on long feeds to cap memory. Adding a page past the cap drops a page from the opposite end.
 
 :::tsx
-Set `maxPages` in your query options. Leave it unset for unbounded growth.
+Set `maxPages` in your query options. Leave it unset for unbounded growth. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded. Call `.unbounded_pages()` to remove an earlier cap.
+Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded. Call `.unbounded_pages()` to remove an earlier cap. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Reload vs reset a feed
 
 Refetching reloads loaded pages while keeping them visible until new data arrives. Resetting drops all loaded pages and restarts from the first parameter.
 
-:::rust
-Refetching reloads every page in memory in order using each stored parameter.
-:::
-
 :::tsx
 Refetching keeps only the first page parameter and computes the rest with `getNextPageParam`.
+:::
+
+:::rust
+Refetching reloads every page in memory in order using each stored parameter.
 :::
 
 > [!NOTE]
@@ -164,11 +164,11 @@ Refetching keeps only the first page parameter and computes the rest with `getNe
 If loading the next or previous page fails, already loaded pages stay on screen. Check the dedicated error flags to show an inline retry button.
 
 :::tsx
-Check `isFetchNextPageError` and `isFetchPreviousPageError`.
+Check `isFetchNextPageError` and `isFetchPreviousPageError` to show a retry action for the failed page. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-Check `is_fetch_next_page_error()` and `is_fetch_previous_page_error()`.
+Check `is_fetch_next_page_error()` and `is_fetch_previous_page_error()` to show a retry action for the failed page. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Keep previous page visible in paginated queries
@@ -180,21 +180,10 @@ Pass `placeholderData: keepPreviousData`.
 :::
 
 :::rust
-Pass `.placeholder_data(keep_previous_data)` on `QueryOptions`.
+Call `.keep_previous_data()` on `QueryOptions`, or use `QueryConfig::placeholder_data(|prev| ...)`.
 :::
 
-## Platform caveats
-
-:::rust
-- Pages older than the 60-second default `stale_time` reload when a screen reopens, returns from background, or reconnects.
-- Page loads pause while offline.
-- `use_infinite_query` has no reactive-key variant and ignores client default options.
-- `InfiniteQueryOptions` omits `gc_time`, `enabled`, `refetch_interval`, `initial_data`, `placeholder_data`, and `persist`.
-- Infinite entries stay in the client cache for a fixed 300 seconds after use.
-- `persist_to_storage` never saves infinite queries.
-- `QueryClient::fetch_infinite_query` and `QueryClient::infinite_query` always reload all pages.
-- `QueryClient::ensure_infinite_query_data` skips fetching when pages are cached, waits for any running request, and returns `Err` if the last fetch failed.
-:::
+## What infinite queries support
 
 :::tsx
 - Infinite queries support all standard query options, including `staleTime`, `gcTime`, and `enabled`.
@@ -203,7 +192,15 @@ Pass `.placeholder_data(keep_previous_data)` on `QueryOptions`.
 See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to keep feeds across restarts.
 :::
 
+:::rust
+- Pages use a 60-second default `stale_time` and pause while offline.
+- `use_infinite_query` has no reactive-key variant, ignores client defaults, and uses a fixed 300-second cache retention.
+- `persist_to_storage` never saves infinite queries.
+
+See the [Rust API](/query/latest/docs/api/rust/) for omitted `InfiniteQueryOptions` fields and `QueryClient` infinite query helpers.
+:::
+
 ## Next steps
 
 - [Load related data](/query/latest/docs/guides/related-data/) to chain dependent queries and prefetch upcoming items.
-- [Retries and errors](/query/latest/docs/guides/errors/) to configure retry policies and handle failures.
+- [Retry failed requests](/query/latest/docs/guides/errors/) to configure retry policies and handle failures.

@@ -15,7 +15,7 @@ Create a project with `nsh init` if you do not have one yet, then add the packag
 nsh add github:SuperNSH/query
 ```
 
-Import from `"nsh-query"`. Do not install `@tanstack/query-core` separately. No `node_modules` directory is needed.
+Import from `"nsh-query"`. Do not install `@tanstack/query-core` separately. You do not need a `node_modules` directory.
 
 If your `nsh.json` defines `capabilities`, list each API host under `capabilities.network.hosts` (for example, `["api.example.com"]`).
 
@@ -31,7 +31,7 @@ nsh build
 Requires Rust `1.88` or later. Create a project with `cargo new`, then add `nsh-core` and `nsh-query`:
 
 ```bash
-cargo add nsh-core nsh-query
+cargo add nsh-core nsh-query serde_json
 ```
 
 Add the desktop platform crates in `Cargo.toml`:
@@ -40,6 +40,7 @@ Add the desktop platform crates in `Cargo.toml`:
 [dependencies]
 nsh-core = "0.11.1"
 nsh-query = "0.5"
+serde_json = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nsh-platform-linux = { version = "0.11.1", default-features = false }
@@ -51,12 +52,18 @@ nsh-platform-macos = { version = "0.11.1", default-features = false }
 nsh-platform-windows = { version = "0.11.1", default-features = false }
 ```
 
-Enable `--features persist` to save cached data to disk. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) and [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
+Verify from your project directory:
+
+```bash
+cargo check
+```
+
+To save cached data to disk, run `cargo add nsh-query --features persist`. To cache HTTP response headers, run `cargo add nsh-query --features http-cache`. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) and [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
 ## Run a local app
 
-Start with a query that returns inline data. No backend is needed yet.
+Start with a query that returns inline data. You do not need a backend yet.
 
 <!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
 ```tsx
@@ -119,11 +126,15 @@ pub fn TodoList() -> impl IntoElement {
 The screen shows `Loading...` while the query runs, the error message on failure, or `Ship docs` and `Verify samples` when done.
 
 :::tsx
-Call `mount(QuickStartApp)` from your entry file in `nsh.json`. Wrap the root in `QueryClientProvider`; without it, query hooks throw `ERR_NSH_QUERY_NO_CLIENT`.
+Import `mount` from `"nsh"` and call `mount(QuickStartApp)` from your entry file in `nsh.json`. Wrap the root in `QueryClientProvider`; without it, query hooks throw `ERR_NSH_QUERY_NO_CLIENT`.
 :::
 
 :::rust
-Wrap `TodoList` in `window().id("main").content(TodoList)` inside your root `App`, then launch it from `src/main.rs`:
+Items render comma-separated in this sample.
+
+Define a root `App` component in your crate root with `#[component] pub fn App() -> impl IntoElement { window().id("main").content(TodoList) }` (importing `window` from `nsh_core::element::desktop::window` and `nsh_core::prelude::*`).
+
+Then launch it from `src/main.rs`, replacing `rust_app` with your crate name (or drop the prefix if `App` lives in `src/main.rs`):
 
 <!-- sample: examples/rust-app/src/main.rs -->
 ```rust
@@ -148,7 +159,7 @@ fn main() -> impl std::process::Termination {
 }
 ```
 
-Each NSH surface owns its own `query_client()`, so no provider is needed.
+NSH creates a default `query_client()` per app, so you do not need a provider.
 :::
 
 ## Connect real data
@@ -230,7 +241,7 @@ pub fn TodoList() -> impl IntoElement {
 Replace `https://api.example.com/todos` with an endpoint that returns a JSON array of strings.
 
 :::rust
-To honor HTTP cache headers such as `ETag` and `If-None-Match`, enable `http-cache`. See [HTTP caching in Rust](/query/latest/docs/guides/http-caching/).
+To honor HTTP cache headers such as `ETag` and `If-None-Match`, enable `--features http-cache`. See [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
 ## How it works
@@ -246,14 +257,14 @@ Passing `signal` to `fetch` cancels the request when the last screen using that 
 :::
 
 :::rust
-`QuerySignal` cancels when you call `client.cancel(...)` or `client.cancel_queries(...)`. Leaving a screen starts the 5 minute cleanup timer instead of aborting the request.
+This sample checks `ctx.signal.is_cancelled()` before starting `fetch`, so it does not abort an already in-flight request. `ctx.signal` (`QuerySignal`) cancels when you call `query_client().cancel(...)` or `query_client().cancel_queries(...)`. Leaving a screen starts the 5-minute cleanup timer instead of aborting the request.
 :::
 
 ## Next steps
 
 - [Fetching data](/query/latest/docs/guides/fetching-data/)
-- [Retries and errors](/query/latest/docs/guides/errors/)
+- [Retry failed requests](/query/latest/docs/guides/errors/)
 - [Create, update, and delete data](/query/latest/docs/guides/mutations/)
-- [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/)
+- [Todo app with optimistic updates](/query/latest/docs/examples/basic/)
 - [TSX API](/query/latest/docs/api/tsx/)
 - [Rust API](/query/latest/docs/api/rust/)

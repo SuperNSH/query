@@ -6,7 +6,7 @@ kind: guide
 
 ## Send a write request
 
-Use a mutation to create, update, or delete data on a server. It tracks pending, error, and success states. Place this component inside a profile screen.
+Use a mutation to create, update, or delete data on a server. It tracks pending, error, and success states. Put `RenameUser` or `rename_user` in `src/screens/profile.tsx` or `src/screens/profile.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_mutations.tsx | examples/docs-rust/src/guide_mutations.rs -->
 ```tsx
@@ -102,32 +102,26 @@ Pressing **Rename** changes the button label to `Saving...` while the request ru
 Mutations do not retry by default. A running write finishes even if you leave the screen, and its final result stays cached for five minutes. Add a scope ID so concurrent writes for the same resource run one at a time. Starting a second write before the first finishes updates the handle with only the latest call. Per-call callbacks run only while the screen stays mounted.
 
 :::tsx
-Wrap your app root in `<QueryClientProvider client={queryClient}>`. Generic parameters are ordered `<Data, Error, Variables, Context>`.
+Wrap your app root in `<QueryClientProvider client={queryClient}>` (see [Quick start](/query/latest/docs/get-started/quick-start/)). Generic parameters are ordered `<Data, Error, Variables, Context>`.
 
-- `mutate` stores errors on mutation state and never rejects.
-- `mutateAsync` returns a promise you can await or catch.
-- Pass `{ onSuccess, onError, onSettled }` as the second argument to `mutate` for per-call callbacks.
-- Pass `scope: { id }` to run writes for one resource in order; `onMutate` runs immediately when `mutate` is called.
+- Use `mutate` to store errors on mutation state without rejecting, or `mutateAsync` to await a promise.
+- Pass `scope: { id }` to run writes for one resource in order; `onMutate` runs as soon as you call `mutate`.
 
-See the [TSX API](/query/latest/docs/api/tsx/) for full option signatures.
+See the [TSX API](/query/latest/docs/api/tsx/) for per-call callbacks and full option signatures.
 :::
 
 :::rust
 Generic parameters on `use_mutation_with` are ordered `<Variables, Data, Error, _, _>`.
 
-- `mutate` spawns the request on the mutation's owner.
-- `mutate_by_ref` borrows the input and clones it once.
-- `mutate_async` returns `Option<Result<T, E>>`.
-- `mutate_with` accepts `MutateOptions` for per-call callbacks.
 - `.scope(...)` queues writes in order; `on_mutate` runs right away, and queued calls stay pending until their turn.
 - `reset()` flips each running call's `QuerySignal`, but the future keeps running unless your mutator checks it.
 
-See the [Rust API](/query/latest/docs/api/rust/) for full option signatures.
+See the [Rust API](/query/latest/docs/api/rust/) for `mutate_by_ref`, `mutate_async`, `mutate_with`, and full option signatures.
 :::
 
 ## Update the cache after a write
 
-Write the server response into the cache and mark matching keys stale so active screens reload. Place this component inside a todo list screen.
+Write the server response into the cache and mark matching keys stale so active screens reload. Put `AddAndPatchTodo` in `src/screens/todos.tsx` or `src/screens/todos.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
 ```tsx
@@ -211,31 +205,21 @@ pub fn AddAndPatchTodo() -> impl IntoElement {
 }
 ```
 
-Pressing **Add** sends `"Write docs"`, prepends the response to the `todos` cache entry, and marks matching `todos` queries stale so active screens reload.
+Pressing **Add** sends `"Write docs"`, prepends the response to the `todos` cache entry, and marks matching `todos` queries stale so active screens reload. This sample keeps the button label static without pending or error text.
 
 Invalidation matches keys by prefix by default. Use exact matching or filter by status to trigger fewer reloads. Cache entries created with direct writes and no mounted screen start their five-minute cleanup timer right away.
 
 :::tsx
-- `client.setQueryData` creates or updates one entry.
-- `client.setQueriesData` updates every entry matching a filter.
-- `client.invalidateQueries` accepts `{ queryKey, exact, type, stale, refetchType }`.
-- `getQueryData` and `getQueriesData` read cached values.
-
-Invalidation does not cancel an initial load that has no data yet. See the [TSX API](/query/latest/docs/api/tsx/).
+Use `client.setQueryData` to write one entry and `client.invalidateQueries` to mark matching keys stale. Invalidation does not cancel an initial load that has no data yet. See the [TSX API](/query/latest/docs/api/tsx/) for `setQueriesData` and `getQueriesData`.
 :::
 
 :::rust
-- `client.set_query_data` creates or replaces an entry.
-- `client.update_query_data` edits an existing entry and returns `false` if absent.
-- `client.invalidate` and `client.invalidate_queries` take `QueryFilters`.
-- `.invalidates(...)` runs only on `Ok`; use `.on_settled(...)` to invalidate after errors too.
-
-Unlike TSX, invalidation in Rust replaces a running initial load with a fresh request. See the [Rust API](/query/latest/docs/api/rust/).
+`client.update_query_data` edits an existing entry and returns `false` if absent; use `set_query_data` to create one. `.invalidates(...)` runs only on `Ok`, so use `.on_settled(...)` to invalidate after errors too. Unlike TSX, invalidation replaces a running initial load with a fresh request. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Show optimistic updates and roll back
 
-Update the cache before the server responds. Restore the previous value if the request fails. Place this component inside a list row or detail screen.
+Update the cache before the server responds. Restore the previous value if the request fails. Put `ToggleTodo` or `toggle_todo` in `src/screens/todo-row.tsx` or `src/screens/todo_row.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_optimistic.tsx | examples/docs-rust/src/guide_optimistic.rs -->
 ```tsx
@@ -379,15 +363,15 @@ function OptimisticTodoList() {
 :::rust
 `todos.rollback()` restores the single previous slot saved by that query. Any later write or fetch overwrites that slot.
 
-For reliable rollback, save a per-call snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, and restore it in `on_error_ctx`. See [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/) for that pattern.
+For reliable rollback, save a per-call snapshot in `on_mutate`, pass the options to `use_mutation_with_context`, and restore it in `on_error_ctx`. See [Todo app with optimistic updates](/query/latest/docs/examples/basic/) for that pattern.
 
 > [!NOTE]
-> Call `on_mutate` before `on_success_ctx`, `on_error_ctx`, or `on_settled_ctx` on `MutationOptions`. Calling `on_mutate` afterward clears those context hooks.
+> Call `on_mutate` before `on_success_ctx`, `on_error_ctx`, or `on_settled_ctx`. Calling `on_mutate` clears any earlier context hooks and fails to compile once a context hook sets a custom context type.
 :::
 
 ## Next steps
 
-- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) — tune stale times, polling, and focus reloads.
-- [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) — pause writes offline and keep cached reads across restarts.
-- [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/) — see create, update, and delete mutations in one screen.
-- [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) — exported mutation and cache signatures.
+- Tune stale times, polling, and focus reloads in [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/).
+- Pause writes offline and keep cached reads across restarts in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- See create, update, and delete mutations in one screen in [Todo app with optimistic updates](/query/latest/docs/examples/basic/).
+- Review full signatures in the [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/).

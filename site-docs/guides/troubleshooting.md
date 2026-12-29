@@ -13,7 +13,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
 - **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`. Passing `client` manually with `client.mount()` and `client.unmount()` skips app lifecycle tracking, so focus refetching and background polling pause stop working.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>` (where `client = new QueryClient()`). Passing `client` manually with `client.mount()` and `client.unmount()` skips app lifecycle tracking, so focus refetching and pausing background polling stop working.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 
@@ -33,7 +33,7 @@ Find your symptom below to see why it happens and how to fix it.
 ### Screen stays stuck on `"Loading..."`
 
 - **Symptom:** The screen shows `Loading...` after data arrives or after pressing `Cancel`.
-- **Cause:** An early return before reading query state ran once on mount, or the query was cancelled on its first load before any data existed.
+- **Cause:** Either you returned early before reading query state (which runs once on mount), or you cancelled the query before its first load returned any data.
 - **Fix:** Branch inside the returned view instead of returning early, and call `refetch` after cancelling an initial load.
 
 :::tsx
@@ -63,7 +63,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** Checking `query.status()` gives the older `QueryStatus` enum instead of `Pending`, `Error`, or `Success`.
 - **Cause:** `Query::status()` keeps the legacy enum for compatibility.
-- **Fix:** Call `query.status_v5()` (or `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()`).
+- **Fix:** Call `query.status_v5()`. See the [Rust API](/query/latest/docs/api/rust/) for matching boolean helpers.
 
 ### Queries retry forever on failure
 
@@ -85,7 +85,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `persist_to_storage` omits succeeded queries, or paused mutations are gone after restarting the app.
 - **Cause:** Only queries built with `QueryConfig::persist()` that currently hold data are saved (errored queries with cached data are saved too). Infinite queries are never persisted, and `hydrate_with` (the function that restores a saved cache snapshot) ignores persisted mutations.
-- **Fix:** Build persistent queries with `use_query_config` and `QueryConfig::from(...).persist()`, and do not rely on paused mutations surviving restarts in Rust.
+- **Fix:** Build persistent queries with `use_query_config` and `QueryConfig::from(...).persist()` (see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)), and do not rely on paused mutations surviving restarts in Rust.
 :::
 
 :::tsx
@@ -151,15 +151,15 @@ pub fn QueryDebugPanel() -> impl IntoElement {
 Both panels display active fetch and mutation counts plus total cached queries and mutations.
 
 :::tsx
-`QueryDebugPanel` also lists each query's hash, status, fetch status, and how many mounted screens are subscribed to it (`obs`). Use `client.getQueryCache().subscribe(listener)` for event logging, or see the [TSX API](/query/latest/docs/api/tsx/).
+`QueryDebugPanel` also lists each query's hash, status, fetch status, and how many mounted screens are subscribed to it (`obs`). Use `useQueryClient().getQueryCache().subscribe(listener)` for event logging, or see the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-`use_diagnostics()` returns a `Memo<ClientDiagnostic>` driven by cache activity, so `cache_age_ms` updates on activity rather than every millisecond. Use `client.get_query_cache().subscribe(listener)` for event logging, or see the [Rust API](/query/latest/docs/api/rust/).
+`use_diagnostics()` returns a `Memo<ClientDiagnostic>` driven by cache activity, so its `cache_age_ms` field (not displayed in this panel) updates on activity rather than every millisecond. Use `query_client().get_query_cache().subscribe(listener)` for event logging, or see the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Next steps
 
-- [Retries and errors](/query/latest/docs/guides/errors/)
+- [Retry failed requests](/query/latest/docs/guides/errors/)
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
 - [Fetching data](/query/latest/docs/guides/fetching-data/)

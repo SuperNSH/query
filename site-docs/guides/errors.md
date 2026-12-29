@@ -1,14 +1,14 @@
 ---
-title: Retries and errors
-summary: Control retry counts and backoff delays, track failures, and catch thrown errors with boundaries.
+title: Retry failed requests
+summary: Control retry counts and wait delays between failures, and catch thrown errors with boundaries.
 kind: guide
 ---
 
-Failed queries retry with backoff before showing an error. Mutations do not retry by default.
+Failed queries retry, waiting longer each time before showing an error. Mutations do not retry by default.
 
 ## Retry failed requests with backoff
 
-Use retry predicates and delays to stop early on permanent errors like `404`. Slow down between transient failures.
+Stop retrying on permanent errors like `404`. Wait longer between temporary failures.
 
 Put `ResilientProfile` or `resilient_profile` in `src/screens/profile.tsx` or `src/screens/profile.rs`.
 
@@ -89,29 +89,24 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
 }
 ```
 
-On a transient failure, the screen shows `Attempt 1`, `Attempt 2`, and so on. Delays grow from 1 to 2 to 4 seconds, capped at 10 seconds. After three retries or a `404`, the screen shows the error message.
+On a temporary failure, the screen shows `Attempt 1`, `Attempt 2`, and so on. Delays grow from 1 to 2 to 4 seconds, capped at 10 seconds. After three retries or a `404`, the screen shows the error message.
 
-While retries run on a first load, the query stays pending. The failure count rises after each failed attempt and resets on success or when a new load starts. Both callbacks receive the count of earlier failures (`0` on the first failure) and the error value.
+While retries run on a first load, the query stays pending. The failure count rises after each failed attempt and resets on success or when a new load starts. Both callbacks receive the count of earlier failures (`0` on the first failure) and optionally the error value.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling query hooks.
 
-- Queries retry 3 times (4 total attempts) by default with delay `Math.min(1000 * 2 ** failureCount, 30_000)`.
-- Mutations and `client.query` do not retry by default.
-- Pass `retry: false`, a number, or `(failureCount, error) => boolean`.
-- Pass a millisecond number or `(attemptIndex, error) => number` to `retryDelay`.
+- Queries retry 3 times (4 total attempts) by default; mutations and `client.query` do not retry.
+- Pass `retry: false`, a number, or `(failureCount, error) => boolean`, and tune delays with `retryDelay`.
 
-See the [TSX API](/query/latest/docs/api/tsx/) for exported names, or the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-retries) for retry options.
+See the [TSX API](/query/latest/docs/api/tsx/) for full signatures.
 :::
 
 :::rust
-- Queries default to `RetryPolicy::default()`: 3 retries with backoff from `1000` ms up to `30_000` ms.
-- `RetryPolicy::new(n)` uses a fixed `1000` ms delay unless you chain `.with_exponential_backoff()`.
-- Mutations and `client.query` do not retry by default.
-- Set `retry_if` and `retry_delay` on `QueryConfig<T, E>` when you need to inspect `&E`, then pass it to `use_query_config` or `use_query_by_config`.
-- Use `QueryOptions::retry(RetryPolicy::no_retries())` or `RetryPolicy::new(n).with_delay(ms)` when you do not need error inspection.
+- Queries default to `RetryPolicy::default()` (3 retries with exponential delay up to 30 seconds); mutations and `client.query` do not retry.
+- Set `retry_if` and `retry_delay` on `QueryConfig<T, E>` when you need to inspect `&E`, then pass it to `use_query_config`.
 
-See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
+See the [Rust API](/query/latest/docs/api/rust/) for `RetryPolicy` helpers and full signatures.
 
 > [!WARNING]
 > In Rust, `retry_if` replaces the retry count limit. `RetryPolicy::new(3)` is ignored once `retry_if` is set, so always check `failure_count < max` inside the predicate.
@@ -119,9 +114,9 @@ See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
 
 ## Catch errors with an error boundary
 
-Route query failures to a surrounding error boundary when you want a shared fallback screen with a reset button. In Rust, calling the query reset boundary refetches every query currently in `Status::Error`, not only queries inside that subtree.
+Route query failures to a surrounding error boundary when you want a shared fallback screen with a reset button.
 
-Put `ProfileWithBoundary` in `src/screens/profile_boundary.tsx` or `src/screens/profile_boundary.rs`.
+Put `ProfileWithBoundary` in `src/screens/profile-boundary.tsx` or `src/screens/profile_boundary.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_error_boundary.tsx | examples/docs-rust/src/guide_error_boundary.rs -->
 ```tsx
@@ -231,24 +226,23 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 
 When the request fails, the fallback displays `Failed: <message>` and a `Try again` button. Pressing **Try again** resets the query error state and the view boundary so the screen retries.
 
-Call `boundary.reset()` before resetting the view boundary. With default retry-on-mount, remounting refetches and shows pending.
+Call `boundary.reset()` before resetting the view boundary. By default, remounting a failed query with no cached data triggers a new request and shows the loading state.
 
 :::tsx
-- Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>`.
-- Set `throwOnError: true` on `createQuery`, `createInfiniteQuery`, or `createMutation`.
-- Predicate functions receive `(error, query)` on queries and `(error)` on mutations.
-- `createMutation` does not read `useQueryErrorResetBoundary()`.
+- Wrap `<ErrorBoundary>` inside `<QueryErrorResetBoundary>` and set `throwOnError: true`.
+- The `throwOnError` function receives `(error, query)` on queries and `(error)` on mutations; `createMutation` does not read `useQueryErrorResetBoundary()`.
+
+See the [TSX API](/query/latest/docs/api/tsx/) for full signatures.
 :::
 
 :::rust
 > [!WARNING]
 > Rust `throw_on_error` relies on panics and unwinding. Under `panic = "abort"` (including web builds), throwing ends the app instead of reaching `catch_error`. Read `error()` directly on web.
 
-- Call `.throw_on_error()` on `QueryConfig<T, E>` or `MutationOptions<V, T, E, C>` (both require `E: Debug`).
-- Wrap the view in `catch_error`.
-- `Query::with()`, `data()`, `select()`, and `error()` panic when the query is in error and not fetching.
-- `Mutation::error()` panics when an error is stored.
-- `use_query_error_reset_boundary().reset()` refetches every query in `Status::Error` across the client.
+- Call `.throw_on_error()` on `QueryConfig<T, E>` or `MutationOptions<V, T, E, C>` (both require `E: Debug`), and wrap the view in `catch_error`.
+- When `throw_on_error` is enabled, `Query::with()`, `data()`, `select()`, and `error()` panic while the query is in error and not fetching; `Mutation::error()` panics when an error is stored.
+
+See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
 :::
 
 ## Next steps

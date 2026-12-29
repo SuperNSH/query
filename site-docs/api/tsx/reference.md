@@ -307,7 +307,7 @@ Upstream re-exports from `@tanstack/query-core` 5.107.1. See [TanStack Query cor
 
 ## Vendored `@tanstack/query-persist-client-core` (upstream)
 
-Upstream re-exports from `@tanstack/query-persist-client-core` 5.107.1.
+Upstream re-exports from `@tanstack/query-persist-client-core` 5.107.1. See [TanStack persist client docs](https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient).
 
 - `AsyncStorage`
 - `MaybePromise`
@@ -330,7 +330,7 @@ Upstream re-exports from `@tanstack/query-persist-client-core` 5.107.1.
 
 ## Vendored `@tanstack/query-async-storage-persister` (upstream)
 
-Upstream re-exports from `@tanstack/query-async-storage-persister` 5.107.1.
+Upstream re-exports from `@tanstack/query-async-storage-persister` 5.107.1. See [TanStack async storage persister docs](https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister).
 
 - `AsyncPersistRetryer`
 - `createAsyncStoragePersister`

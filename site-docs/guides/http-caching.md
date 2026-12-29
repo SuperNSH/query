@@ -1,6 +1,6 @@
 ---
-title: HTTP caching in Rust
-summary: Reuse HTTP cache headers and conditional requests in Rust with the http-cache feature.
+title: Cache HTTP responses in Rust
+summary: Reuse HTTP cache headers in Rust with the http-cache feature.
 kind: guide
 ---
 
@@ -101,19 +101,13 @@ pub fn http_cached_text(cache: Rc<HttpCache<NshBackend>>) -> impl IntoElement {
 }
 ```
 
-The screen shows the response body from `https://api.example.com/data`. `NshBackend` passes the HTTP status, headers, and body into `HttpCache`. If the server sends `Cache-Control: max-age=60`, `HttpCache` reuses the cached body while fresh.
+The screen shows the response body from `https://api.example.com/data` (or an empty string while loading or on error, since this sample omits loading and error branches). `NshBackend` passes the HTTP status, headers, and body into `HttpCache`. If the server sends `Cache-Control: max-age=60`, `HttpCache` reuses the cached body while fresh.
 
-To send `If-None-Match` or `If-Modified-Since` after expiry, forward the validator headers from `conditionals` onto the `HttpRequest`. The sample also ignores `_policy`, so Rust's default 60-second `stale_time` controls query freshness instead of response headers.
-
-> [!WARNING]
-> Three `HttpCache` limits matter in real apps:
-> - `HttpCache::fetch` returns `Ok((body, NoCache, None))` for non-200 and non-304 HTTP statuses without exposing the status code. Do not blindly pass 404 or 500 bodies to `Fetched::with_policy`.
-> - Freshness checks call `std::time::SystemTime::now()`, so manual-clock tests do not control `HttpCache` expiry, and calling it on `wasm32-unknown-unknown` panics.
-> - `HttpCache` has no clear method, and `client.clear()` leaves cached HTTP bodies in memory keyed by URL.
+This starter sample ignores `_conditionals` and `_policy`, so it does not yet send `If-None-Match` or `If-Modified-Since` after expiry, and Rust's default 60-second `stale_time` controls query freshness instead of response headers. Forward the validator headers from `conditionals` onto `HttpRequest` to enable conditional requests.
 
 ## Drive query freshness from response headers
 
-`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), HttpError>`. To let response headers replace `stale_time`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`.
+`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), HttpError>`. To let response headers replace `stale_time`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`. That policy applies to every component sharing that key.
 
 Common options to pair with `HttpCache`:
 
@@ -121,10 +115,13 @@ Common options to pair with `HttpCache`:
 - **`QueryOptions::stale_while_revalidate(ttl, stale)`**: sets a manual policy when an endpoint omits cache headers.
 - **One `Rc<HttpCache<B>>` per client**: create the cache above your screens so components share cached responses.
 
-> [!NOTE]
-> `Fetched::with_policy` updates the entry's `CachePolicy` on success and applies to every component sharing that key.
+> [!WARNING]
+> Three `HttpCache` limits matter in real apps:
+> - `HttpCache::fetch` returns `Ok((body, NoCache, None))` for non-200 and non-304 HTTP statuses without exposing the status code. Do not blindly pass 404 or 500 bodies to `Fetched::with_policy`.
+> - Freshness checks call `std::time::SystemTime::now()`, so manual-clock tests do not control `HttpCache` expiry, and calling it on `wasm32-unknown-unknown` panics.
+> - `HttpCache` has no clear method, and `client.clear()` leaves cached HTTP bodies in memory keyed by URL.
 
-`HttpBackend`, `HttpCache`, `CachePolicy`, and `Fetched` are re-exports from `gpui-query-http` and `gpui-query`. See the [Rust API](/query/latest/docs/api/rust/) for their names and `use_query_with_policy`.
+`HttpBackend`, `HttpCache`, `CachePolicy`, and `Fetched` are re-exported by `nsh_query` under the `http-cache` feature. See the [Rust API](/query/latest/docs/api/rust/) for their names and `use_query_with_policy`.
 
 ## Next steps
 

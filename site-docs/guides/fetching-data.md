@@ -4,7 +4,7 @@ summary: Load remote data, show every fetch state, cancel slow requests, and sha
 kind: guide
 ---
 
-Every screen that fetches remote data does three things: render each request state, pass parameters with cancellation, and key cached entries so screens share them.
+Every data-fetching screen renders each state, supports cancellation, and keys data for sharing.
 
 ## Show loading, error, and data states
 
@@ -104,7 +104,7 @@ Read `isPending`, `isError`, `isPaused`, and `isRefetching` on the query object 
 :::
 
 :::rust
-Call `status_v5()` for `Status::Pending`, `Status::Error`, or `Status::Success`. `status()` returns an older type, while `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()` all read `status_v5()`. See the [Rust API](/query/latest/docs/api/rust/).
+Call `status_v5()` for `Status::Pending`, `Status::Error`, or `Status::Success`. Use it instead of the older `status()` enum so it matches `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()`. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Pass parameters and cancel requests
@@ -201,16 +201,14 @@ The screen shows `Loading...`, then switches to the user name or error text. Pre
 > [!WARNING]
 > `fetch` does not fail on 4xx or 5xx responses. Check the status code and throw or return an error so failed requests enter the error state.
 
-Attach extra request data with the `meta` option; it arrives on the fetcher context.
-
 :::tsx
-Failed requests retry 3 times by default (about 7 seconds total) before showing an error. Check `isCancelledError(error)` when awaiting `client.query(options)`. See the [TanStack Query v5 docs](https://tanstack.com/query/v5/docs/framework/react/guides/query-functions) for `QueryFunctionContext`.
+Failed requests retry 3 times by default (about 7 seconds total) before showing an error. Check `isCancelledError(error)` when awaiting `client.query(options)`. See the [TSX API](/query/latest/docs/api/tsx/) for `QueryFunctionContext` and `meta`.
 :::
 
 :::rust
 `QueryOptions::request` controls overlapping calls. `RequestPolicy::IgnoreWhileLoading` (default) drops duplicate refetches, while `RequestPolicy::LatestWins` cancels the older request. Changing a reactive key does not cancel the previous key automatically.
 
-Use `use_query_unsignalled` when you do not need `QueryContext`, and `use_query_manual` to fetch only on `refetch()`. See the [Rust API](/query/latest/docs/api/rust/).
+`ctx.signal` is cooperative: check `ctx.signal.is_cancelled()` before and after awaiting `fetch` to drop late responses. Pass a `Signal<String>` into `use_query_by` to reload when the ID changes; the sample above passes a fixed `String`. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Share cached data with keys
@@ -289,7 +287,7 @@ pub fn OpenTodoCount() -> impl IntoElement {
 
 The screen shows `Loading...`, switches to the error message on failure, or renders the open count when data arrives. Pressing the count marks every key starting with `todos` out of date and reloads it.
 
-Client actions match keys by prefix by default, so `todos` matches both `todos` and filtered `todos` keys. Turn on exact matching to target one key only.
+Invalidation and cancellation match keys by prefix by default, so `["todos"]` matches both `["todos"]` and `["todos", { filter: "open" }]`. Turn on exact matching to target one key only.
 
 :::tsx
 Keys are readonly arrays of JSON values, and object key order does not matter. Pass `exact: true` to match one key only.
@@ -298,13 +296,13 @@ Wrap options in `() => ({ ... })` when a key depends on a signal or prop. Use `q
 :::
 
 :::rust
-`QueryKey` stores ordered string parts built from `&str`, `String`, `[&str; N]`, `Vec`, or `QueryKey::new`. Entries are separated by result and error type, so two queries with the same key and different types never share data.
+`QueryKey` stores ordered string parts built from `&str`, `String`, `[&str; N]`, `Vec`, or `QueryKey::new`. The cache separates entries by result and error type, so two queries with the same key and different types never share data.
 
 Pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` to `client.invalidate_queries` for an exact match. Use `use_query_by` for reactive keys and `hash_key` for logging. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Next steps
 
-- Handle retries, backoff, and error boundaries in [Retries and errors](/query/latest/docs/guides/errors/).
+- Handle retries, backoff, and error boundaries in [Retry failed requests](/query/latest/docs/guides/errors/).
 - Control freshness, retention, and polling in [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/).
 - Fix common runtime issues in [Troubleshooting](/query/latest/docs/guides/troubleshooting/).

@@ -54,7 +54,7 @@ pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
 `nsh-query` ships no native module. It runs on macOS, iOS, Android, Windows, Linux, and Web.
 
 :::tsx
-It is TanStack Query, made to work in NSH with signals, app focus, and `Storage`. Add it from your app directory:
+It is TanStack Query, made to work in NSH with signals, app focus events, and device storage (`Storage`). Add it from your app directory:
 
 ```bash
 nsh add github:SuperNSH/query
@@ -62,7 +62,7 @@ nsh add github:SuperNSH/query
 :::
 
 :::rust
-It follows the same design in `snake_case` with NSH signals, tasks, and timers. Add the crate:
+It uses TanStack Query's caching model in `snake_case` with NSH signals, tasks, and timers. Add the crate:
 
 ```bash
 cargo add nsh-query
@@ -73,7 +73,7 @@ cargo add nsh-query
 
 - Your data comes from a server, database, or async API and can go out of date.
 - More than one screen reads the same data and should share a single request.
-- You need retries, background refresh, pagination, optimistic updates, or offline mode.
+- You need retries, background refresh, pagination, instant UI updates before the server replies (optimistic updates), or offline mode.
 
 ## When not to use it
 
@@ -81,9 +81,9 @@ cargo add nsh-query
 - Values derived from local state. Use NSH `computed()`.
 - Static config loaded once at startup.
 
-## Limits and defaults
+## Limits
 
-`nsh-query` does not include Suspense, a DevTools overlay, server rendering, or automatic connectivity detection. See [Troubleshooting](/query/latest/docs/guides/troubleshooting/) for limits, defaults, and common fixes.
+`nsh-query` does not include React Suspense, a DevTools overlay, server rendering, or automatic connectivity detection. See [Troubleshooting](/query/latest/docs/guides/troubleshooting/) for limits, defaults, and common fixes.
 
 ## Next steps
 
@@ -91,7 +91,7 @@ cargo add nsh-query
 - [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
 - [Create, update, and delete data](/query/latest/docs/guides/mutations/)
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
-- [HTTP caching in Rust](/query/latest/docs/guides/http-caching/)
-- [Todo App with Optimistic Updates](/query/latest/docs/examples/basic/)
+- [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/)
+- [Todo app with optimistic updates](/query/latest/docs/examples/basic/)
 - [TSX API](/query/latest/docs/api/tsx/)
 - [Rust API](/query/latest/docs/api/rust/)

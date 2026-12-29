@@ -1339,7 +1339,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
   renderUpstreamTsxSection(
     lines,
     "## Vendored `@tanstack/query-persist-client-core` (upstream)",
-    `Upstream re-exports from \`@tanstack/query-persist-client-core\` ${versions["@tanstack/query-persist-client-core"]}.`,
+    `Upstream re-exports from \`@tanstack/query-persist-client-core\` ${versions["@tanstack/query-persist-client-core"]}. See [TanStack persist client docs](https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient).`,
     persistCore,
     allowlist?.tsx?.persistCore,
     "tsx.persistCore",
@@ -1350,7 +1350,7 @@ function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): st
   renderUpstreamTsxSection(
     lines,
     "## Vendored `@tanstack/query-async-storage-persister` (upstream)",
-    `Upstream re-exports from \`@tanstack/query-async-storage-persister\` ${versions["@tanstack/query-async-storage-persister"]}.`,
+    `Upstream re-exports from \`@tanstack/query-async-storage-persister\` ${versions["@tanstack/query-async-storage-persister"]}. See [TanStack async storage persister docs](https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister).`,
     [...new Set(asyncNames)].sort(),
     allowlist?.tsx?.asyncStoragePersister,
     "tsx.asyncStoragePersister",

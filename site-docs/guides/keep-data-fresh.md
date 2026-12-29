@@ -90,37 +90,37 @@ pub fn LiveMetrics() -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...` until the first load completes, shows the error if it fails, or renders `42 active`. Cached values stay visible while stale queries refresh in the background.
+The screen shows `Loading...` until the first load completes, shows the error if it fails, or renders the count (for example, `42 active`). Cached values stay visible while stale queries refresh in the background.
 
 :::tsx
 By default, `staleTime` is `0` ms, so data goes stale immediately and reloads when you open a screen or return to the app. Retention (`gcTime`) defaults to 5 minutes. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-By default, `stale_time` is 60 seconds. Pass `stale_time(Duration::ZERO)` to reload on every screen open or app return. Retention (`gc_time`) defaults to 5 minutes. For server-driven freshness, use `use_query_with_policy` with `Fetched::with_policy` or `QueryOptions::stale_while_revalidate`. See the [Rust API](/query/latest/docs/api/rust/).
+By default, `stale_time` is 60 seconds. Pass `stale_time(Duration::ZERO)` to reload on every screen open or app return. Retention (`gc_time`) defaults to 5 minutes. For server-driven freshness, see [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/) or the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Stale time vs retention time
 
 Two timers control cached data: when to reload it, and when to forget it.
 
-- **Stale time** controls when data should reload. When you open a screen or return to the app, fresh data is reused and stale data reloads in the background.
+- **Stale time** controls when data should reload. When you open a screen or return to the app, the app reuses fresh data and reloads stale data in the background.
 - **Retention time** controls how long unused data stays in memory. While a screen displays a key, its data stays cached. When you leave that screen, its data stays in memory for 5 minutes. Come back inside that window and it appears right away. Unopened cache entries start that timer immediately.
 
 During a background reload, existing data stays on screen and any previous error remains readable until the request finishes. Cancelling a reload restores the previous state.
 
 ## Refetch on focus and reconnect
 
-Focus tracking follows the app lifecycle. Both `Active` and `Inactive` count as focused; only `Background` counts as unfocused. Returning from `Background` reloads stale queries by default.
+Focus tracking follows Native Shell app lifecycle states. Both `Active` and `Inactive` count as focused; only `Background` counts as unfocused. Returning from `Background` reloads stale queries by default.
 
-Reconnect refetching runs when connectivity changes from offline to online. Opening a screen also reloads stale data. If no data is cached after a failed request, turning off retry on mount skips the automatic retry.
+Reconnect refetching runs when connectivity changes from offline to online. Opening a screen also reloads stale data. Turning off retry on mount skips automatic retries after a failed load with no cached data.
 
 :::tsx
-`QueryClientProvider` tracks focus on `focusManager` across providers, so closing one provider keeps tracking active while another is still mounted. Configure `refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`, and `retryOnMount` on query options.
+Configure `refetchOnWindowFocus`, `refetchOnReconnect`, `refetchOnMount`, and `retryOnMount` on query options. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-`focus_manager()` drives focus reloads. Configure `refetch_on_foreground` (alias `refetch_on_window_focus`), `refetch_on_reconnect`, and `refetch_on_mount` with `RefetchTrigger::IfStale`, `Always`, or `Never`, plus `retry_on_mount`.
+Configure `refetch_on_foreground` (alias `refetch_on_window_focus`), `refetch_on_reconnect`, and `refetch_on_mount` with `RefetchTrigger::IfStale`, `Always`, or `Never`, plus `retry_on_mount`. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Poll on an interval
@@ -128,18 +128,18 @@ Reconnect refetching runs when connectivity changes from offline to online. Open
 Pass a fixed duration or a callback to reload on a schedule. Polling pauses while the app is in `Background` unless you opt in to background polling.
 
 :::tsx
-Set `refetchInterval` to milliseconds or `(query) => number | false`. Set `refetchIntervalInBackground: true` to keep polling in the background.
+Set `refetchInterval` to milliseconds or `(query) => number | false`. Set `refetchIntervalInBackground: true` to keep polling in the background. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-Set `refetch_interval(Duration)` or `refetch_interval_fn(|| Option<Duration>)`. Returning `None` stops polling permanently. Set `refetch_interval_in_background(true)` to keep polling in the background.
+Set `refetch_interval(Duration)` or `refetch_interval_fn(|| Option<Duration>)`. Returning `None` stops polling permanently. Set `refetch_interval_in_background(true)` to keep polling in the background. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Seed cache with initial data
 
-Use initial data when you already have a valid value to store in the cache right away.
+Use initial data when you already have a valid value to store in the cache right away. Pass a Unix millisecond timestamp (such as `Date.now()`) as `seededAt` or `seeded_at_ms`.
 
-Put `ArticleInitialDataView` in `src/screens/article.tsx` or `src/screens/article.rs`.
+Put `ArticleInitialDataView` in `src/screens/article.tsx` or `article_initial_data_view` in `src/screens/article.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_initial_data.tsx | examples/docs-rust/src/guide_initial_data.rs -->
 ```tsx
@@ -220,21 +220,21 @@ pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl 
 }
 ```
 
-You see `Draft title` immediately along with `Fresh` if the seed is within 60 seconds, or `Stale` if older. Stale seeds reload in the background right away.
+You see `Draft title` immediately along with `Fresh` if the seed is within 60 seconds, or `Stale` if older. Stale seeds reload in the background right away. This sample omits an error branch, so failed background reloads keep showing the seed value.
 
 :::tsx
-Initial data is stored in the cache and saved when persistence is enabled. Pass `initialDataUpdatedAt` to set the seed timestamp.
+The cache stores initial data and saves it when persistence is enabled. Pass `initialDataUpdatedAt` to set the seed timestamp.
 :::
 
 :::rust
-Pass `QueryConfig::initial_data` and `QueryOptions::initial_data_updated_at`. Initial data is saved to disk only if you also enable `QueryConfig::persist()`.
+Pass `QueryConfig::initial_data` and `QueryOptions::initial_data_updated_at`. Persistence saves initial data only when you also enable `QueryConfig::persist()`.
 :::
 
 ## Keep previous data while loading a new key
 
 Use placeholder data to keep the previous key's result on screen while the next key loads. Placeholder data is display-only and never saved to cache or disk.
 
-Put `ArticleView` in `src/screens/article-view.tsx` or `src/screens/article_view.rs`.
+Put `ArticleView` in `src/screens/article-view.tsx` or `article_view` in `src/screens/article_view.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_placeholder_initial.tsx | examples/docs-rust/src/guide_placeholder_initial.rs -->
 ```tsx
@@ -311,7 +311,7 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
 }
 ```
 
-When the article ID changes, the screen keeps the previous title visible with `Previous page`. Once the new request resolves, it switches to the new title and `Current`.
+When the article ID changes, the screen keeps the previous title visible with `Previous page`. Once the new request resolves, it switches to the new title and `Current`. This sample omits an error branch, so a failed initial load stays on `Loading...`.
 
 :::tsx
 Pass `placeholderData: keepPreviousData`. While placeholder data shows, `isPlaceholderData` is `true`, `status` is `"success"`, and `isPending` is `false`.
@@ -320,10 +320,6 @@ Pass `placeholderData: keepPreviousData`. While placeholder data shows, `isPlace
 :::rust
 Call `QueryOptions::new().keep_previous_data()`, or use `QueryConfig::placeholder_data(|prev: Option<&T>| ...)`. `is_placeholder_data()` is `true` while active, and `status_v5()` reports `Status::Success`.
 :::
-
-## Test freshness
-
-Test stale and focus behavior on a manual clock instead of sleeping for real time. See the repository's doc-sample test suites for full setup.
 
 ## Next steps
 

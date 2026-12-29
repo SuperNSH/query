@@ -1,6 +1,6 @@
 ---
 title: Load related data
-summary: Chain dependent queries, run parallel requests, prefetch upcoming screens, and subscribe to narrow values.
+summary: Chain dependent queries, run parallel requests, prefetch upcoming screens, and read only the field you need.
 kind: guide
 ---
 
@@ -140,32 +140,27 @@ pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
 }
 ```
 
-You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and update each line independently.
+You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and update each line independently. This sample omits error states.
 
 :::tsx
 Wrap your app root in `QueryClientProvider` before calling query hooks.
 
-- Gate dependent requests with `enabled: Boolean(id)` or `queryFn: id ? (...) => ... : skipToken`.
-- `createQueries` and `useQueries` take separate options per entry.
-- Without `combine`, each index and field updates independently.
-- With `combine`, return an object or array; returning a primitive throws `ERR_NSH_QUERY_COMBINE_VALUE`.
+- Skip dependent requests with `enabled: Boolean(id)`, or pass `skipToken` as `queryFn` to tell the query not to run.
+- Use `createQueries` to run multiple entries in parallel with separate options.
 
-See the [TSX API](/query/latest/docs/api/tsx/) for full signatures.
+See the [TSX API](/query/latest/docs/api/tsx/) for `useQueries`, `combine`, and full signatures.
 :::
 
 :::rust
 - Pass `.enabled(move || user_id.get().is_some())` to start the query when the signal turns `true`.
-- Guard your fetcher against missing IDs in case `refetch()` is called manually.
-- Use `use_query_manual` to fetch only on demand, or `subscribed(false)` to read cached data without watching updates.
-- `use_queries` takes `Vec<(K, QueryOptions)>` with one shared fetcher.
-- `use_queries_combined` derives a single reactive value from multiple queries.
+- Guard your fetcher against empty IDs (as shown in the sample) in case you call `refetch()` manually.
 
-See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
+See the [Rust API](/query/latest/docs/api/rust/) for `use_queries`, `use_queries_combined`, `subscribed(false)`, and full signatures.
 :::
 
 ## Prefetch before navigation
 
-Start loading data when a list row renders or is pressed so the next screen opens with cached data ready.
+Start loading data when a list row renders or the user presses it so the next screen opens with cached data ready.
 
 Place `ArticleListItem` in `src/screens/article-list-item.tsx` or `src/screens/article_list_item.rs`.
 
@@ -294,23 +289,25 @@ pub fn article_list_item(id: String) -> impl IntoElement {
 }
 ```
 
-You see `Loading...` until the article resolves, then its title. Pressing the row loads comments in the background.
+You see `Loading...` until the article resolves, then its title. Pressing the row loads comments in the background. This sample omits an error branch, so a failed initial load stays on `Loading...`.
 
 Prefetching pays off when you preload a *different* screen or detail key before the user opens it. Prefetched entries start their cleanup timer immediately (5 minutes by default) because no mounted screen reads them yet. Opening the target screen before that timer expires reuses the cached data and cancels removal.
 
 :::tsx
-- `usePrefetchQuery` and `usePrefetchInfiniteQuery` re-run when the options accessor changes.
-- In press handlers, use `client.query(options)` with `.catch(() => {})` instead of deprecated `client.prefetchQuery` and `ensureQueryData`.
-- Pass `staleTime: "static"` to `client.query` to reuse any cached value without refetching.
+- `usePrefetchQuery` re-runs when the options accessor changes.
+- In press handlers, use `client.query(options)` with `.catch(() => {})`.
+
+See the [TSX API](/query/latest/docs/api/tsx/) for `usePrefetchInfiniteQuery`, `staleTime: "static"`, and full signatures.
 :::
 
 :::rust
-- `use_prefetch_query` and `use_prefetch_infinite_query` run once when the component builds.
+- `use_prefetch_query` runs once when the component builds.
 - `client.prefetch` ignores errors in press handlers.
-- `client.ensure_query_data` returns cached data regardless of staleness, or fetches and returns `Result<T, FetchQueryError<E>>`.
+
+See the [Rust API](/query/latest/docs/api/rust/) for `use_prefetch_infinite_query`, `ensure_query_data`, and full signatures.
 :::
 
-## Select narrow values for fine-grained updates
+## Read only the field you need
 
 Transform cached responses into smaller values so text updates only when the displayed field changes.
 
@@ -399,19 +396,21 @@ pub fn profile_name_only(id: String) -> impl IntoElement {
 }
 ```
 
-You see `Ada` (or `Loading...`) and `Syncing...` or `Idle`. A background refetch updates the status text without re-rendering the name when the name stays the same.
+You see `Ada` (or `Loading...`) and `Syncing...` or `Idle`. A background refetch updates the status text without re-rendering the name when the name stays the same. This sample omits an error branch, so a failed initial load stays on `Loading...`.
 
-The full response stays in the cache while each binding tracks only the value it reads.
+The full response stays in the cache while each text element tracks only the value it reads.
 
 :::tsx
-Each result field is a reactive getter. Do not destructure `const { data } = createQuery(...)` or return early on `query.isPending` at the top of a component. Components run once, so both read a snapshot and stop updating. Branch inside JSX instead, and call `useIsFetching()`-style accessors with `()`.
+Each result field is a reactive getter. Do not destructure `const { data } = createQuery(...)` or return early on `query.isPending` at the top of a component. Components run once, so both read a snapshot and stop updating.
+
+Branch inside JSX instead, and call status accessors such as `useIsFetching()` with `()`. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
 - `query.select` and `use_query_select` return a derived reactive value (`Memo<Option<U>>`) requiring `U: PartialEq`.
-- `client.query_selected` selects a value imperatively.
 - `query.with` and `client.with_query_data` borrow cached data without cloning `T`.
-- Enable `QueryConfig::structural_sharing` when `T: PartialEq` so equal refetches skip data updates.
+
+See the [Rust API](/query/latest/docs/api/rust/) for `query_selected`, `structural_sharing`, and full signatures.
 :::
 
 ## Next steps
