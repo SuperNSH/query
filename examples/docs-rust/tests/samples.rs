@@ -34,8 +34,17 @@ fn start_recorded(
     routes: Vec<(String, StubRoute)>,
     storage: Arc<MemoryStorage>,
 ) -> (Headless, Arc<StubNetwork>) {
+    start_recorded_at(1_767_258_000, root, routes, storage)
+}
+
+fn start_recorded_at(
+    unix_seconds: u64,
+    root: Root,
+    routes: Vec<(String, StubRoute)>,
+    storage: Arc<MemoryStorage>,
+) -> (Headless, Arc<StubNetwork>) {
     let mut config = EngineConfig::new(root);
-    config.clock = Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_258_000));
+    config.clock = Clock::manual(SystemTime::UNIX_EPOCH + Duration::from_secs(unix_seconds));
     let network = Arc::new(StubNetwork::new(routes).with_clock(config.clock.clone()));
     config.network = Some(network.clone());
     config.storage = Some(storage);
@@ -399,6 +408,7 @@ fn a_prefetched_article_opens_without_a_second_request() {
         json_response(200, r#"{"title":"Caching guide"}"#),
     )];
     let (mut app, network) = start_with_requests(Root::of::<PrefetchRoot>(), routes);
+    app.wait_for("text:Read the article").unwrap();
     app.press("text:Read the article").unwrap();
     run_until(&mut app, "the prefetch", || network.requests().len() == 1);
     app.run_for(Duration::from_secs(1)).unwrap();
@@ -495,7 +505,13 @@ fn a_restart_shows_the_saved_todos_without_a_request() {
     });
     drop(app);
 
-    let (mut app, network) = start_recorded(Root::of::<CachedRoot>(), Vec::new(), storage);
+    let half_a_minute_later = 1_767_258_030;
+    let (mut app, network) = start_recorded_at(
+        half_a_minute_later,
+        Root::of::<CachedRoot>(),
+        Vec::new(),
+        storage,
+    );
     app.wait_for("text:Buy milk").unwrap();
     assert!(network.requests().is_empty());
 }
