@@ -20,7 +20,7 @@ export function AddAndPatchTodo() {
         return r.json() as Promise<Todo>;
       }),
     onSuccess: (created) => {
-      client.setQueryData<Todo[]>(["todos"], (old) => (old ? [created, ...old] : [created]));
+      client.setQueryData<Todo[]>(["todos"], (old) => old && [created, ...old]);
       void client.invalidateQueries({ queryKey: ["todos"], refetchType: "active" });
     },
   }));

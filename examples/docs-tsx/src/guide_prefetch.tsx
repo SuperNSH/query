@@ -1,53 +1,35 @@
 import { Text } from "nsh";
-import { createQuery, usePrefetchQuery, useQueryClient } from "nsh-query";
+import { createQuery, useQueryClient } from "nsh-query";
 
 interface Article {
-  id: string;
   title: string;
 }
 
-export function ArticleListItem(props: { id: string }) {
+async function fetchArticle(id: string, signal: AbortSignal): Promise<Article> {
+  const res = await fetch(`https://api.example.com/articles/${id}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<Article>;
+}
+
+function articleOptions(id: string) {
+  return {
+    queryKey: ["article", id],
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchArticle(id, signal),
+    staleTime: 60_000,
+  };
+}
+
+export function ArticleRow(props: { id: string }) {
   const client = useQueryClient();
-
-  const article = createQuery<Article>(() => ({
-    queryKey: ["article", props.id],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`https://api.example.com/articles/${props.id}`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Article>;
-    },
-    staleTime: 60_000,
-  }));
-
-  usePrefetchQuery(() => ({
-    queryKey: ["article-detail", props.id],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`https://api.example.com/articles/${props.id}/detail`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Article>;
-    },
-    staleTime: 60_000,
-  }));
-
+  const prefetch = () => void client.query(articleOptions(props.id)).catch(() => {});
   return (
-    <Text
-      role="button"
-      onPress={() =>
-        void client
-          .query({
-            queryKey: ["article-comments", props.id],
-            queryFn: async ({ signal }) => {
-              const res = await fetch(`https://api.example.com/articles/${props.id}/comments`, {
-                signal,
-              });
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              return res.json();
-            },
-          })
-          .catch(() => {})
-      }
-    >
-      {article.data?.title ?? "Loading..."}
+    <Text role="button" onPress={prefetch}>
+      Read the article
     </Text>
   );
+}
+
+export function ArticleScreen(props: { id: string }) {
+  const article = createQuery<Article>(() => articleOptions(props.id));
+  return <Text>{article.data?.title ?? "Loading..."}</Text>;
 }

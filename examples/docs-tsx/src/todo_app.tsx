@@ -1,141 +1,108 @@
-import { List, mount, signal, type Signal, Text, View } from "nsh";
+import { List, signal, type Signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
-import {
-  createMutation,
-  createQuery,
-  QueryClient,
-  QueryClientProvider,
-  useQueryClient,
-} from "nsh-query";
+import { createMutation, createQuery, useQueryClient } from "nsh-query";
 
 interface Todo {
-  id: string;
+  id: number;
   title: string;
   done: boolean;
 }
 
-const API = "https://api.example.com";
-const queryClient = new QueryClient();
+let saved: Todo[] = [{ id: 1, title: "Read the docs", done: false }];
+
+function replaceTodo(todos: Todo[], changed: Todo): Todo[] {
+  return todos.map((todo) => (todo.id === changed.id ? changed : todo));
+}
+
+function checkTitle(id: number, title: string) {
+  if (saved.some((todo) => todo.id !== id && todo.title === title)) {
+    throw new Error(`${title} is already on the list`);
+  }
+}
+
+async function saveNew(title: string): Promise<void> {
+  checkTitle(0, title);
+  const id = Math.max(0, ...saved.map((todo) => todo.id)) + 1;
+  saved = [{ id, title, done: false }, ...saved];
+}
+
+async function saveChange(changed: Todo): Promise<void> {
+  checkTitle(changed.id, changed.title);
+  saved = replaceTodo(saved, changed);
+}
+
+async function saveRemoval(id: number): Promise<void> {
+  saved = saved.filter((todo) => todo.id !== id);
+}
+
+function createTodoMutation<V>(
+  save: (value: V) => Promise<void>,
+  apply: (todos: Todo[], value: V) => Todo[],
+) {
+  const client = useQueryClient();
+  return createMutation<void, Error, V, { previous?: Todo[] }>(() => ({
+    mutationFn: save,
+    onMutate: async (value) => {
+      await client.cancelQueries({ queryKey: ["todos"] });
+      const previous = client.getQueryData<Todo[]>(["todos"]);
+      client.setQueryData<Todo[]>(["todos"], (old) => old && apply(old, value));
+      return { previous };
+    },
+    onError: (_error, _value, context) => {
+      if (context?.previous) client.setQueryData(["todos"], context.previous);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
+  }));
+}
 
 function TodoRow(props: {
   todo: () => Todo;
-  editingId: Signal<string | null>;
+  editingId: Signal<number | null>;
   editDraft: Signal<string>;
+  onChange: (changed: Todo) => void;
+  onDelete: (id: number) => void;
 }) {
-  const client = useQueryClient();
-
-  const toggle = createMutation<void, Error, Todo, { previous?: Todo[] }>(() => ({
-    mutationFn: async (todo) => {
-      const res = await fetch(`${API}/todos/${todo.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ done: !todo.done }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    },
-    onMutate: async (todo) => {
-      await client.cancelQueries({ queryKey: ["todos"] });
-      const previous = client.getQueryData<Todo[]>(["todos"]);
-      client.setQueryData<Todo[]>(["todos"], (old) =>
-        old?.map((item) => (item.id === todo.id ? { ...item, done: !item.done } : item)),
-      );
-      return { previous };
-    },
-    onError: (_err, _todo, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-  }));
-
-  const rename = createMutation<void, Error, { id: string; title: string }, { previous?: Todo[] }>(
-    () => ({
-      mutationFn: async ({ id, title }) => {
-        const res = await fetch(`${API}/todos/${id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ title }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      },
-      onMutate: async ({ id, title }) => {
-        await client.cancelQueries({ queryKey: ["todos"] });
-        const previous = client.getQueryData<Todo[]>(["todos"]);
-        client.setQueryData<Todo[]>(["todos"], (old) =>
-          old?.map((item) => (item.id === id ? { ...item, title } : item)),
-        );
-        if (props.editingId() === id) props.editingId.set(null);
-        return { previous };
-      },
-      onError: (_err, _variables, context) => {
-        if (context?.previous) client.setQueryData(["todos"], context.previous);
-      },
-      onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-    }),
-  );
-
-  const remove = createMutation<void, Error, string, { previous?: Todo[] }>(() => ({
-    mutationFn: async (id) => {
-      const res = await fetch(`${API}/todos/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    },
-    onMutate: async (id) => {
-      await client.cancelQueries({ queryKey: ["todos"] });
-      const previous = client.getQueryData<Todo[]>(["todos"]);
-      client.setQueryData<Todo[]>(["todos"], (old) => old?.filter((item) => item.id !== id));
-      if (props.editingId() === id) props.editingId.set(null);
-      return { previous };
-    },
-    onError: (_err, _id, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-  }));
+  const startEditing = () => {
+    props.editDraft.set(props.todo().title);
+    props.editingId.set(props.todo().id);
+  };
+  const rename = () => {
+    const title = props.editDraft().trim();
+    if (!title) return;
+    props.onChange({ ...props.todo(), title });
+    props.editingId.set(null);
+  };
 
   return (
-    <View class="flex-row items-center gap-2 border border-border p-2">
+    <View class="flex-row gap-2">
       <Text
         role="button"
         testID={`toggle-${props.todo().id}`}
-        onPress={() => toggle.mutate(props.todo())}
+        onPress={() => props.onChange({ ...props.todo(), done: !props.todo().done })}
       >
         {props.todo().done ? "[x]" : "[ ]"}
       </Text>
       {props.editingId() === props.todo().id ? (
-        <View class="flex-1 flex-row gap-2">
+        <View class="flex-row gap-2">
           <Input
-            testID={`edit-input-${props.todo().id}`}
-            accessibilityLabel="Edit todo"
+            testID={`title-${props.todo().id}`}
+            accessibilityLabel="Title"
             value={props.editDraft()}
             onChange={(event) => props.editDraft.set(event.value)}
           />
-          <Text
-            role="button"
-            testID={`save-${props.todo().id}`}
-            onPress={() => {
-              const title = props.editDraft().trim();
-              if (title) rename.mutate({ id: props.todo().id, title });
-            }}
-          >
+          <Text role="button" onPress={rename}>
             Save
           </Text>
         </View>
       ) : (
-        <Text
-          role="button"
-          testID={`edit-${props.todo().id}`}
-          onPress={() => {
-            props.editDraft.set(props.todo().title);
-            props.editingId.set(props.todo().id);
-          }}
-          class="flex-1"
-        >
+        <Text role="button" onPress={startEditing}>
           {props.todo().title}
         </Text>
       )}
       <Text
         role="button"
         testID={`delete-${props.todo().id}`}
-        onPress={() => remove.mutate(props.todo().id)}
+        onPress={() => props.onDelete(props.todo().id)}
       >
         Delete
       </Text>
@@ -144,83 +111,61 @@ function TodoRow(props: {
 }
 
 export function TodoApp() {
-  const client = useQueryClient();
   const draft = signal("");
-  const editingId = signal<string | null>(null);
+  const editingId = signal<number | null>(null);
   const editDraft = signal("");
 
-  const todos = createQuery<Todo[], Error>(() => ({
+  const todos = createQuery<Todo[]>(() => ({
     queryKey: ["todos"],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`${API}/todos`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Todo[]>;
-    },
-    staleTime: 30_000,
+    queryFn: async () => saved,
   }));
-
-  const createTodo = createMutation<Todo, Error, string, { previous?: Todo[] }>(() => ({
-    mutationFn: async (title) => {
-      const res = await fetch(`${API}/todos`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Todo>;
-    },
-    onMutate: async (title) => {
-      await client.cancelQueries({ queryKey: ["todos"] });
-      const previous = client.getQueryData<Todo[]>(["todos"]);
-      const optimistic: Todo = { id: `temp-${Date.now()}`, title, done: false };
-      client.setQueryData<Todo[]>(["todos"], (old) => (old ? [optimistic, ...old] : [optimistic]));
-      draft.set("");
-      return { previous };
-    },
-    onError: (_err, _title, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
-    },
-    onSettled: () => void client.invalidateQueries({ queryKey: ["todos"] }),
-  }));
+  const add = createTodoMutation(saveNew, (list, title: string) => [
+    { id: 0, title, done: false },
+    ...list,
+  ]);
+  const change = createTodoMutation(saveChange, replaceTodo);
+  const remove = createTodoMutation(saveRemoval, (list, id: number) =>
+    list.filter((todo) => todo.id !== id),
+  );
 
   const submit = () => {
     const title = draft().trim();
-    if (title) createTodo.mutate(title);
+    if (title) add.mutate(title, { onSuccess: () => draft.set("") });
   };
 
   return (
     <View class="flex-1 gap-3 p-4">
-      <View class="flex-row items-center gap-2">
+      <View class="flex-row gap-2">
         <Input
+          testID="new-todo"
           accessibilityLabel="New todo"
           placeholder="Add a todo"
           value={draft()}
           onChange={(event) => draft.set(event.value)}
         />
-        <Text role="button" testID="add-todo" onPress={submit}>
+        <Text role="button" onPress={submit}>
           Add
         </Text>
       </View>
+      <Text>{add.error?.message ?? change.error?.message ?? ""}</Text>
       <Text>
         {todos.isPending
           ? "Loading todos..."
           : todos.isError
             ? `Failed: ${todos.error.message}`
-            : todos.data.length === 0
-              ? "No todos yet."
-              : `${todos.data.length} todos`}
+            : `Todos: ${todos.data.length}`}
       </Text>
-      <List class="flex-1" each={todos.data ?? []} keyExtractor={(todo) => todo.id}>
-        {(todo) => <TodoRow todo={todo} editingId={editingId} editDraft={editDraft} />}
+      <List class="flex-1" each={todos.data ?? []} keyExtractor={(todo) => String(todo.id)}>
+        {(todo) => (
+          <TodoRow
+            todo={todo}
+            editingId={editingId}
+            editDraft={editDraft}
+            onChange={(changed) => change.mutate(changed)}
+            onDelete={(id) => remove.mutate(id)}
+          />
+        )}
       </List>
     </View>
   );
-}
-
-export function mountTodoApp() {
-  mount(() => (
-    <QueryClientProvider client={queryClient}>
-      <TodoApp />
-    </QueryClientProvider>
-  ));
 }

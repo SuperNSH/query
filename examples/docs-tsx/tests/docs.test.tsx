@@ -2,103 +2,219 @@ import { expect, open, test } from "nsh/test";
 
 const API = "https://api.example.com";
 
-test("quick start loads todos", async () => {
-  const app = await open("../App.tsx", {
-    clock: {},
-    network: {
-      [`GET ${API}/todos`]: { body: ["Ship docs", "Verify samples"] },
-    },
-  });
-  await app.press("id:open-quick-start-fetch");
+test("the quick start entry shows its todos", async () => {
+  const app = await open("../quick_start_app.tsx", { clock: {}, network: {} });
   await app.waitFor("text:Ship docs");
   expect(app.texts()).toContain("Verify samples");
 });
 
-test("todo app deletes optimistically", async () => {
-  let todos = [{ id: "1", title: "First", done: false }];
+test("the quick start list loads from a server", async () => {
   const app = await open("../App.tsx", {
     clock: {},
-    network: {
-      [`GET ${API}/todos`]: () => ({ body: todos }),
-      [`POST ${API}/todos`]: () => {
-        todos = [{ id: "2", title: "Second", done: false }, ...todos];
-        return { body: todos[0] };
-      },
-      [`DELETE ${API}/todos/1`]: () => {
-        todos = todos.filter((item) => item.id !== "1");
-        return { body: {} };
-      },
-    },
+    network: { [`GET ${API}/todos`]: { body: ["Buy milk", "Walk dog"] } },
   });
-  await app.press("id:open-todo-app");
-  await app.waitFor("text:First");
-  await app.press("id:delete-1");
-  await app.waitFor("text:No todos yet.");
+  await app.press("id:open-todos-fetch");
+  await app.waitFor("text:Buy milk");
+  expect(app.texts()).toContain("Walk dog");
 });
 
-test("todo app preserves edit state when another row is toggled or deleted", async () => {
-  let todos = [
-    { id: "1", title: "First", done: false },
-    { id: "2", title: "Second", done: false },
-  ];
-  const app = await open("../App.tsx", {
-    clock: {},
-    network: {
-      [`GET ${API}/todos`]: () => ({ body: todos }),
-      [`PATCH ${API}/todos/1`]: () => {
-        todos = todos.map((item) => (item.id === "1" ? { ...item, done: !item.done } : item));
-        return { body: {} };
-      },
-      [`DELETE ${API}/todos/1`]: () => {
-        todos = todos.filter((item) => item.id !== "1");
-        return { body: {} };
-      },
-    },
-  });
+test("the todo app adds, toggles, renames and deletes", async () => {
+  const app = await open("../App.tsx", { clock: {}, network: {} });
   await app.press("id:open-todo-app");
-  await app.waitFor("text:Second");
-  await app.press("id:edit-2");
-  await app.type("id:edit-input-2", " draft");
+  await app.waitFor("text:Read the docs");
+  await app.type("id:new-todo", "Write examples");
+  await app.press("text:Add");
+  await app.waitFor("text:Todos: 2");
+  await app.waitFor("id:toggle-2");
   await app.press("id:toggle-1");
   await app.waitFor("text:[x]");
-  expect(app.value("id:edit-input-2")).toBe("Second draft");
-  await app.press("id:delete-1");
-  await app.waitFor("text:1 todos");
-  expect(app.value("id:edit-input-2")).toBe("Second draft");
+  await app.press("text:Read the docs");
+  await app.waitFor("id:title-1");
+  await app.clear("id:title-1");
+  await app.type("id:title-1", "Read the guide");
+  await app.press("text:Save");
+  await app.waitFor("text:Read the guide");
+  await app.press("id:delete-2");
+  await app.waitFor("text:Todos: 1");
+  expect(app.texts()).not.toContain("Write examples");
 });
 
-test("optimistic toggle row flips and refetches parent query cleanly", async () => {
+test("the todo app rolls back a rejected todo", async () => {
+  const app = await open("../App.tsx", { clock: {}, network: {} });
+  await app.press("id:open-todo-app");
+  await app.waitFor("text:Todos: 1");
+  await app.type("id:new-todo", "Read the docs");
+  await app.press("text:Add");
+  await app.waitFor("text:Read the docs is already on the list");
+  await app.waitFor("text:Todos: 1");
+});
+
+test("the todo app keeps an open edit while another row changes", async () => {
+  const app = await open("../App.tsx", { clock: {}, network: {} });
+  await app.press("id:open-todo-app");
+  await app.waitFor("text:Read the docs");
+  await app.type("id:new-todo", "Write examples");
+  await app.press("text:Add");
+  await app.waitFor("id:toggle-2");
+  await app.press("text:Write examples");
+  await app.type("id:title-2", " soon");
+  await app.press("id:toggle-1");
+  await app.waitFor("text:[x]");
+  expect(app.value("id:title-2")).toBe("Write examples soon");
+  await app.press("id:delete-1");
+  await app.waitFor("text:Todos: 1");
+  expect(app.value("id:title-2")).toBe("Write examples soon");
+});
+
+test("an optimistic toggle flips and reloads the list", async () => {
   let done = false;
-  let getCalls = 0;
   const app = await open("../App.tsx", {
     clock: {},
     network: {
-      [`GET ${API}/todos`]: () => {
-        getCalls += 1;
-        return { body: [{ id: "1", title: "First", done }] };
-      },
-      [`PATCH ${API}/todos/1`]: () => {
+      [`GET ${API}/todos`]: () => ({ body: [{ id: "1", title: "First", done }] }),
+      [`POST ${API}/todos/1/toggle`]: () => {
         done = !done;
         return { body: {} };
       },
     },
   });
-  await app.press("id:open-optimistic-list");
+  await app.press("id:open-toggle-todo");
   await app.waitFor("text:Open");
   await app.press("text:Open");
   await app.waitFor("text:Done");
-  await app.waitUntil(() => getCalls >= 2);
+  await app.waitUntil(() => app.requests().length === 3);
   expect(app.texts()).toContain("Done");
 });
 
-test("quick start renders inline todos", async () => {
+test("a failed optimistic toggle goes back to the saved list", async () => {
   const app = await open("../App.tsx", {
     clock: {},
-    network: {},
+    network: {
+      [`GET ${API}/todos`]: { body: [{ id: "1", title: "First", done: false }] },
+      [`POST ${API}/todos/1/toggle`]: { status: 500, body: {}, delay: 1000 },
+    },
   });
-  await app.press("id:open-quick-start");
-  await app.waitFor("text:Ship docs");
-  expect(app.texts()).toContain("Verify samples");
+  await app.press("id:open-toggle-todo");
+  await app.waitFor("text:Open");
+  await app.press("text:Open");
+  await app.waitFor("text:Done");
+  await app.clock!.runFor(2000);
+  await app.waitFor("text:Open");
+});
+
+test("a feed retries a failed page, reloads and starts over", async () => {
+  let broken = true;
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/feed?page=1`]: { body: { items: ["Item 1"], nextCursor: 2 } },
+      [`GET ${API}/feed?page=2`]: () =>
+        broken ? { status: 500, body: {} } : { body: { items: ["Item 2"], nextCursor: null } },
+    },
+  });
+  await app.press("id:open-feed");
+  await app.waitFor("text:Load more");
+  await app.press("text:Load more");
+  await app.clock!.runFor(10_000);
+  await app.waitFor("text:Page failed. Try again");
+  expect(app.texts()).toContain("Item 1");
+
+  broken = false;
+  await app.press("text:Page failed. Try again");
+  await app.waitFor("text:Item 2");
+
+  const before = app.requests().length;
+  await app.press("text:Reload");
+  await app.waitUntil(() => app.requests().length === before + 2);
+  await app.waitFor("text:Item 2");
+
+  await app.press("text:Start over");
+  await app.waitFor("text:Load more");
+  expect(app.texts()).not.toContain("Item 2");
+  expect(app.requests().length).toBe(before + 3);
+});
+
+test("a prefetched article opens without a second request", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: { [`GET ${API}/articles/1`]: { body: { title: "Caching guide" } } },
+  });
+  await app.press("id:open-prefetch");
+  await app.press("text:Read the article");
+  await app.waitUntil(() => app.requests().length === 1);
+  await app.clock!.runFor(1000);
+  await app.press("id:open-article");
+  await app.waitFor("text:Caching guide");
+  expect(app.requests().length).toBe(1);
+});
+
+test("the summary waits for the user", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/users/1`]: { body: { id: "1", name: "Ada" }, delay: 1000 },
+      [`GET ${API}/users/1/summary`]: { body: { label: "Admin" } },
+    },
+  });
+  await app.press("id:open-dependent");
+  await app.waitFor("text:Loading user...");
+  await app.clock!.runFor(500);
+  expect(app.requests().length).toBe(1);
+  await app.clock!.runFor(1000);
+  await app.waitFor("text:Ada: Admin");
+});
+
+test("the dashboard starts both requests together", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/messages`]: { body: ["Hi", "Hello"], delay: 1000 },
+      [`GET ${API}/alerts`]: { body: ["Low disk"], delay: 1000 },
+    },
+  });
+  await app.press("id:open-parallel");
+  await app.clock!.runFor(500);
+  expect(app.requests().length).toBe(2);
+  await app.clock!.runFor(1000);
+  await app.waitFor("text:2 messages");
+  await app.waitFor("text:1 alerts");
+});
+
+test("a restart shows saved todos, and signing out removes them", async () => {
+  const network = { [`GET ${API}/todos`]: { body: ["Buy milk"] } };
+  const first = await open("../App.tsx", { clock: {}, network });
+  await first.press("id:open-cached");
+  await first.waitFor("text:Buy milk");
+  await first.clock!.runFor(2000);
+  const saved = first.storage();
+  expect(saved["app-query-cache"]).toContain("Buy milk");
+
+  const second = await open("../App.tsx", { clock: {}, network: {}, storage: saved });
+  await second.press("id:open-cached");
+  await second.waitFor("text:Buy milk");
+  expect(second.requests().length).toBe(0);
+
+  await second.press("id:sign-out");
+  await second.clock!.runFor(5000);
+  expect(second.storage()["app-query-cache"] ?? "").not.toContain("Buy milk");
+});
+
+test("adding a todo puts it in the loaded list", async () => {
+  let todos = [{ id: "2", title: "Second", done: true }];
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/todos`]: () => ({ body: todos }),
+      [`POST ${API}/todos`]: () => {
+        todos = [{ id: "1", title: "Write docs", done: false }, ...todos];
+        return { body: todos[0] };
+      },
+    },
+  });
+  await app.press("id:open-add-todo");
+  await app.waitUntil(() => app.requests().length === 1);
+  await app.press("text:Add");
+  await app.waitFor("text:Open");
 });
 
 test("hero renders todo count", async () => {
@@ -116,12 +232,9 @@ test("guide gallery loads all guide samples with mocked network", async () => {
     network: {
       [`GET ${API}/todos?filter=open`]: { body: ["Write docs"] },
       [`GET ${API}/users/1`]: { body: { id: "1", name: "Ada", bio: "Mathematician" } },
-      [`GET ${API}/users/1/summary`]: { body: { label: "Summary ok" } },
-      [`GET ${API}/users/1/settings`]: { body: { label: "Settings ok" } },
       [`GET ${API}/items`]: { body: ["Alpha", "Beta"] },
       [`GET ${API}/metrics`]: { body: { activeUsers: 42 } },
       [`GET ${API}/articles/1`]: { body: { id: "1", title: "Caching guide" } },
-      [`GET ${API}/articles/1/detail`]: { body: { id: "1", title: "Caching detail" } },
       [`GET ${API}/feed?page=1`]: { body: { items: ["Feed item 1"], nextCursor: null } },
       [`GET ${API}/notes`]: { body: ["First note"] },
       [`GET ${API}/profile`]: { body: { name: "Grace" } },
@@ -131,11 +244,8 @@ test("guide gallery loads all guide samples with mocked network", async () => {
   await app.waitFor("text:1 open");
   await app.waitFor("text:2 items");
   await app.waitFor("text:42 active");
-  await app.waitFor("text:Summary ok");
-  await app.waitFor("text:Settings ok");
   await app.waitFor("text:Feed item 1");
   await app.waitFor("text:1 notes");
   await app.waitFor("text:Grace");
   expect(app.texts()).toContain("Ada");
-  expect(app.texts()).toContain("persisted");
 });

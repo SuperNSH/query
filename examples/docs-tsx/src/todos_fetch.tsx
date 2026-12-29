@@ -1,9 +1,7 @@
 import { Text, View } from "nsh";
-import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+import { createQuery } from "nsh-query";
 
-const client = new QueryClient();
-
-function TodoList() {
+export function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
     queryFn: ({ signal }) =>
@@ -21,13 +19,5 @@ function TodoList() {
         <Text>{title}</Text>
       ))}
     </View>
-  );
-}
-
-export function QuickStartFetchApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
   );
 }

@@ -6,32 +6,31 @@ interface FeedPage {
   nextCursor: number | null;
 }
 
-export function PagedFeed() {
-  const feed = createInfiniteQuery<FeedPage, Error, InfiniteData<FeedPage, number>, readonly string[], number>(() => ({
+export function createFeed() {
+  return createInfiniteQuery<FeedPage, Error, InfiniteData<FeedPage, number>, readonly string[], number>(() => ({
     queryKey: ["feed"],
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) =>
-      fetch(`https://api.example.com/feed?page=${pageParam}`, { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<FeedPage>;
-      }),
+    queryFn: async ({ pageParam, signal }) => {
+      const res = await fetch(`https://api.example.com/feed?page=${pageParam}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<FeedPage>;
+    },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     maxPages: 5,
   }));
+}
 
+export function PagedFeed() {
+  const feed = createFeed();
+  const loadMore = () => {
+    if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+  };
   return (
     <View class="gap-2">
       {feed.data?.pages.flatMap((page) => page.items).map((item) => (
         <Text>{item}</Text>
       ))}
-      <Text
-        role="button"
-        onPress={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) {
-            void feed.fetchNextPage();
-          }
-        }}
-      >
+      <Text role="button" onPress={loadMore}>
         {feed.isFetchingNextPage ? "Loading more..." : feed.hasNextPage ? "Load more" : "End"}
       </Text>
     </View>
