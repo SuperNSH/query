@@ -15,7 +15,7 @@ pub struct QueryDiagnostic {
     pub cache_policy: String,
     /// How old the data is, in milliseconds. `None` when there is no data.
     pub cache_age_ms: Option<u64>,
-    /// How often cached data was used without a request.
+    /// How often a load found cached data it could use.
     pub cache_hits: u64,
     /// How many retries the current or last load made.
     pub retry_count: u32,
