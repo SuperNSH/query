@@ -1,102 +1,303 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 const outRust = join(root, "site-docs/api/rust/reference.md");
 const outTsx = join(root, "site-docs/api/tsx/reference.md");
 const allowlistPath = join(root, "scripts/api-allowlist.json");
+const TSX_EXAMPLES = "examples/tsx-app/tests/api_examples.tsx";
+const RUST_EXAMPLES = "tests/api_examples.rs";
 
-interface ApiAllowlist {
-  rust?: Record<string, string[]>;
-  tsx?: {
-    queryCore?: string[];
-    persistCore?: string[];
-    asyncStoragePersister?: string[];
-  };
+type UpstreamPackage = "queryCore" | "persistCore" | "asyncStoragePersister";
+
+interface MemberDoc {
+  summary: string;
+  default?: string;
+  type?: string;
 }
 
-interface RustGroup {
-  module: string;
-  names: string[];
-  cfg?: string;
+interface MemberSource {
+  package?: UpstreamPackage;
+  declarations?: string[];
+  hidden?: string[];
+  members?: Record<string, MemberDoc>;
+  groups?: Array<{ title: string; members: Record<string, MemberDoc> }>;
+  substitute?: Record<string, string>;
+  types?: Record<string, string>;
+  note?: string;
 }
 
-interface RustDecl {
+interface TsxItem extends MemberSource {
+  name: string;
+  package: UpstreamPackage;
+  summary: string;
+  url: string;
+  signature?: string;
+  last?: boolean;
+}
+
+interface RustItem {
+  name: string;
+  crate: string;
   kind: string;
   signature: string;
   summary: string;
+  url: string;
+  details?: string;
+  errors?: string;
+  panics?: string;
+  fields?: Array<{ name: string; type: string; summary: string }>;
+  variants?: Array<{ signature: string; summary: string }>;
+  methods?: Array<{ signature: string; summary: string }>;
 }
 
-interface RustMethod {
-  name: string;
-  signature: string;
-  summary: string;
-  cfg?: string;
+interface ApiAllowlist {
+  tsx: {
+    adapterTypes: Record<string, MemberSource>;
+    items: TsxItem[];
+    more: Array<{ topic: string; url: string }>;
+  };
+  rust: { crates: Record<string, string>; items: RustItem[] };
 }
 
-interface RustField {
-  name: string;
-  type: string;
-  summary: string;
-  cfg?: string;
-}
-
-interface RustVariant {
-  signature: string;
-  summary: string;
-  cfg?: string;
-}
-
-interface TsxField {
-  name: string;
-  type: string;
-  summary: string;
-}
-
-interface TsxConstEntry {
-  key: string;
-  value: string;
-}
-
-interface TsxGroup {
-  source: string;
+interface Section {
+  title: string;
+  intro?: string;
   names: string[];
-  typeOnly: Set<string>;
 }
 
-interface TsxExportInfo {
-  signature: string;
+interface Doc {
   summary: string;
+  details: string[];
+  errors: string;
+  panics: string;
+  throws: string[];
 }
 
-function loadAllowlist(): ApiAllowlist | null {
-  if (!existsSync(allowlistPath)) return null;
-  return JSON.parse(readFileSync(allowlistPath, "utf8")) as ApiAllowlist;
+interface Member {
+  name: string;
+  optional: boolean;
+  type: string;
+  method: boolean;
 }
 
-function filterAllowed(
-  names: string[],
-  allow: string[] | undefined,
-  label: string,
-  driftErrors: string[],
-): { items: string[]; filtered: boolean } {
-  if (!allow) return { items: names, filtered: false };
-  const available = new Set(names);
-  for (const name of allow) {
-    if (!available.has(name)) {
-      driftErrors.push(`scripts/api-allowlist.json: "${name}" not found in ${label}`);
-    }
-  }
-  const allowed = new Set(allow);
-  return { items: names.filter((name) => allowed.has(name)), filtered: true };
-}
+const errors: string[] = [];
+
+const TSX_SECTIONS: Section[] = [
+  {
+    title: "Load data",
+    names: [
+      "useQuery", "UseQueryOptions", "QueryObserverResult", "QueryFunctionContext", "useQueries", "UseQueriesOptions", "queryOptions",
+      "skipToken", "keepPreviousData", "QueryKey", "QueryFunction", "StaleTime", "NetworkMode", "QueryStatus", "FetchStatus",
+      "QueriesResults", "DefinedInitialDataOptions", "UndefinedInitialDataOptions",
+    ],
+  },
+  {
+    title: "Load lists page by page",
+    names: ["useInfiniteQuery", "UseInfiniteQueryOptions", "InfiniteQueryObserverResult", "InfiniteData", "infiniteQueryOptions"],
+  },
+  {
+    title: "Change data",
+    names: [
+      "useMutation", "UseMutationOptions", "UseMutationResult", "MutateOptions", "MutationFunctionContext", "mutationOptions",
+      "MutationStatus", "UseMutateFunction",
+    ],
+  },
+  {
+    title: "Set up the client",
+    names: ["QueryClientProvider", "QueryClientProviderProps", "useQueryClient", "QueryClientConfig", "DefaultOptions"],
+  },
+  {
+    title: "Read and change the cache",
+    names: [
+      "QueryClient", "QueryFilters", "InvalidateQueryFilters", "MutationFilters", "RefetchOptions", "CancelOptions", "SetDataOptions",
+      "QueryState", "QueryCache", "MutationCache",
+    ],
+  },
+  { title: "Load data early", names: ["usePrefetchQuery", "usePrefetchInfiniteQuery"] },
+  {
+    title: "Watch activity",
+    names: [
+      "useIsFetching", "useIsMutating", "useMutationState", "MutationStateOptions", "MutationState", "useQueryDiagnostics",
+      "QueryDiagnostics", "QueryDiagnosticEntry", "MutationDiagnosticEntry",
+    ],
+  },
+  {
+    title: "Handle errors",
+    names: [
+      "errorCodes", "NshQueryError", "QueryErrorResetBoundary", "QueryErrorResetBoundaryProps", "useQueryErrorResetBoundary",
+      "QueryErrorResetValue", "isCancelledError", "CancelledError", "useSuspenseQuery", "useSuspenseInfiniteQuery", "useSuspenseQueries",
+    ],
+  },
+  {
+    title: "Keep data after a restart",
+    names: [
+      "createStoragePersister", "StoragePersisterOptions", "PersistQueryClientProvider", "PersistQueryClientProviderProps",
+      "PersistQueryClientOptions", "useIsRestoring", "IsRestoringProvider", "HydrationBoundary", "HydrationBoundaryProps", "dehydrate",
+      "hydrate", "DehydrateOptions", "HydrateOptions", "DehydratedState", "Persister", "PersistedClient", "removeOldestQuery",
+      "createAsyncStoragePersister", "AsyncPersistRetryer",
+    ],
+  },
+  { title: "Follow the connection and the app state", names: ["onlineManager", "focusManager", "environmentManager", "isServer"] },
+];
+
+const TSX_EXAMPLE_FOR: Record<string, string> = {
+  useQuery: "use-query",
+  useQueries: "use-queries",
+  queryOptions: "query-options",
+  useInfiniteQuery: "use-infinite-query",
+  useMutation: "use-mutation",
+  QueryClientProvider: "query-client-provider",
+  QueryClient: "query-client",
+  createStoragePersister: "persist",
+  errorCodes: "error-codes",
+};
+
+const RUST_SECTIONS: Section[] = [
+  {
+    title: "Load data",
+    names: [
+      "use_query", "use_query_with", "use_query_config", "use_query_by", "use_query_by_config", "use_query_with_policy",
+      "use_query_manual", "use_query_manual_opts", "use_query_unsignalled", "use_query_unsignalled_opts", "use_query_select",
+      "use_queries", "use_queries_combined", "Query", "QueryContext", "QueryKey", "QuerySignal", "Fetched", "Status", "FetchStatus",
+      "QueryStatus",
+    ],
+  },
+  {
+    title: "Set query options",
+    names: ["QueryOptions", "QueryConfig", "CachePolicy", "RetryPolicy", "RefetchTrigger", "RequestPolicy", "NetworkMode"],
+  },
+  {
+    title: "Load lists page by page",
+    names: ["use_infinite_query", "InfiniteQueryOptions", "InfiniteQuery", "PageDirection"],
+  },
+  {
+    title: "Change data",
+    names: [
+      "use_mutation", "use_mutation_with", "use_mutation_with_context", "MutationOptions", "Mutation", "MutateOptions",
+      "MutationDefaults", "MutationStatus",
+    ],
+  },
+  {
+    title: "Read and change the cache",
+    names: [
+      "query_client", "QueryClient", "QueryFilters", "QueryType", "KeyPredicate", "MutationFilters", "QueryState", "MutationState",
+      "match_query", "match_mutation", "hash_key",
+    ],
+  },
+  { title: "Load data early", names: ["use_prefetch_query", "use_prefetch_infinite_query"] },
+  {
+    title: "Handle errors",
+    names: ["FetchQueryError", "QueryError", "QueryErrorKind", "use_query_error_reset_boundary", "QueryErrorResetBoundary"],
+  },
+  {
+    title: "Watch activity",
+    names: [
+      "use_is_fetching", "use_is_mutating", "use_mutation_state", "use_diagnostics", "ClientDiagnostic", "QueryDiagnostic",
+      "MutationDiagnostic",
+    ],
+  },
+  {
+    title: "React to every query and mutation",
+    names: [
+      "QueryClientConfig", "QueryCacheCallbacks", "MutationCacheCallbacks", "QueryCache", "MutationCache", "CacheSubscription",
+      "CacheEvent", "MutationCacheEvent",
+    ],
+  },
+  { title: "Follow the connection and the app state", names: ["online_manager", "OnlineManager", "focus_manager", "FocusManager"] },
+  {
+    title: "Keep data after a restart",
+    intro: "This section needs the `persist` feature.",
+    names: [
+      "persist_to_storage", "persist_to_storage_with", "restore_from_storage", "restore_from_storage_with", "PersistOptions",
+      "dehydrate", "dehydrate_with", "DehydrateOptions", "hydrate", "hydrate_with", "HydrateOptions", "DehydratedState",
+      "DehydratedQuery", "DehydratedMutation", "use_is_restoring",
+    ],
+  },
+  { title: "Follow HTTP cache headers", intro: "This section needs the `http-cache` feature.", names: ["HttpCache", "HttpBackend"] },
+];
+
+const RUST_EXAMPLE_FOR: Record<string, string> = {
+  use_query: "use-query",
+  use_query_with: "use-query-with",
+  use_queries: "use-queries",
+  use_infinite_query: "use-infinite-query",
+  use_mutation_with: "use-mutation-with",
+  Mutation: "mutate-async",
+  query_client: "query-client",
+  FetchQueryError: "fetch-query",
+  persist_to_storage: "persist",
+};
+
+const RUST_METHOD_GROUPS: Record<string, Array<{ title: string; names: string[] }>> = {
+  QueryClient: [
+    {
+      title: "Read and write data",
+      names: [
+        "data", "data_of", "get_query_data", "get_queries_data", "with_query_data", "set_data", "set_data_of", "set_query_data",
+        "update_query_data", "set_queries_data", "get_query_state", "query_states", "mutation_states", "all_infinite_queries",
+      ],
+    },
+    {
+      title: "Reload and remove data",
+      names: [
+        "invalidate", "invalidate_queries", "refetch_queries", "cancel", "cancel_queries", "reset_queries", "remove", "remove_queries",
+        "clear",
+      ],
+    },
+    {
+      title: "Load data outside a view",
+      names: [
+        "fetch_query", "fetch_query_with_policy", "query", "query_selected", "ensure_query_data", "prefetch", "fetch_infinite_query",
+        "infinite_query", "ensure_infinite_query_data", "prefetch_infinite_query",
+      ],
+    },
+    {
+      title: "Set defaults",
+      names: [
+        "set_default_options", "get_default_options", "set_query_defaults", "get_query_defaults", "set_mutation_defaults",
+        "get_mutation_defaults", "set_config",
+      ],
+    },
+    {
+      title: "Other",
+      names: ["is_fetching", "is_mutating", "resume_paused_mutations", "get_query_cache", "get_mutation_cache", "diagnostics"],
+    },
+  ],
+  Query: [
+    { title: "Read the data", names: ["data", "with", "select", "error", "key"] },
+    {
+      title: "Check the state",
+      names: [
+        "status_v5", "fetch_status", "is_pending", "is_success", "is_error", "is_failure", "is_loading", "is_initial_loading",
+        "is_fetching", "is_refetching", "is_paused", "is_stale", "is_placeholder_data", "is_enabled", "is_loading_error",
+        "is_refetch_error", "is_fetched", "is_fetched_after_mount", "status",
+      ],
+    },
+    { title: "Change or reload the data", names: ["refetch", "set_data", "rollback"] },
+    {
+      title: "Times and counts",
+      names: [
+        "data_updated_at", "last_updated_at_ms", "error_updated_at", "error_update_count", "failure_count", "failure_reason", "retry_count",
+      ],
+    },
+  ],
+};
+
+const TYPE_PREFIX_KEYWORDS = new Set([
+  "is",
+  "asserts",
+  "extends",
+  "readonly",
+  "keyof",
+  "typeof",
+  "infer",
+  "in",
+  "new",
+]);
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function compact(text: string): string {
-  return text.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|");
 }
 
 function tightenSignature(text: string): string {
@@ -146,19 +347,6 @@ function formatCodeSpan(text: string): string {
   return `${fence}${pad}${text}${pad}${fence}`;
 }
 
-function firstParagraph(lines: string[]): string {
-  const paragraph: string[] = [];
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) {
-      if (paragraph.length > 0) break;
-      continue;
-    }
-    paragraph.push(line);
-  }
-  return compact(paragraph.join(" ")).replace(/\[`([^`]+)`\]/g, "`$1`");
-}
-
 function bracketDelta(text: string): number {
   let delta = 0;
   for (let i = text.length - 1; i >= 0; i -= 1) {
@@ -168,89 +356,11 @@ function bracketDelta(text: string): number {
   return delta;
 }
 
-function extractRustDoc(src: string, index: number): string {
-  const lines = src.slice(0, index).split("\n");
-  lines.pop();
-  const collected: string[] = [];
-  let inAttr = false;
-  let attrDepth = 0;
-
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const trimmed = lines[i].trim();
-    if (inAttr) {
-      if (!trimmed || trimmed.startsWith("//") || trimmed.endsWith(";")) break;
-      attrDepth += bracketDelta(trimmed);
-      if (attrDepth === 0) {
-        if (trimmed.startsWith("#[")) inAttr = false;
-        else break;
-      } else if (attrDepth < 0) {
-        break;
-      }
-      continue;
-    }
-    if (trimmed.startsWith("//")) {
-      const docMatch = trimmed.match(/^\/\/\/(.*)$/);
-      if (docMatch) {
-        collected.push(docMatch[1].replace(/^ /, ""));
-        continue;
-      }
-      break;
-    }
-    if (trimmed.startsWith("#[") && trimmed.endsWith("]") && bracketDelta(trimmed) === 0) {
-      continue;
-    }
-    if (trimmed.endsWith("]")) {
-      const delta = bracketDelta(trimmed);
-      if (delta > 0) {
-        inAttr = true;
-        attrDepth = delta;
-        continue;
-      }
-      break;
-    }
-    break;
-  }
-
-  collected.reverse();
-  return firstParagraph(collected);
-}
-
-function extractRustCfg(src: string, index: number): string | undefined {
-  const lines = src.slice(0, index).split("\n");
-  lines.pop();
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const trimmed = lines[i].trim();
-    if (!trimmed) break;
-    if (trimmed.startsWith("///")) continue;
-    const cfgMatch = trimmed.match(/^(#\[cfg\(feature\s*=\s*"[^"]+"\)\])$/);
-    if (cfgMatch) return cfgMatch[1];
-    if (trimmed.startsWith("#[") && trimmed.endsWith("]")) continue;
-    break;
-  }
-  return undefined;
-}
-
-function extractTsDoc(src: string, index: number): string {
-  const before = src.slice(0, index).replace(/[ \t]*(?:\n[ \t]*)?$/, "");
-  if (!before.endsWith("*/")) return "";
-  const start = before.lastIndexOf("/**");
-  if (start === -1) return "";
-  if (before.indexOf("*/", start) !== before.length - 2) return "";
-  const body = before.slice(start + 3, before.length - 2);
-  const lines: string[] = [];
-  for (const raw of body.split("\n")) {
-    const cleaned = raw.replace(/^\s*\*\s?/, "").trim();
-    if (cleaned.startsWith("@")) break;
-    lines.push(cleaned);
-  }
-  return firstParagraph(lines);
-}
-
-function scanAngleBlock(src: string, openIdx: number): number {
+function scanAngleBlock(src: string, openIdx: number, allowSingleQuote = true): number {
   let depth = 0;
   let i = openIdx;
   while (i < src.length) {
-    const skipped = skipStringOrComment(src, i);
+    const skipped = skipStringOrComment(src, i, allowSingleQuote);
     if (skipped !== -1) {
       i = skipped + 1;
       continue;
@@ -264,27 +374,6 @@ function scanAngleBlock(src: string, openIdx: number): number {
     i += 1;
   }
   return -1;
-}
-
-function parseRustGroups(): RustGroup[] {
-  const source = readFileSync(join(root, "src/lib.rs"), "utf8").replace(/\r\n/g, "\n");
-  const groups: RustGroup[] = [];
-  const re = /(?:(#\[cfg\([^\]]+\)\])\s*)?pub\s+use\s+([a-z0-9_]+)::(?:\{([\s\S]*?)\}|([A-Za-z_][A-Za-z0-9_]*(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?))\s*;/g;
-  for (const match of source.matchAll(re)) {
-    const rawList = match[3] ?? match[4] ?? "";
-    const names = rawList
-      .split(",")
-      .map((raw) => {
-        const part = raw.trim();
-        if (!part) return "";
-        const aliased = part.split(/\s+as\s+/);
-        return (aliased[1] ?? aliased[0]).trim();
-      })
-      .filter((name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
-      .sort();
-    groups.push({ module: match[2], names, cfg: match[1] });
-  }
-  return groups;
 }
 
 function findRustFnEnd(src: string, start: number): number {
@@ -309,57 +398,6 @@ function findRustFnEnd(src: string, start: number): number {
     }
   }
   return src.length;
-}
-
-function stripCratePrefix(text: string): string {
-  return text.replace(/\bcrate::(?:[a-z0-9_]+::)*/g, "");
-}
-
-function formatRustFnSignature(raw: string): string {
-  const tightened = stripCratePrefix(tightenSignature(raw))
-    .replace(/\|/g, "\\|")
-    .replace(/,\s*$/, "")
-    .replace(/\s+where$/, "")
-    .trim();
-  if (formatCodeSpan(tightened).length <= 300) return tightened;
-  const whereIdx = tightened.search(/\s+where\s+/);
-  if (whereIdx !== -1) return tightened.slice(0, whereIdx).trim();
-  return tightened;
-}
-
-function findRustDecl(moduleName: string, name: string): RustDecl | null {
-  const file = join(root, `src/${moduleName}.rs`);
-  if (!existsSync(file)) return null;
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(name);
-
-  const fnRe = new RegExp(`^pub\\s+(?:async\\s+)?fn\\s+${escaped}\\b`, "m");
-  const fnMatch = src.match(fnRe);
-  if (fnMatch && fnMatch.index !== undefined) {
-    const end = findRustFnEnd(src, fnMatch.index);
-    return {
-      kind: "fn",
-      signature: formatRustFnSignature(src.slice(fnMatch.index, end)),
-      summary: extractRustDoc(src, fnMatch.index),
-    };
-  }
-
-  for (const kw of ["struct", "enum", "type", "trait", "const"]) {
-    const itemRe = new RegExp(`^pub\\s+${kw}\\s+${escaped}\\b[^;{\n]*`, "m");
-    const itemMatch = src.match(itemRe);
-    if (itemMatch && itemMatch.index !== undefined) {
-      let sig = stripCratePrefix(compact(itemMatch[0]));
-      if (kw === "struct" && /\(\s*pub\(crate\)/.test(sig)) {
-        sig = sig.slice(0, sig.indexOf("(")).trim();
-      }
-      return {
-        kind: kw,
-        signature: sig,
-        summary: extractRustDoc(src, itemMatch.index),
-      };
-    }
-  }
-  return null;
 }
 
 function findMatchingBrace(src: string, openIdx: number, allowSingleQuote = true): number {
@@ -449,324 +487,6 @@ function skipLeadingTrivia(src: string, start: number, end: number, isRust: bool
   }
   return i;
 }
-
-function findRustStructFields(moduleName: string, typeName: string): RustField[] {
-  const file = join(root, `src/${moduleName}.rs`);
-  if (!existsSync(file)) return [];
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(typeName);
-  const structMatch = src.match(new RegExp(`^pub\\s+struct\\s+${escaped}\\b`, "m"));
-  if (!structMatch || structMatch.index === undefined) return [];
-
-  let openIdx = structMatch.index + structMatch[0].length;
-  while (openIdx < src.length) {
-    const skipped = skipStringOrComment(src, openIdx, false);
-    if (skipped !== -1) {
-      openIdx = skipped + 1;
-      continue;
-    }
-    const ch = src[openIdx];
-    if (ch === "{") break;
-    if (ch === ";" || ch === "(") return [];
-    openIdx += 1;
-  }
-  if (src[openIdx] !== "{") return [];
-  const closeIdx = findMatchingBrace(src, openIdx, false);
-  if (closeIdx === -1) return [];
-
-  const fields: RustField[] = [];
-  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]), false)) {
-    const declStart = skipLeadingTrivia(src, range.start, range.end, true);
-    if (declStart >= range.end) continue;
-    const raw = src.slice(declStart, range.end).trim();
-    const match = raw.match(/^pub\s+([a-z_][a-z0-9_]*)\s*:\s*([\s\S]+)$/);
-    if (!match) continue;
-    fields.push({
-      name: match[1],
-      type: stripCratePrefix(compact(tightenSignature(match[2]))),
-      summary: extractRustDoc(src, declStart),
-      cfg: extractRustCfg(src, declStart),
-    });
-  }
-  return fields;
-}
-
-function findRustEnumVariants(moduleName: string, typeName: string): RustVariant[] {
-  const file = join(root, `src/${moduleName}.rs`);
-  if (!existsSync(file)) return [];
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(typeName);
-  const enumMatch = src.match(new RegExp(`^pub\\s+enum\\s+${escaped}\\b`, "m"));
-  if (!enumMatch || enumMatch.index === undefined) return [];
-
-  let openIdx = enumMatch.index + enumMatch[0].length;
-  while (openIdx < src.length) {
-    const skipped = skipStringOrComment(src, openIdx, false);
-    if (skipped !== -1) {
-      openIdx = skipped + 1;
-      continue;
-    }
-    const ch = src[openIdx];
-    if (ch === "{") break;
-    if (ch === ";") return [];
-    openIdx += 1;
-  }
-  if (src[openIdx] !== "{") return [];
-  const closeIdx = findMatchingBrace(src, openIdx, false);
-  if (closeIdx === -1) return [];
-
-  const variants: RustVariant[] = [];
-  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]), false)) {
-    const declStart = skipLeadingTrivia(src, range.start, range.end, true);
-    if (declStart >= range.end) continue;
-    const raw = src.slice(declStart, range.end).trim();
-    if (!raw || !/^[A-Za-z_][A-Za-z0-9_]*/.test(raw)) continue;
-    variants.push({
-      signature: stripCratePrefix(compact(tightenSignature(raw))),
-      summary: extractRustDoc(src, declStart),
-      cfg: extractRustCfg(src, declStart),
-    });
-  }
-  return variants;
-}
-
-function findRustMethods(moduleName: string, typeName: string): RustMethod[] {
-  const file = join(root, `src/${moduleName}.rs`);
-  if (!existsSync(file)) return [];
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(typeName);
-  const methods: RustMethod[] = [];
-  const seen = new Set<string>();
-  const implRe = new RegExp(`^impl(?:<[^>]*>)?\\s+${escaped}\\b[^{]*\\{`, "gm");
-
-  for (const match of src.matchAll(implRe)) {
-    const blockStart = match.index! + match[0].length;
-    let i = blockStart;
-    let depth = 1;
-    while (i < src.length && depth > 0) {
-      if (src[i] === "{") depth += 1;
-      else if (src[i] === "}") depth -= 1;
-      i += 1;
-    }
-    const block = src.slice(blockStart, i - 1);
-    const fnRe = /^ {4}pub\s+(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\b/gm;
-    for (const m of block.matchAll(fnRe)) {
-      const name = m[1];
-      if (seen.has(name)) continue;
-      seen.add(name);
-      const absIndex = blockStart + (m.index ?? 0);
-      const end = findRustFnEnd(src, absIndex);
-      methods.push({
-        name,
-        signature: formatRustFnSignature(src.slice(absIndex, end)),
-        summary: extractRustDoc(src, absIndex),
-        cfg: extractRustCfg(src, absIndex),
-      });
-    }
-  }
-  return methods;
-}
-
-function findRustMethodsAcrossSrc(typeName: string, ownModule: string): RustMethod[] {
-  const byName = new Map<string, RustMethod>();
-  const modules =
-    typeName === "QueryClient"
-      ? ["client", "cache", "diagnostics", "infinite", "mutation", "query"]
-      : [ownModule];
-
-  for (const mod of modules) {
-    for (const method of findRustMethods(mod, typeName)) {
-      const existing = byName.get(method.name);
-      if (!existing || (!existing.summary && method.summary)) {
-        byName.set(method.name, method);
-      } else if (!existing.cfg && method.cfg) {
-        existing.cfg = method.cfg;
-      }
-    }
-  }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function renderRustApi(allowlist: ApiAllowlist | null, driftErrors: string[]): string {
-  const groups = parseRustGroups();
-  const lines: string[] = [
-    "---",
-    "title: Rust API",
-    "summary: Reference of public exports in the nsh-query Rust crate.",
-    "kind: api",
-    "---",
-    "",
-  ];
-
-  const titles: Record<string, string> = {
-    cache: "Cache & subscriptions",
-    client: "Client & filters",
-    diagnostics: "Diagnostics",
-    gpui_query: "Re-exported from `gpui-query` (upstream)",
-    gpui_query_http: "Re-exported from `gpui-query-http` (upstream)",
-    hooks: "Query hooks & boundaries",
-    infinite: "Infinite queries",
-    managers: "Focus & online managers",
-    mutation: "Mutations",
-    options: "Options & context",
-    persist: "Persistence",
-    query: "Queries",
-    status: "Status types",
-  };
-
-  for (const group of groups) {
-    const label = titles[group.module] ?? group.module;
-    const featureNote = group.cfg ? ` (${group.cfg.replace(/#/g, "")})` : "";
-    lines.push(`## ${label}${featureNote}`);
-    lines.push("");
-
-    if (group.module === "gpui_query" || group.module === "gpui_query_http") {
-      const crateName = group.module.replace(/_/g, "-");
-      const { items, filtered } = filterAllowed(
-        group.names,
-        allowlist?.rust?.[group.module],
-        `rust.${group.module}`,
-        driftErrors,
-      );
-      const subsetNote = filtered ? " Allowlisted subset; see" : " See";
-      lines.push(`Upstream re-exports from \`${crateName}\`.${subsetNote} its [docs.rs](https://docs.rs/${crateName}) page for full signatures and defaults.`);
-      lines.push("");
-      if (items.length > 0) {
-        lines.push(items.map((n) => `- \`${n}\``).join("\n"));
-        lines.push("");
-      }
-      continue;
-    }
-
-    const detailSections: Array<{
-      typeName: string;
-      fields: RustField[];
-      variants: RustVariant[];
-      methods: RustMethod[];
-    }> = [];
-    lines.push("| Export | Kind | Signature | Summary |");
-    lines.push("|---|---|---|---|");
-    for (const name of group.names) {
-      const decl = findRustDecl(group.module, name);
-      if (!decl) {
-        lines.push(`| \`${name}\` | re-export | | |`);
-        continue;
-      }
-      lines.push(`| \`${name}\` | ${decl.kind} | ${formatCodeSpan(decl.signature)} | ${decl.summary} |`);
-      if (decl.kind === "struct" || decl.kind === "enum") {
-        const fields = decl.kind === "struct" ? findRustStructFields(group.module, name) : [];
-        const variants = decl.kind === "enum" ? findRustEnumVariants(group.module, name) : [];
-        const methods = findRustMethodsAcrossSrc(name, group.module);
-        if (fields.length > 0 || variants.length > 0 || methods.length > 0) {
-          detailSections.push({ typeName: name, fields, variants, methods });
-        }
-      }
-    }
-    lines.push("");
-
-    for (const section of detailSections) {
-      if (section.fields.length > 0) {
-        const hasSummary = section.fields.some((f) => f.summary || f.cfg);
-        lines.push(`### \`${section.typeName}\` fields`);
-        lines.push("");
-        if (hasSummary) {
-          lines.push("| Field | Type | Summary |");
-          lines.push("|---|---|---|");
-          for (const field of section.fields) {
-            const featureNote = field.cfg ? ` (${field.cfg.replace(/#/g, "")})` : "";
-            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary}${featureNote} |`);
-          }
-        } else {
-          lines.push("| Field | Type |");
-          lines.push("|---|---|");
-          for (const field of section.fields) {
-            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} |`);
-          }
-        }
-        lines.push("");
-      }
-      if (section.variants.length > 0) {
-        const hasSummary = section.variants.some((v) => v.summary || v.cfg);
-        lines.push(`### \`${section.typeName}\` variants`);
-        lines.push("");
-        if (hasSummary) {
-          lines.push("| Variant | Summary |");
-          lines.push("|---|---|");
-          for (const variant of section.variants) {
-            const featureNote = variant.cfg ? ` (${variant.cfg.replace(/#/g, "")})` : "";
-            lines.push(`| ${formatCodeSpan(variant.signature)} | ${variant.summary}${featureNote} |`);
-          }
-        } else {
-          lines.push("| Variant |");
-          lines.push("|---|");
-          for (const variant of section.variants) {
-            lines.push(`| ${formatCodeSpan(variant.signature)} |`);
-          }
-        }
-        lines.push("");
-      }
-      if (section.methods.length > 0) {
-        lines.push(`### \`${section.typeName}\` methods`);
-        lines.push("");
-        lines.push("| Method | Signature | Summary |");
-        lines.push("|---|---|---|");
-        for (const method of section.methods) {
-          const featureNote = method.cfg ? ` (${method.cfg.replace(/#/g, "")})` : "";
-          lines.push(`| \`${method.name}\` | ${formatCodeSpan(method.signature)} | ${method.summary}${featureNote} |`);
-        }
-        lines.push("");
-      }
-    }
-  }
-
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-
-function parseTsxAdapterGroups(): TsxGroup[] {
-  const index = readFileSync(join(root, "tsx/index.ts"), "utf8").replace(/\r\n/g, "\n");
-  const groups: TsxGroup[] = [];
-
-  for (const match of index.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*"([^"]+)"\s*;/g)) {
-    const source = match[2];
-    if (source.includes("vendor/query-async-storage-persister")) continue;
-    const names: string[] = [];
-    const typeOnly = new Set<string>();
-    for (const raw of match[1].split(",")) {
-      const trimmed = raw.trim();
-      if (!trimmed) continue;
-      const isType = trimmed.startsWith("type ");
-      const cleaned = trimmed.replace(/^type\s+/, "");
-      const aliased = cleaned.split(/\s+as\s+/);
-      const name = (aliased[1] ?? aliased[0]).trim();
-      if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) continue;
-      names.push(name);
-      if (isType) typeOnly.add(name);
-    }
-    groups.push({ source, names: names.sort(), typeOnly });
-  }
-
-  const typesSrc = readFileSync(join(root, "tsx/types.ts"), "utf8").replace(/\r\n/g, "\n");
-  const typeNames: string[] = [];
-  const typeOnly = new Set<string>();
-  for (const match of typesSrc.matchAll(/export\s+(type|interface|class|const|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
-    typeNames.push(match[2]);
-    if (match[1] === "type" || match[1] === "interface") typeOnly.add(match[2]);
-  }
-  groups.push({ source: "./types", names: typeNames.sort(), typeOnly });
-  return groups;
-}
-
-const TYPE_PREFIX_KEYWORDS = new Set([
-  "is",
-  "asserts",
-  "extends",
-  "readonly",
-  "keyof",
-  "typeof",
-  "infer",
-  "in",
-  "new",
-]);
 
 function scanReturnTypeEnd(src: string, start: number): { end: number; terminator: string } {
   let parens = 0;
@@ -878,329 +598,6 @@ function readFunctionSignature(src: string, start: number, afterName: number): {
   };
 }
 
-function replaceBalanced(text: string, open: string, close: string, replacer: (inner: string) => string): string {
-  let out = "";
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === open) {
-      let depth = 1;
-      let j = i + 1;
-      while (j < text.length && depth > 0) {
-        if (text[j] === open) depth += 1;
-        else if (text[j] === close && (close !== ">" || text[j - 1] !== "=")) depth -= 1;
-        j += 1;
-      }
-      if (depth === 0) {
-        out += replacer(text.slice(i + 1, j - 1));
-        i = j;
-        continue;
-      }
-    }
-    out += text[i];
-    i += 1;
-  }
-  return out;
-}
-
-function splitFnSignature(sig: string): { prefix: string; generics: string; params: string; ret: string } | null {
-  const match = sig.match(/^(function\s+[A-Za-z_$][A-Za-z0-9_$]*)/);
-  if (!match) return null;
-  const prefix = match[1];
-  let i = prefix.length;
-  let generics = "";
-  if (sig[i] === "<") {
-    const end = scanAngleBlock(sig, i);
-    if (end !== -1) {
-      generics = sig.slice(i + 1, end);
-      i = end + 1;
-    }
-  }
-  if (sig[i] !== "(") return null;
-  const pEnd = scanParenBlock(sig, i);
-  if (pEnd === -1) return null;
-  const params = sig.slice(i + 1, pEnd);
-  const ret = sig.slice(pEnd + 1);
-  return { prefix, generics, params, ret };
-}
-
-function collapseAngleArgs(typeText: string): string {
-  return replaceBalanced(typeText, "<", ">", () => "<...>");
-}
-
-function collapseObjectTypes(typeText: string): string {
-  return replaceBalanced(typeText, "{", "}", () => "{ ... }");
-}
-
-function fitTsSignature(raw: string, maxFormattedLen: number): string {
-  const render = (text: string) => formatCodeSpan(text.replace(/\|/g, "\\|"));
-  if (render(raw).length <= maxFormattedLen) return render(raw);
-
-  const parts = splitFnSignature(raw);
-  if (!parts) return render(raw);
-
-  let generics = parts.generics ? `<${splitTypeParams(parts.generics).join(", ")}>` : "";
-  let params = parts.params;
-  let ret = parts.ret;
-  const build = () => `${parts.prefix}${generics}(${params})${ret}`;
-
-  if (render(build()).length <= maxFormattedLen) return render(build());
-
-  params = collapseObjectTypes(params);
-  if (render(build()).length <= maxFormattedLen) return render(build());
-
-  if (generics) {
-    generics = "<...>";
-    if (render(build()).length <= maxFormattedLen) return render(build());
-  }
-
-  params = collapseAngleArgs(params);
-  if (render(build()).length <= maxFormattedLen) return render(build());
-
-  ret = collapseAngleArgs(ret);
-  if (render(build()).length <= maxFormattedLen) return render(build());
-
-  params = params.replace(
-    /(\bqueryClient\?:\s*)QueryClient\s*\|\s*Accessor<[^>]*>/,
-    "$1QueryClient | Accessor<...>",
-  );
-  if (render(build()).length <= maxFormattedLen) return render(build());
-
-  params = params.replace(
-    /(\b[A-Za-z_$][A-Za-z0-9_$]*\??)\s*:\s*[^,]+/g,
-    "$1",
-  );
-  return render(build());
-}
-
-function stripTypeParamDefault(segment: string): string {
-  let parens = 0;
-  let braces = 0;
-  let brackets = 0;
-  let angles = 0;
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment[i];
-    if (ch === "(") parens += 1;
-    else if (ch === ")") parens = Math.max(0, parens - 1);
-    else if (ch === "{") braces += 1;
-    else if (ch === "}") braces = Math.max(0, braces - 1);
-    else if (ch === "[") brackets += 1;
-    else if (ch === "]") brackets = Math.max(0, brackets - 1);
-    else if (ch === "<") angles += 1;
-    else if (ch === ">" && segment[i - 1] !== "=") angles = Math.max(0, angles - 1);
-    else if (ch === "=" && segment[i + 1] !== ">" && parens === 0 && braces === 0 && brackets === 0 && angles === 0) {
-      return segment.slice(0, i).trim();
-    }
-  }
-  return segment.trim();
-}
-
-function splitTypeParams(rawParams: string): string[] {
-  const parts: string[] = [];
-  let parens = 0;
-  let braces = 0;
-  let brackets = 0;
-  let angles = 0;
-  let seg = "";
-  for (let i = 0; i < rawParams.length; i += 1) {
-    const ch = rawParams[i];
-    if (ch === "(") parens += 1;
-    else if (ch === ")") parens = Math.max(0, parens - 1);
-    else if (ch === "{") braces += 1;
-    else if (ch === "}") braces = Math.max(0, braces - 1);
-    else if (ch === "[") brackets += 1;
-    else if (ch === "]") brackets = Math.max(0, brackets - 1);
-    else if (ch === "<") angles += 1;
-    else if (ch === ">" && rawParams[i - 1] !== "=") angles = Math.max(0, angles - 1);
-    if (ch === "," && parens === 0 && braces === 0 && brackets === 0 && angles === 0) {
-      const clean = stripTypeParamDefault(seg);
-      if (clean) parts.push(clean);
-      seg = "";
-    } else {
-      seg += ch;
-    }
-  }
-  const last = stripTypeParamDefault(seg);
-  if (last) parts.push(last);
-  return parts;
-}
-
-function resolveTsxModuleFile(relModule: string): string {
-  const base = relModule.replace(/^\.\//, "");
-  return join(root, "tsx", base.endsWith(".ts") ? base : `${base}.ts`);
-}
-
-function findTsxTypeFields(relModule: string, name: string): TsxField[] {
-  const file = resolveTsxModuleFile(relModule);
-  if (!existsSync(file)) return [];
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(name);
-
-  let openIdx = -1;
-  const ifaceMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?interface\\s+${escaped}\\b`, "m"));
-  if (ifaceMatch && ifaceMatch.index !== undefined) {
-    let i = ifaceMatch.index + ifaceMatch[0].length;
-    while (i < src.length && /\s/.test(src[i])) i += 1;
-    if (src[i] === "<") {
-      const closeAngle = scanAngleBlock(src, i);
-      if (closeAngle !== -1) i = closeAngle + 1;
-    }
-    while (i < src.length) {
-      const skipped = skipStringOrComment(src, i);
-      if (skipped !== -1) {
-        i = skipped + 1;
-        continue;
-      }
-      if (src[i] === "{") {
-        openIdx = i;
-        break;
-      }
-      if (src[i] === ";") return [];
-      i += 1;
-    }
-  } else {
-    const typeMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?type\\s+${escaped}\\b`, "m"));
-    if (!typeMatch || typeMatch.index === undefined) return [];
-    let i = typeMatch.index + typeMatch[0].length;
-    while (i < src.length && /\s/.test(src[i])) i += 1;
-    if (src[i] === "<") {
-      const closeAngle = scanAngleBlock(src, i);
-      if (closeAngle !== -1) i = closeAngle + 1;
-    }
-    while (i < src.length && /\s/.test(src[i])) i += 1;
-    if (src[i] !== "=") return [];
-    i += 1;
-    while (i < src.length && /\s/.test(src[i])) i += 1;
-    if (src[i] !== "{") return [];
-    openIdx = i;
-  }
-
-  if (openIdx === -1) return [];
-  const closeIdx = findMatchingBrace(src, openIdx);
-  if (closeIdx === -1) return [];
-
-  const fields: TsxField[] = [];
-  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([";", ","]))) {
-    const declStart = skipLeadingTrivia(src, range.start, range.end, false);
-    if (declStart >= range.end) continue;
-    const raw = src.slice(declStart, range.end).trim();
-    if (!raw || raw.startsWith("[")) continue;
-    const methodMatch = raw.match(/^(?:readonly\s+)?([A-Za-z_$][A-Za-z0-9_$]*\??)\s*((?:<[^>]*>)?\s*\([\s\S]*\)\s*:\s*[\s\S]+)$/);
-    if (methodMatch) {
-      fields.push({
-        name: methodMatch[1],
-        type: compact(tightenSignature(methodMatch[2])),
-        summary: extractTsDoc(src, declStart),
-      });
-      continue;
-    }
-    const propMatch = raw.match(/^(?:readonly\s+)?([A-Za-z_$][A-Za-z0-9_$]*\??)\s*:\s*([\s\S]+)$/);
-    if (propMatch) {
-      fields.push({
-        name: propMatch[1],
-        type: compact(tightenSignature(propMatch[2])),
-        summary: extractTsDoc(src, declStart),
-      });
-    }
-  }
-  return fields;
-}
-
-function findTsxConstObjectEntries(relModule: string, name: string): TsxConstEntry[] {
-  const file = resolveTsxModuleFile(relModule);
-  if (!existsSync(file)) return [];
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(name);
-  const constMatch = src.match(new RegExp(`^export\\s+(?:declare\\s+)?const\\s+${escaped}\\s*=\\s*\\{`, "m"));
-  if (!constMatch || constMatch.index === undefined) return [];
-  const openIdx = constMatch.index + constMatch[0].length - 1;
-  const closeIdx = findMatchingBrace(src, openIdx);
-  if (closeIdx === -1) return [];
-
-  const entries: TsxConstEntry[] = [];
-  for (const range of splitTopLevelRanges(src, openIdx + 1, closeIdx, new Set([","]))) {
-    const declStart = skipLeadingTrivia(src, range.start, range.end, false);
-    if (declStart >= range.end) continue;
-    const raw = src.slice(declStart, range.end).trim();
-    const match = raw.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*["'`]([^"'`]+)["'`]/);
-    if (match) entries.push({ key: match[1], value: match[2] });
-  }
-  return entries;
-}
-
-function findTsxExportInfo(relModule: string, name: string): TsxExportInfo {
-  const file = resolveTsxModuleFile(relModule);
-  if (!existsSync(file)) return { signature: "", summary: "" };
-  const src = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-  const escaped = escapeRegExp(name);
-
-  const fnRe = new RegExp(`^export\\s+(?:declare\\s+)?function\\s+${escaped}\\b`, "gm");
-  const fnMatches = [...src.matchAll(fnRe)];
-  if (fnMatches.length > 0) {
-    const overloads: string[] = [];
-    let implSig = "";
-    for (const m of fnMatches) {
-      const start = m.index!;
-      const parsed = readFunctionSignature(src, start, start + m[0].length);
-      if (parsed.isOverload) overloads.push(parsed.signature);
-      else if (!implSig) implSig = parsed.signature;
-    }
-    const rawSigs = overloads.length > 0 ? overloads : [implSig];
-    const perSigBudget = Math.floor((300 - (rawSigs.length - 1) * 4) / rawSigs.length);
-    return {
-      signature: rawSigs.map((s) => fitTsSignature(s, perSigBudget)).join("<br>"),
-      summary: extractTsDoc(src, fnMatches[0].index!),
-    };
-  }
-
-  const classRe = new RegExp(`^export\\s+(?:declare\\s+)?class\\s+${escaped}\\b[^\\n{]*`, "m");
-  const classMatch = src.match(classRe);
-  if (classMatch && classMatch.index !== undefined) {
-    return {
-      signature: formatCodeSpan(compact(classMatch[0].replace(/^export\s+(?:declare\s+)?/, ""))),
-      summary: extractTsDoc(src, classMatch.index),
-    };
-  }
-
-  const ifaceRe = new RegExp(`^export\\s+(?:declare\\s+)?interface\\s+${escaped}\\b[^\\n{]*`, "m");
-  const ifaceMatch = src.match(ifaceRe);
-  if (ifaceMatch && ifaceMatch.index !== undefined) {
-    return {
-      signature: formatCodeSpan(compact(ifaceMatch[0].replace(/^export\s+(?:declare\s+)?/, ""))),
-      summary: extractTsDoc(src, ifaceMatch.index),
-    };
-  }
-
-  const typeRe = new RegExp(`^export\\s+(?:declare\\s+)?type\\s+${escaped}\\b`, "m");
-  const typeMatch = src.match(typeRe);
-  if (typeMatch && typeMatch.index !== undefined) {
-    let i = typeMatch.index + typeMatch[0].length;
-    while (i < src.length && /\s/.test(src[i])) i += 1;
-    let params = "";
-    if (src[i] === "<") {
-      const closeIdx = scanAngleBlock(src, i);
-      if (closeIdx !== -1) {
-        const parts = splitTypeParams(src.slice(i + 1, closeIdx));
-        params = `<${parts.join(", ")}>`;
-      }
-    }
-    return {
-      signature: formatCodeSpan(compact(`type ${name}${params}`)),
-      summary: extractTsDoc(src, typeMatch.index),
-    };
-  }
-
-  const constRe = new RegExp(`^export\\s+(?:declare\\s+)?const\\s+${escaped}\\b[^={\\n]*(?:=\\s*([A-Za-z_$][A-Za-z0-9_$.]*))?`, "m");
-  const constMatch = src.match(constRe);
-  if (constMatch && constMatch.index !== undefined) {
-    return {
-      signature: formatCodeSpan(compact(constMatch[0].replace(/^export\s+(?:declare\s+)?/, ""))),
-      summary: extractTsDoc(src, constMatch.index),
-    };
-  }
-
-  return { signature: "", summary: "" };
-}
-
 function parseDtsExports(relPath: string): string[] {
   const source = readFileSync(join(root, relPath), "utf8");
   const names = new Set<string>();
@@ -1216,190 +613,786 @@ function parseDtsExports(relPath: string): string[] {
   return [...names].sort();
 }
 
-function renderUpstreamTsxSection(
-  lines: string[],
-  heading: string,
-  description: string,
-  names: string[],
-  allow: string[] | undefined,
-  label: string,
-  driftErrors: string[],
-  exclude?: Set<string>,
-): void {
-  const { items, filtered } = filterAllowed(names, allow, label, driftErrors);
-  const visible = exclude ? items.filter((n) => !exclude.has(n)) : items;
-  lines.push(heading);
-  lines.push("");
-  lines.push(filtered ? `${description} Allowlisted subset shown below.` : description);
-  lines.push("");
-  if (visible.length > 0) {
-    lines.push(visible.map((n) => `- \`${n}\``).join("\n"));
-    lines.push("");
+const sources = new Map<string, string>();
+
+function readSource(relPath: string): string {
+  let text = sources.get(relPath);
+  if (text === undefined) {
+    const full = join(root, relPath);
+    text = existsSync(full) ? readFileSync(full, "utf8").replace(/\r\n/g, "\n") : "";
+    sources.set(relPath, text);
+  }
+  return text;
+}
+
+function loadAllowlist(): ApiAllowlist {
+  if (!existsSync(allowlistPath)) {
+    console.error("Missing scripts/api-allowlist.json");
+    process.exit(1);
+  }
+  return JSON.parse(readFileSync(allowlistPath, "utf8")) as ApiAllowlist;
+}
+
+function slugOf(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9\s-]/g, "");
+}
+
+function code(text: string): string {
+  return formatCodeSpan(tightenSignature(text).replace(/,\s*}/g, " }"));
+}
+
+function cell(text: string): string {
+  return text.replace(/\s+/g, " ").trim().replace(/(?<!\\)\|/g, "\\|");
+}
+
+function table(header: string[], rows: string[][]): string[] {
+  if (rows.length === 0) return [];
+  const used = header.map((_, index) => rows.some((row) => row[index] !== ""));
+  const line = (cells: string[]) => `| ${cells.filter((_, index) => used[index]).map(cell).join(" | ")} |`;
+  return [line(header), `|${header.filter((_, index) => used[index]).map(() => "---|").join("")}`, ...rows.map(line), ""];
+}
+
+function splitDefault(summary: string): { text: string; value: string } {
+  const match = summary.match(/^([\s\S]*?)\s*Default: ([\s\S]+)\.$/);
+  return match ? { text: match[1], value: match[2] } : { text: summary, value: "" };
+}
+
+function exampleLines(path: string, region: string): string[] {
+  const lines = readSource(path).split("\n");
+  const start = lines.findIndex((line) => line.trim() === `// #region ${region}`);
+  const end = lines.findIndex((line) => line.trim() === `// #endregion ${region}`);
+  if (start === -1 || end < start) {
+    errors.push(`${path}: no region "${region}"`);
+    return [];
+  }
+  const lang = path.endsWith(".rs") ? "rust" : "tsx";
+  return ["**Example**", "", `<!-- sample: ${path}#${region} -->`, `\`\`\`${lang}`, ...lines.slice(start + 1, end), "```", ""];
+}
+
+function indexTable(sections: Section[]): string[] {
+  return [
+    "## Find what you need",
+    "",
+    ...table(
+      ["Task", "Start with"],
+      sections.map((section) => [
+        `[${section.title}](#${slugOf(section.title).replace(/\s+/g, "-")})`,
+        `\`${section.names[0]}\``,
+      ]),
+    ),
+  ];
+}
+
+function checkSections(label: string, sections: Section[], names: string[]): void {
+  const placed = sections.flatMap((section) => section.names);
+  for (const name of names) {
+    if (!placed.includes(name)) errors.push(`${label}: "${name}" is exported but has no section in scripts/gen-api-docs.ts`);
+  }
+  for (const [index, name] of placed.entries()) {
+    if (!names.includes(name)) errors.push(`${label}: "${name}" has a section but is not an adapter export or an allowlisted item`);
+    if (placed.indexOf(name) !== index) errors.push(`${label}: "${name}" is placed twice`);
   }
 }
 
-function renderTsxApi(allowlist: ApiAllowlist | null, driftErrors: string[]): string {
-  const versions = JSON.parse(readFileSync(join(root, "tsx/vendor/versions.json"), "utf8")) as Record<string, string>;
-  const groups = parseTsxAdapterGroups();
-  const queryCore = parseDtsExports("tsx/vendor/query-core/index.d.ts");
-  const persistCore = parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts");
+function expandAliases(text: string, aliases: Map<string, { params: string[]; body: string }>): string {
+  let out = text;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const before = out;
+    for (const [name, alias] of aliases) {
+      const match = new RegExp(`(?<![\\w$.])${escapeRegExp(name)}(?![\\w$])`).exec(out);
+      if (!match) continue;
+      let end = match.index + name.length;
+      let args: string[] = [];
+      if (out[end] === "<") {
+        const close = scanAngleBlock(out, end);
+        args = splitTopLevelRanges(out, end + 1, close, new Set([","]), false).map((range) => out.slice(range.start, range.end).trim());
+        end = close + 1;
+      }
+      let body = alias.body;
+      for (const [index, raw] of alias.params.entries()) {
+        const [param, fallback] = raw.split(/\s*=\s*(?!>)/);
+        const paramName = param.split(/\s+extends\s+/)[0].trim();
+        const value = args[index] ?? fallback ?? paramName;
+        body = body.replace(new RegExp(`(?<![\\w$])${escapeRegExp(paramName)}(?![\\w$])`, "g"), () => value);
+      }
+      const whole = match.index === 0 && end === out.length;
+      if (!whole && body.startsWith("(") && /^\s*=>/.test(body.slice(scanParenBlock(body, 0) + 1))) body = `(${body})`;
+      out = out.slice(0, match.index) + body + out.slice(end);
+    }
+    if (out === before) break;
+  }
+  return out;
+}
 
-  const asyncNames: string[] = [];
-  const index = readFileSync(join(root, "tsx/index.ts"), "utf8");
-  for (const match of index.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*"([^"]+)"\s*;/g)) {
-    if (!match[2].includes("vendor/query-async-storage-persister")) continue;
-    for (const raw of match[1].split(",")) {
-      const part = raw.trim().replace(/^type\s+/, "");
-      if (!part) continue;
-      const aliased = part.split(/\s+as\s+/);
-      const name = (aliased[1] ?? aliased[0]).trim();
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) asyncNames.push(name);
+function emptyDoc(): Doc {
+  return { summary: "", details: [], errors: "", panics: "", throws: [] };
+}
+
+function paragraphs(lines: string[]): string[] {
+  return lines
+    .join("\n")
+    .split(/\n\s*\n/)
+    .map((part) => part.replace(/\s+/g, " ").trim().replace(/\[(`[^`]+`)\]/g, "$1"))
+    .filter(Boolean);
+}
+
+function rustDoc(src: string, index: number): Doc & { feature: string } {
+  const lines = src.slice(0, index).split("\n");
+  lines.pop();
+  const collected: string[] = [];
+  let feature = "";
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i].trim();
+    const doc = trimmed.match(/^\/\/\/ ?(.*)$/);
+    if (doc) collected.push(doc[1]);
+    else if (trimmed.startsWith("#[") && bracketDelta(trimmed) === 0) feature = trimmed.match(/cfg\(feature\s*=\s*"([^"]+)"\)/)?.[1] ?? feature;
+    else break;
+  }
+  const parts: Record<string, string[]> = { "": [] };
+  let current = "";
+  for (const line of collected.reverse()) {
+    const heading = line.match(/^# (\w+)/);
+    if (heading) {
+      current = heading[1];
+      parts[current] = [];
+    } else parts[current].push(line);
+  }
+  const [summary = "", ...details] = paragraphs(parts[""]);
+  return {
+    ...emptyDoc(),
+    summary,
+    details,
+    errors: paragraphs(parts.Errors ?? []).join(" "),
+    panics: paragraphs(parts.Panics ?? []).join(" "),
+    feature,
+  };
+}
+
+function tsDoc(src: string, index: number): Doc {
+  const before = src.slice(0, index).trimEnd();
+  if (!before.endsWith("*/")) return emptyDoc();
+  const start = before.lastIndexOf("/**");
+  const text: string[] = [];
+  const throws: string[] = [];
+  let inTag = false;
+  for (const raw of before.slice(start + 3, -2).split("\n")) {
+    const line = raw.replace(/^\s*\*\s?/, "").trim();
+    if (line.startsWith("@")) {
+      inTag = true;
+      if (line.startsWith("@throws ")) throws.push(line.slice(8));
+    } else if (!inTag) text.push(line);
+  }
+  const [summary = "", ...details] = paragraphs(text);
+  return { ...emptyDoc(), summary, details, throws };
+}
+
+function statementEnd(src: string, start: number): number {
+  return splitTopLevelRanges(src, start, src.length, new Set([";"]))[0].end;
+}
+
+function bodyOpen(src: string, start: number): number {
+  let i = start;
+  while (i < src.length && src[i] !== "{") {
+    if (src[i] === "<") i = scanAngleBlock(src, i);
+    i += 1;
+  }
+  return i;
+}
+
+const RUST_MODULES = [...readSource("src/lib.rs").matchAll(/^mod (\w+);/gm)].map((match) => match[1]);
+
+function rustAliases(): Map<string, { params: string[]; body: string }> {
+  const aliases = new Map<string, { params: string[]; body: string }>();
+  for (const module of RUST_MODULES) {
+    for (const match of readSource(`src/${module}.rs`).matchAll(/^(?:pub\(crate\) )?type (\w+)(?:<([^=]*)>)? =\s*([^;]+);/gm)) {
+      aliases.set(match[1], { params: (match[2] ?? "").split(",").map((param) => param.trim()).filter(Boolean), body: match[3].replace(/\s+/g, " ") });
     }
   }
+  return aliases;
+}
 
-  const lines: string[] = [
+const RUST_ALIASES = rustAliases();
+
+function rustSignature(raw: string): string {
+  const tidy = tightenSignature(raw.replace(/\bcrate::(?:[a-z0-9_]+::)*/g, ""))
+    .replace(/,\s*$/, "")
+    .replace(/\s+where$/, "")
+    .replace(/\bmut self\b/g, "self");
+  return expandAliases(tidy, RUST_ALIASES);
+}
+
+function rustExports(): Array<{ name: string; module: string }> {
+  const out: Array<{ name: string; module: string }> = [];
+  for (const match of readSource("src/lib.rs").matchAll(/pub use (\w+)::\{([^}]*)\};|pub use (\w+)::(\w+);/g)) {
+    for (const raw of (match[2] ?? match[4]).split(",")) {
+      const name = raw.trim().split(/\s+as\s+/).pop()!;
+      if (name) out.push({ name, module: match[1] ?? match[3] });
+    }
+  }
+  return out;
+}
+
+interface RustEntry {
+  name: string;
+  kind: string;
+  signature: string;
+  doc: Doc;
+  url: string;
+  rows: { fields: RustRow[]; variants: RustRow[]; methods: RustRow[] };
+}
+
+interface RustRow {
+  name: string;
+  signature: string;
+  doc: Doc;
+}
+
+function rustBlockRows(src: string, open: number, pattern: RegExp, owner: string): RustRow[] {
+  const rows: RustRow[] = [];
+  for (const range of splitTopLevelRanges(src, open + 1, findMatchingBrace(src, open, false), new Set([","]), false)) {
+    const start = skipLeadingTrivia(src, range.start, range.end, true);
+    const match = src.slice(start, range.end).trim().match(pattern);
+    if (!match) continue;
+    const doc = rustDoc(src, start);
+    if (!doc.summary) errors.push(`${owner}: "${match[1]}" has no doc comment`);
+    rows.push({ name: match[1], signature: rustSignature(match[2] ?? match[0]), doc });
+  }
+  return rows;
+}
+
+function rustMethods(name: string): RustRow[] {
+  const rows: RustRow[] = [];
+  for (const module of RUST_MODULES) {
+    const src = readSource(`src/${module}.rs`);
+    for (const block of src.matchAll(new RegExp(`^impl(?:<[^>]*>)?\\s+${escapeRegExp(name)}\\b[^{]*\\{`, "gm"))) {
+      const open = block.index! + block[0].length - 1;
+      const close = findMatchingBrace(src, open, false);
+      for (const match of src.slice(open, close).matchAll(/^ {4}pub (?:const |async )*fn (\w+)/gm)) {
+        const start = open + match.index!;
+        if (rows.some((row) => row.name === match[1])) continue;
+        const doc = rustDoc(src, start);
+        if (!doc.summary) errors.push(`${name}::${match[1]} has no doc comment`);
+        if (doc.feature) doc.summary = doc.summary.replace(/(\s*Default: |$)/, (tail) => ` Needs the \`${doc.feature}\` feature.${tail}`);
+        rows.push({
+          name: match[1],
+          signature: rustSignature(src.slice(start, findRustFnEnd(src, start))).trim().replace(/^pub /, ""),
+          doc,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+function rustEntry(module: string, name: string): RustEntry | null {
+  const src = readSource(`src/${module}.rs`);
+  const match = new RegExp(`^pub (async fn|fn|struct|enum|type|trait|const) ${escapeRegExp(name)}\\b`, "m").exec(src);
+  if (!match) {
+    errors.push(`src/${module}.rs: "${name}" not found`);
+    return null;
+  }
+  const kind = match[1];
+  const doc = rustDoc(src, match.index);
+  const rows: RustEntry["rows"] = { fields: [], variants: [], methods: [] };
+  const end = findRustFnEnd(src, match.index);
+  let signature = src.slice(match.index, end);
+  if (kind === "struct" || kind === "enum") {
+    if (kind === "struct" && src[end] === ";") {
+      const first = signature.search(/[<(]/);
+      const tuple = signature[first] === "<" ? signature.indexOf("(", scanAngleBlock(signature, first, false)) : first;
+      if (tuple !== -1) signature = signature.slice(0, tuple);
+    }
+    if (src[end] === "{") {
+      if (kind === "struct") rows.fields = rustBlockRows(src, end, /^pub (\w+)\s*:\s*([\s\S]+)$/, name);
+      else rows.variants = rustBlockRows(src, end, /^(\w+)[\s\S]*$/, name);
+    }
+    rows.methods = rustMethods(name);
+  }
+  if (!doc.summary) errors.push(`Rust export "${name}" has no doc comment`);
+  return { name, kind, signature: rustSignature(signature), doc, url: "", rows };
+}
+
+function rustUpstreamEntry(item: RustItem): RustEntry {
+  const row = (name: string, signature: string, summary: string): RustRow => ({ name, signature, doc: { ...emptyDoc(), summary } });
+  return {
+    name: item.name,
+    kind: item.kind,
+    signature: item.signature,
+    url: item.url,
+    doc: { ...emptyDoc(), summary: item.summary, details: item.details ? [item.details] : [], errors: item.errors ?? "", panics: item.panics ?? "" },
+    rows: {
+      fields: (item.fields ?? []).map((field) => row(field.name, field.type, field.summary)),
+      variants: (item.variants ?? []).map((variant) => row(variant.signature.match(/^\w+/)![0], variant.signature, variant.summary)),
+      methods: (item.methods ?? []).map((method) => row(method.signature.match(/(?:fn|type) (\w+)/)![1], method.signature, method.summary)),
+    },
+  };
+}
+
+function rustRowNotes(rows: RustRow[], key: "errors" | "panics", label: string): string[] {
+  const byText = new Map<string, string[]>();
+  for (const row of rows) {
+    if (row.doc[key]) byText.set(row.doc[key], [...(byText.get(row.doc[key]) ?? []), `\`${row.name}\``]);
+  }
+  return [...byText].flatMap(([text, names]) => [`${label} (${names.join(", ")}): ${text}`, ""]);
+}
+
+function rustRowTable(first: string, second: string, rows: RustRow[]): string[] {
+  return [
+    ...table(
+      [first, second, "Default", "Summary"],
+      rows.map((row) => {
+        const { text, value } = splitDefault([row.doc.summary, ...row.doc.details].join(" "));
+        return [`\`${row.name}\``, second ? code(row.signature) : "", value, text];
+      }),
+    ),
+    ...rustRowNotes(rows, "errors", "**Errors**"),
+    ...rustRowNotes(rows, "panics", "**Panics**"),
+  ];
+}
+
+function renderRustEntry(entry: RustEntry, heading: string): string[] {
+  const { doc, rows } = entry;
+  const lines = [`### ${heading}`, "", doc.summary, ""];
+  for (const detail of doc.details) lines.push(detail, "");
+  lines.push(`**Signature:** ${code(entry.signature)}`, "");
+  if (doc.errors) lines.push(`**Errors:** ${doc.errors}`, "");
+  if (doc.panics) lines.push(`**Panics:** ${doc.panics}`, "");
+  if (entry.name in RUST_EXAMPLE_FOR) lines.push(...exampleLines(RUST_EXAMPLES, RUST_EXAMPLE_FOR[entry.name]));
+  if (rows.variants.length > 0) {
+    const plain = rows.variants.every((row) => row.signature === row.name);
+    lines.push(...rustRowTable("Variant", plain ? "" : "Shape", rows.variants));
+  }
+  if (rows.fields.length > 0) lines.push(...rustRowTable("Field", "Type", rows.fields));
+  const groups = RUST_METHOD_GROUPS[entry.name];
+  if (groups) {
+    for (const row of rows.methods) {
+      if (!groups.some((group) => group.names.includes(row.name))) errors.push(`${entry.name}::${row.name} has no method group`);
+    }
+    for (const group of groups) {
+      const picked = group.names.flatMap((name) => rows.methods.find((row) => row.name === name) ?? []);
+      if (picked.length !== group.names.length) errors.push(`${entry.name}: group "${group.title}" lists a missing method`);
+      lines.push(`**${group.title}**`, "", ...rustRowTable("Method", "Signature", picked));
+    }
+  } else if (rows.methods.length > 0) lines.push(...rustRowTable(entry.kind === "trait" ? "Item" : "Method", "Signature", rows.methods));
+  if (entry.url) lines.push(`Full details: [docs.rs](${entry.url}).`, "");
+  return lines;
+}
+
+function renderRustApi(allowlist: ApiAllowlist): string {
+  const lock = readSource("Cargo.lock");
+  for (const [crate, version] of Object.entries(allowlist.rust.crates)) {
+    const locked = lock.match(new RegExp(`name = "${escapeRegExp(crate)}"\\nversion = "([^"]+)"`))?.[1];
+    if (locked !== version) errors.push(`scripts/api-allowlist.json describes ${crate} ${version}, but Cargo.lock has ${locked}. Review its items and update the version.`);
+  }
+  const exported = rustExports();
+  const entries = new Map<string, RustEntry>();
+  for (const { name, module } of exported) {
+    if (RUST_MODULES.includes(module)) {
+      const entry = rustEntry(module, name);
+      if (entry) entries.set(name, entry);
+    }
+  }
+  for (const item of allowlist.rust.items) {
+    if (!exported.some((entry) => entry.name === item.name)) errors.push(`scripts/api-allowlist.json: "${item.name}" is not exported by src/lib.rs`);
+    entries.set(item.name, rustUpstreamEntry(item));
+  }
+  checkSections("Rust", RUST_SECTIONS, [...entries.keys()]);
+
+  const lines = [
     "---",
-    "title: TSX API",
-    "summary: Reference of public exports in the nsh-query TSX adapter and vendored TanStack packages.",
+    "title: Rust API",
+    "summary: Every hook, method, option, and type that Rust apps use from the nsh_query crate.",
     "kind: api",
     "---",
     "",
-    "## Adapter exports",
+    "Import every item on this page from `nsh_query`. For TSX, see the [TSX API](../tsx/reference.md).",
     "",
-    "| Export | Kind | Signature | Summary |",
-    "|---|---|---|---|",
+    "The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions.",
+    "",
+    "In signatures, `T` is your data type and `E` is your error type. Method tables leave out the word `pub`.",
+    "",
+    ...indexTable(RUST_SECTIONS),
   ];
-
-  const entries: Array<{ name: string; source: string; kind: string; row: string }> = [];
-  for (const group of groups) {
-    for (const name of group.names) {
-      const kind = group.typeOnly.has(name) ? "type" : "value";
-      const info = findTsxExportInfo(group.source, name);
-      entries.push({
-        name,
-        source: group.source,
-        kind,
-        row: `| \`${name}\` | ${kind} | ${info.signature} | ${info.summary} |`,
-      });
+  const slugs = [...entries.keys()].map(slugOf);
+  for (const section of RUST_SECTIONS) {
+    lines.push(`## ${section.title}`, "");
+    if (section.intro) lines.push(section.intro, "");
+    for (const name of section.names) {
+      const entry = entries.get(name);
+      if (!entry) continue;
+      const twin = entry.kind === "fn" && slugs.filter((slug) => slug === slugOf(name)).length > 1;
+      lines.push(...renderRustEntry(entry, `\`${name}\`${twin ? " function" : ""}`));
     }
   }
-  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const adapterNames = new Set(entries.map((e) => e.name));
-  lines.push(...entries.map((e) => e.row));
-  lines.push("");
-
-  for (const entry of entries) {
-    if (entry.kind === "type") {
-      const fields = findTsxTypeFields(entry.source, entry.name);
-      if (fields.length > 0) {
-        const hasSummary = fields.some((f) => f.summary);
-        lines.push(`### \`${entry.name}\` fields`);
-        lines.push("");
-        if (hasSummary) {
-          lines.push("| Field | Type | Summary |");
-          lines.push("|---|---|---|");
-          for (const field of fields) {
-            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} | ${field.summary} |`);
-          }
-        } else {
-          lines.push("| Field | Type |");
-          lines.push("|---|---|");
-          for (const field of fields) {
-            lines.push(`| \`${field.name}\` | ${formatCodeSpan(field.type)} |`);
-          }
-        }
-        lines.push("");
-      }
-    } else if (entry.name === "errorCodes") {
-      const codes = findTsxConstObjectEntries(entry.source, entry.name);
-      if (codes.length > 0) {
-        lines.push("### `errorCodes` values");
-        lines.push("");
-        lines.push("| Key | Value |");
-        lines.push("|---|---|");
-        for (const code of codes) {
-          lines.push(`| \`${code.key}\` | ${formatCodeSpan(`"${code.value}"`)} |`);
-        }
-        lines.push("");
-      }
-    }
-  }
-
-  renderUpstreamTsxSection(
-    lines,
-    "## Vendored `@tanstack/query-core` (upstream)",
-    `Upstream re-exports from \`@tanstack/query-core\` ${versions["@tanstack/query-core"]}. See [TanStack Query core docs](https://tanstack.com/query/latest/docs/reference/QueryClient).`,
-    queryCore,
-    allowlist?.tsx?.queryCore,
-    "tsx.queryCore",
-    driftErrors,
-    adapterNames,
-  );
-
-  renderUpstreamTsxSection(
-    lines,
-    "## Vendored `@tanstack/query-persist-client-core` (upstream)",
-    `Upstream re-exports from \`@tanstack/query-persist-client-core\` ${versions["@tanstack/query-persist-client-core"]}. See [TanStack persist client docs](https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient).`,
-    persistCore,
-    allowlist?.tsx?.persistCore,
-    "tsx.persistCore",
-    driftErrors,
-    adapterNames,
-  );
-
-  renderUpstreamTsxSection(
-    lines,
-    "## Vendored `@tanstack/query-async-storage-persister` (upstream)",
-    `Upstream re-exports from \`@tanstack/query-async-storage-persister\` ${versions["@tanstack/query-async-storage-persister"]}. See [TanStack async storage persister docs](https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister).`,
-    [...new Set(asyncNames)].sort(),
-    allowlist?.tsx?.asyncStoragePersister,
-    "tsx.asyncStoragePersister",
-    driftErrors,
-    adapterNames,
-  );
-
+  const more = Object.keys(allowlist.rust.crates).map((crate) => `[${crate}](https://docs.rs/${crate}/${allowlist.rust.crates[crate]})`);
+  lines.push("## Types from other crates", "", `Some types on this page come from the crates ${more.join(" and ")}. nsh-query exports only the ones listed here.`, "");
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-function validateSignatureCells(markdown: string, label: string): string[] {
-  const errors: string[] = [];
-  for (const line of markdown.split("\n")) {
-    if (!line.startsWith("| `")) continue;
-    const cols = line.split(/(?<!\\)\|/);
-    const name = (cols[1] ?? "").trim();
-    const sig = (cols.length >= 6 ? cols[3] : cols[2] ?? "").trim();
-    if (!sig) continue;
-    if (sig.includes("\n")) {
-      errors.push(`${label} ${name}: signature contains newline`);
+const DTS_FILES: Record<UpstreamPackage, string[]> = {
+  queryCore: readdirSync(join(root, "tsx/vendor/query-core")).filter((file) => file.endsWith(".d.ts")).map((file) => `tsx/vendor/query-core/${file}`),
+  persistCore: ["persist", "retryStrategies", "createPersister"].map((file) => `tsx/vendor/query-persist-client-core/${file}.d.ts`),
+  asyncStoragePersister: ["tsx/vendor/query-async-storage-persister/index.d.ts"],
+};
+
+const EXPANDED_TYPES = [
+  "RetryValue", "ShouldRetryFunction", "RetryDelayValue", "RetryDelayFunction", "StaleTimeFunction", "StaleTime", "QueryBooleanOption",
+  "ThrowOnError", "NetworkMode", "PlaceholderDataFunction", "InitialDataFunction", "GetNextPageParamFunction",
+  "GetPreviousPageParamFunction", "QueryTypeFilter", "FetchStatus", "MutationStatus", "QueryStatus", "MutationFunction", "MutationScope",
+  "QueryKeyHashFunction", "TransformerFn", "Promisable", "MaybePromise", "FetchDirection",
+];
+
+function dtsText(path: string): string {
+  const key = `${path}#code`;
+  let text = sources.get(key);
+  if (text === undefined) {
+    text = readSource(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\/\/.*$/gm, "");
+    sources.set(key, text);
+  }
+  return text;
+}
+
+function dtsDeclaration(name: string, pkg?: UpstreamPackage): { src: string; kind: string; start: number; afterName: number } | null {
+  const paths = pkg ? DTS_FILES[pkg] : Object.values(DTS_FILES).flat();
+  const re = new RegExp(`^(?:export )?(?:declare )?(class|interface|type|function|const) ${escapeRegExp(name)}(?![\\w$])`, "m");
+  for (const path of paths) {
+    const src = dtsText(path);
+    const match = re.exec(src);
+    if (match) return { src, kind: match[1], start: match.index, afterName: match.index + match[0].length };
+  }
+  return null;
+}
+
+function typeParams(src: string, afterName: number): { params: string[]; end: number } {
+  if (src[afterName] !== "<") return { params: [], end: afterName };
+  const close = scanAngleBlock(src, afterName);
+  const params = splitTopLevelRanges(src, afterName + 1, close, new Set([","])).map((range) => src.slice(range.start, range.end).trim());
+  return { params: params.filter(Boolean), end: close + 1 };
+}
+
+function tsAliases(): Map<string, { params: string[]; body: string }> {
+  const aliases = new Map<string, { params: string[]; body: string }>();
+  for (const name of EXPANDED_TYPES) {
+    const found = dtsDeclaration(name);
+    if (!found || found.kind !== "type") {
+      errors.push(`type "${name}" not found in tsx/vendor`);
+      continue;
     }
-    if (sig.length > 300) {
-      errors.push(`${label} ${name}: signature length ${sig.length} exceeds 300 chars`);
+    const { params, end } = typeParams(found.src, found.afterName);
+    const body = found.src.slice(end, statementEnd(found.src, end)).replace(/^\s*=\s*/, "");
+    aliases.set(name, { params, body: tightenSignature(body) });
+  }
+  aliases.set("NonFunctionGuard", { params: ["T"], body: "T" });
+  aliases.set("NoInfer", { params: ["T"], body: "T" });
+  aliases.set("TuplePrefixes", { params: ["T"], body: "T" });
+  aliases.set("QueryMeta", { params: [], body: "Record<string, unknown>" });
+  aliases.set("MutationMeta", { params: [], body: "Record<string, unknown>" });
+  aliases.set("MutationKey", { params: [], body: "ReadonlyArray<unknown>" });
+  aliases.set("SkipToken", { params: [], body: "typeof skipToken" });
+  return aliases;
+}
+
+const TS_ALIASES = tsAliases();
+
+function doubleQuotes(text: string): string {
+  return text.replace(/'([^'"\n]*)'/g, '"$1"');
+}
+
+function substituteNames(text: string, names: Record<string, string> = {}): string {
+  return Object.entries(names).reduce(
+    (out, [from, to]) => out.replace(new RegExp(`(?<![\\w$])${escapeRegExp(from)}(?![\\w$])`, "g"), () => to),
+    text,
+  );
+}
+
+function readableType(type: string): string {
+  let out = expandAliases(tightenSignature(type), TS_ALIASES);
+  for (let match = /(?<![\w$])Query</.exec(out); match; match = /(?<![\w$])Query</.exec(out)) {
+    const open = match.index + 5;
+    out = out.slice(0, open) + out.slice(scanAngleBlock(out, open) + 1);
+  }
+  return out;
+}
+
+function parseMembers(src: string, open: number): Member[] {
+  const members: Member[] = [];
+  for (const range of splitTopLevelRanges(src, open + 1, findMatchingBrace(src, open), new Set([";"]))) {
+    const start = skipLeadingTrivia(src, range.start, range.end, false);
+    const raw = src.slice(start, range.end).trim().replace(/^(?:readonly|get) /, "");
+    if (!raw || /^(?:#|\[|(?:constructor|protected|private|static|set)\b)/.test(raw)) continue;
+    const match = raw.match(/^([A-Za-z_$][\w$]*)(\?)?\s*([\s\S]*)$/);
+    if (!match) continue;
+    const method = match[3].startsWith("(") || match[3].startsWith("<");
+    members.push({ name: match[1], optional: match[2] === "?", method, type: method ? match[3] : match[3].replace(/^:\s*/, "") });
+  }
+  return members;
+}
+
+function declaredMembers(source: MemberSource, owner: string, pkg: UpstreamPackage): Map<string, Member> {
+  const found = new Map<string, Member>();
+  for (const name of source.declarations ?? []) {
+    const declaration = dtsDeclaration(name, source.package ?? pkg);
+    if (!declaration) {
+      errors.push(`scripts/api-allowlist.json: ${owner} lists unknown declaration "${name}"`);
+      continue;
     }
-    if (/\{\s*(?:return|const|let|var|if)\b/.test(sig) || /=>\s*\{/.test(sig) || /\breturn\s+/.test(sig) || /\bif\s*\(/.test(sig)) {
-      errors.push(`${label} ${name}: signature appears to contain a function body`);
+    const { src, afterName, kind } = declaration;
+    let open = bodyOpen(src, afterName);
+    if (kind === "type" && (source as TsxItem).last) {
+      const end = statementEnd(src, afterName);
+      for (let next = open; next < end; next = bodyOpen(src, findMatchingBrace(src, open) + 1)) open = next;
+    }
+    for (const member of parseMembers(src, open)) if (!found.has(member.name)) found.set(member.name, member);
+  }
+  return found;
+}
+
+function memberTables(source: MemberSource, owner: string, pkg: UpstreamPackage): string[] {
+  const declared = declaredMembers(source, owner, pkg);
+  const groups = source.groups ?? (source.members ? [{ title: "", members: source.members }] : []);
+  const documented = new Set(groups.flatMap((group) => Object.keys(group.members)));
+  for (const name of declared.keys()) {
+    if (!documented.has(name) && !source.hidden?.includes(name)) errors.push(`scripts/api-allowlist.json: ${owner}.${name} is not documented or hidden`);
+  }
+  const lines: string[] = [];
+  for (const group of groups) {
+    const rows: string[][] = [];
+    let methods = 0;
+    for (const [name, doc] of Object.entries(group.members)) {
+      const member = declared.get(name) ?? (source.types?.[name] ? { name, optional: false, method: false, type: source.types[name] } : undefined);
+      if (!member) {
+        errors.push(`scripts/api-allowlist.json: ${owner}.${name} does not exist`);
+        continue;
+      }
+      if (member.method) methods += 1;
+      const type = substituteNames(source.types?.[name] ?? member.type, source.substitute);
+      const optional = member.optional && !doc.default?.startsWith("required");
+      rows.push([
+        `\`${name}${optional ? "?" : ""}\``,
+        member.method ? code(doubleQuotes(`${name}${tightenSignature(type)}`)) : code(doubleQuotes(readableType(type))),
+        doc.default ?? "",
+        doc.summary,
+      ]);
+    }
+    if (group.title) lines.push(`**${group.title}**`, "");
+    lines.push(...table(methods === rows.length ? ["Method", "Signature", "Default", "Summary"] : ["Name", "Type", "Default", "Summary"], rows));
+  }
+  if (source.note) lines.unshift(source.note, "");
+  return lines;
+}
+
+interface TsxEntry {
+  name: string;
+  signatures: string[];
+  doc: Doc;
+  body: string[];
+  aliases: string[];
+  url: string;
+  value: boolean;
+}
+
+function tsxAdapterExports(): Array<{ name: string; file: string; typeOnly: boolean }> {
+  const out: Array<{ name: string; file: string; typeOnly: boolean }> = [];
+  for (const match of readSource("tsx/index.ts").matchAll(/export \{([^}]*)\} from "\.\/(?!vendor)([^"]+)";/g)) {
+    for (const raw of match[1].split(",")) {
+      const name = raw.trim().replace(/^type\s+/, "");
+      if (name) out.push({ name, file: `tsx/${match[2]}.ts`, typeOnly: raw.trim().startsWith("type ") });
     }
   }
-  return errors;
+  for (const match of readSource("tsx/types.ts").matchAll(/^export (?:type|interface) (\w+)/gm)) {
+    out.push({ name: match[1], file: "tsx/types.ts", typeOnly: true });
+  }
+  return out;
 }
 
-const driftErrors: string[] = [];
+function propsTable(src: string, open: number, owner: string): string[] {
+  const rows: string[][] = [];
+  for (const range of splitTopLevelRanges(src, open + 1, findMatchingBrace(src, open), new Set([";"]))) {
+    const start = skipLeadingTrivia(src, range.start, range.end, false);
+    const match = src.slice(start, range.end).trim().match(/^(?:readonly )?(\w+\??)\s*(?::\s*)?([\s\S]+)$/);
+    if (!match || match[1] === "constructor") continue;
+    const { summary } = tsDoc(src, start);
+    if (!summary) errors.push(`${owner}.${match[1]} has no doc comment`);
+    const { text, value } = splitDefault(summary);
+    rows.push([`\`${match[1]}\``, code(doubleQuotes(match[2])), value, text]);
+  }
+  return table(["Name", "Type", "Default", "Summary"], rows);
+}
+
+function tsxAdapterEntry(name: string, file: string, allowlist: ApiAllowlist): TsxEntry | null {
+  const src = readSource(file);
+  const matches = [...src.matchAll(new RegExp(`^export (function|class|interface|type|const) ${escapeRegExp(name)}(?![\\w$])`, "gm"))];
+  if (matches.length === 0) {
+    errors.push(`${file}: "${name}" not found`);
+    return null;
+  }
+  const [first] = matches;
+  const kind = first[1];
+  const start = first.index! + "export ".length;
+  const afterName = first.index! + first[0].length;
+  const entry: TsxEntry = { name, signatures: [], doc: tsDoc(src, first.index!), body: [], aliases: [], url: "", value: !["interface", "type"].includes(kind) };
+  if (!entry.doc.summary) errors.push(`TSX export "${name}" has no doc comment`);
+  if (kind === "function") {
+    const parsed = matches.map((match) => readFunctionSignature(src, match.index!, match.index! + match[0].length));
+    const overloads = parsed.filter((signature) => signature.isOverload);
+    entry.signatures = (overloads.length > 0 ? overloads : parsed).map((signature) => signature.signature);
+  } else if (kind === "class" || kind === "interface") {
+    const open = bodyOpen(src, afterName);
+    entry.signatures = [src.slice(start, open)];
+    if (kind === "class") {
+      const constructor = src.slice(open).match(/^ {2}(constructor\([^)]*\))/m);
+      if (constructor) entry.signatures.push(constructor[1].replace("constructor", `new ${name}`));
+    }
+    entry.body = propsTable(src, open, name);
+  } else if (kind === "const") {
+    const text = src.slice(start, statementEnd(src, start));
+    const open = text.indexOf("{");
+    if (open === -1) entry.signatures = [text];
+    else {
+      const rows: string[][] = [];
+      for (const range of splitTopLevelRanges(src, start + open + 1, start + text.lastIndexOf("}"), new Set([","]))) {
+        const at = skipLeadingTrivia(src, range.start, range.end, false);
+        const match = src.slice(at, range.end).trim().match(/^(\w+): ("[^"]+")$/);
+        if (match) rows.push([`\`${match[1]}\``, code(match[2]), tsDoc(src, at).summary]);
+      }
+      entry.signatures = [text.replace(/\/\*[\s\S]*?\*\//g, "")];
+      entry.body = table(["Key", "Value", "When it happens"], rows);
+    }
+  } else {
+    entry.signatures = [src.slice(start, statementEnd(src, start))];
+    const { end } = typeParams(src, afterName);
+    const bodyStart = end + src.slice(end).match(/^\s*=\s*/)![0].length;
+    if (src[bodyStart] === "{" && !/^\{\s*(?:-?readonly )?\[/.test(src.slice(bodyStart))) entry.body = propsTable(src, bodyStart, name);
+  }
+  const members = allowlist.tsx.adapterTypes[name];
+  if (members) entry.body = memberTables(members, name, "queryCore");
+  return entry;
+}
+
+function tsxUpstreamEntry(item: TsxItem): TsxEntry | null {
+  const declaration = dtsDeclaration(item.name, item.package);
+  if (!declaration) {
+    errors.push(`scripts/api-allowlist.json: "${item.name}" not found in tsx/vendor`);
+    return null;
+  }
+  const { src, kind, start, afterName } = declaration;
+  const from = start + src.slice(start).match(/^(?:export )?(?:declare )?/)![0].length;
+  let signatures: string[];
+  if (item.signature) signatures = [item.signature];
+  else if (kind === "class" || kind === "interface" || item.declarations) {
+    const whole = src.slice(from, statementEnd(src, from));
+    const header = kind !== "type" ? src.slice(from, bodyOpen(src, afterName)) : whole.includes("{") ? src.slice(from, typeParams(src, afterName).end) : whole;
+    signatures = [kind === "const" ? whole : header];
+    const constructor = kind === "class" && src.slice(afterName).match(/^ {2}(constructor\([^)]*\));/m);
+    if (constructor) signatures.push(constructor[1].replace("constructor", `new ${item.name}`));
+  } else signatures = [src.slice(from, statementEnd(src, from))];
+  return {
+    name: item.name,
+    signatures: signatures.map(doubleQuotes),
+    doc: { ...emptyDoc(), summary: item.summary },
+    body: item.declarations ? memberTables(item, item.name, item.package) : [],
+    aliases: [],
+    url: item.url,
+    value: ["class", "function", "const"].includes(kind),
+  };
+}
+
+function renderTsxEntry(entry: TsxEntry): string[] {
+  const { doc } = entry;
+  const lines = [`### \`${entry.name}\``, "", doc.summary, ""];
+  for (const detail of doc.details) lines.push(detail, "");
+  for (const alias of entry.aliases) lines.push(`\`${alias}\` is the same function under the name the guides use: ${code(`const ${alias} = ${entry.name}`)}.`, "");
+  const signatures = entry.signatures.map(code);
+  if (signatures.length === 1) lines.push(`**Signature:** ${signatures[0]}`, "");
+  else lines.push("**Signatures:**", "", ...signatures.map((signature) => `- ${signature}`), "");
+  if (doc.throws.length === 1) lines.push(`**Throws:** ${doc.throws[0]}`, "");
+  else if (doc.throws.length > 1) lines.push("**Throws:**", "", ...doc.throws.map((text) => `- ${text}`), "");
+  if (entry.name in TSX_EXAMPLE_FOR) lines.push(...exampleLines(TSX_EXAMPLES, TSX_EXAMPLE_FOR[entry.name]));
+  lines.push(...entry.body);
+  if (entry.url) lines.push(`Full details: [TanStack docs](${entry.url}).`, "");
+  return lines;
+}
+
+function renderTsxApi(allowlist: ApiAllowlist): string {
+  const entries = new Map<string, TsxEntry>();
+  for (const { name, file } of tsxAdapterExports()) {
+    const alias = readSource(file).match(new RegExp(`^export const ${escapeRegExp(name)} = (\\w+);`, "m"));
+    if (alias) entries.get(alias[1])!.aliases.push(name);
+    else {
+      const entry = tsxAdapterEntry(name, file, allowlist);
+      if (entry) entries.set(name, entry);
+    }
+  }
+  const upstream = new Set([
+    ...parseDtsExports("tsx/vendor/query-core/index.d.ts"),
+    ...parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts"),
+    ...[...readSource("tsx/index.ts").matchAll(/export \{([^}]*)\} from "\.\/vendor[^"]*";/g)].flatMap((match) =>
+      match[1].split(",").map((raw) => raw.trim().replace(/^type\s+/, "")),
+    ),
+  ]);
+  for (const item of allowlist.tsx.items) {
+    if (!upstream.has(item.name)) errors.push(`scripts/api-allowlist.json: "${item.name}" is not exported by tsx/index.ts`);
+    const entry = tsxUpstreamEntry(item);
+    if (entry) entries.set(item.name, entry);
+  }
+  checkSections("TSX", TSX_SECTIONS, [...entries.keys()]);
+
+  const version = JSON.parse(readSource("tsx/vendor/versions.json"))["@tanstack/query-core"] as string;
+  const lines = [
+    "---",
+    "title: TSX API",
+    "summary: Every hook, component, function, and type that TSX apps use from nsh-query.",
+    "kind: api",
+    "---",
+    "",
+    "Import every item on this page from `nsh-query`. For Rust, see the [Rust API](../rust/reference.md).",
+    "",
+    "The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions.",
+    "",
+    "Every hook takes options, or a function that returns options. Use a function when an option reads a signal or a prop, so the hook follows its changes.",
+    "",
+    "A `?` after a name means you can leave it out. In option tables, `Query` is the cached query, and `TError` is `Error` unless you change it.",
+    "",
+    ...indexTable(TSX_SECTIONS),
+  ];
+  for (const section of TSX_SECTIONS) {
+    lines.push(`## ${section.title}`, "");
+    if (section.intro) lines.push(section.intro, "");
+    const present = section.names.flatMap((name) => entries.get(name) ?? []);
+    const small = present.filter((entry) => !entry.value && entry.body.length === 0);
+    for (const entry of present) if (!small.includes(entry)) lines.push(...renderTsxEntry(entry));
+    if (small.length > 0) {
+      lines.push(
+        "Other types in this section:",
+        "",
+        ...table(
+          ["Type", "Signature", "Summary"],
+          small.map((entry) => [
+            `\`${entry.name}\``,
+            entry.signatures.map(code).join("<br>"),
+            entry.doc.summary + (entry.url ? ` [Read more](${entry.url}).` : ""),
+          ]),
+        ),
+      );
+    }
+  }
+  lines.push(
+    "## More from TanStack",
+    "",
+    `nsh-query includes TanStack Query ${version} and exports everything from it. This page covers the parts that most apps use. For the rest, read the TanStack pages.`,
+    "",
+    ...table(["Topic", "TanStack page"], allowlist.tsx.more.map((item) => [item.topic, `[${item.url.split("/").pop()}](${item.url})`])),
+  );
+  return `${lines.join("\n").trimEnd()}\n`;
+}
+
 const allowlist = loadAllowlist();
-const rustMd = renderRustApi(allowlist, driftErrors);
-const tsxMd = renderTsxApi(allowlist, driftErrors);
+const rustMd = renderRustApi(allowlist);
+const tsxMd = renderTsxApi(allowlist);
 
-if (driftErrors.length > 0) {
-  console.error(`API allowlist drift (${driftErrors.length} error(s)):`);
-  for (const err of driftErrors) console.error(`  - ${err}`);
-  process.exit(1);
-}
-
-const signatureErrors = [
-  ...validateSignatureCells(rustMd, "rust"),
-  ...validateSignatureCells(tsxMd, "tsx"),
-];
-if (signatureErrors.length > 0) {
-  console.error(`Signature validation failed (${signatureErrors.length} error(s)):`);
-  for (const err of signatureErrors) console.error(`  - ${err}`);
+if (errors.length > 0) {
+  console.error(`API reference problems (${errors.length}):`);
+  for (const error of errors) console.error(`  - ${error}`);
   process.exit(1);
 }
 

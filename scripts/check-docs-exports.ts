@@ -1,227 +1,232 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 const allowlistPath = join(root, "scripts/api-allowlist.json");
 
+interface AllowedItem {
+  name: string;
+  signature?: string;
+}
+
 interface ApiAllowlist {
-  rust?: Record<string, string[]>;
-  tsx?: {
-    queryCore?: string[];
-    persistCore?: string[];
-    asyncStoragePersister?: string[];
-  };
+  tsx: { items: AllowedItem[] };
+  rust: { items: AllowedItem[] };
 }
 
-interface DocFile {
-  file: string;
-  content: string;
+interface Entry {
+  summary: string;
+  signatures: string[];
+  rows: string[][];
 }
 
-interface CheckResult {
-  missing: string[];
-  locations: Record<string, string[]>;
+interface Export {
+  name: string;
+  runtime: boolean;
+  signature?: string;
+  source: boolean;
 }
 
-const UPSTREAM_RUST_MODULES = new Set(["gpui_query", "gpui_query_http"]);
-
-function loadAllowlist(): ApiAllowlist | null {
-  if (!existsSync(allowlistPath)) return null;
-  return JSON.parse(readFileSync(allowlistPath, "utf8")) as ApiAllowlist;
+function read(relPath: string): string {
+  return readFileSync(join(root, relPath), "utf8").replace(/\r\n/g, "\n");
 }
 
-function applyAllowlist(
-  names: string[],
-  allow: string[] | undefined,
-  label: string,
-  driftErrors: string[],
-): string[] {
-  if (!allow) return names;
-  const available = new Set(names);
-  for (const name of allow) {
-    if (!available.has(name)) {
-      driftErrors.push(`scripts/api-allowlist.json: "${name}" not found in ${label}`);
+function squash(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|\s)\/\/[^\n]*/g, "$1")
+    .replace(/\bcrate::(?:[a-z0-9_]+::)*/g, "")
+    .replace(/\bmut self\b/g, "self")
+    .replace(/'([^'"\n]*)'/g, (whole, inner: string) => (/^[\w-]+$/.test(inner) ? `"${inner}"` : whole))
+    .replace(/\s+/g, "")
+    .replace(/[,;]([)>}\]])/g, "$1")
+    .replace(/,\{/g, "{");
+}
+
+function codeSpans(text: string): string[] {
+  return [...text.matchAll(/(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g)].map((match) => match[2].trim().replace(/\\\|/g, "|"));
+}
+
+function cells(line: string): string[] {
+  return line.split(/(?<!\\)\|/).slice(1, -1).map((part) => part.trim());
+}
+
+function parseEntries(markdown: string): Map<string, Entry> {
+  const entries = new Map<string, Entry>();
+  let current: Entry | null = null;
+  let header: string[] = [];
+  let listing = false;
+  let fenced = false;
+  for (const line of markdown.split("\n")) {
+    if (line.startsWith("```")) fenced = !fenced;
+    if (fenced) continue;
+    const heading = line.match(/^### `([^`]+)`/);
+    if (heading) {
+      current = { summary: "", signatures: [], rows: [] };
+      entries.set(heading[1], current);
+      header = [];
+      listing = false;
+      continue;
+    }
+    if (line.startsWith("## ")) current = null;
+    if (line.startsWith("|")) {
+      const row = cells(line);
+      if (row.every((part) => /^-+$/.test(part))) continue;
+      if (header.length === 0) header = row;
+      else if (header[0] === "Type") {
+        entries.set(codeSpans(row[0])[0], { summary: row[2], signatures: row[1].split("<br>").flatMap(codeSpans), rows: [] });
+      } else current?.rows.push(row);
+      continue;
+    }
+    header = [];
+    if (!current || !line.trim()) continue;
+    const alias = line.match(/^`(\w+)` is the same function under/);
+    if (alias) {
+      entries.set(alias[1], { summary: line, signatures: codeSpans(line).slice(1), rows: [] });
+      continue;
+    }
+    if (line.startsWith("**Signature:**")) current.signatures.push(...codeSpans(line));
+    else if (line.startsWith("**Signatures:**")) listing = true;
+    else if (listing && line.startsWith("- ")) current.signatures.push(...codeSpans(line));
+    else {
+      listing = false;
+      if (!current.summary && current.signatures.length === 0 && !line.startsWith("**")) current.summary = line.trim();
     }
   }
-  const allowed = new Set(allow);
-  return names.filter((name) => allowed.has(name));
+  return entries;
 }
 
-function parseRustExports(allowlist: ApiAllowlist | null, driftErrors: string[]): string[] {
-  const source = readFileSync(join(root, "src/lib.rs"), "utf8");
-  const names = new Set<string>();
-  const moduleNames = new Map<string, string[]>();
-  for (const match of source.matchAll(
-    /pub\s+use\s+([a-z0-9_]+)::(?:\{([\s\S]*?)\}|([A-Za-z_][A-Za-z0-9_]*(?:\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?))\s*;/g,
-  )) {
-    const mod = match[1];
-    const items = moduleNames.get(mod) ?? [];
-    const rawList = match[2] ?? match[3] ?? "";
-    for (const raw of rawList.split(",")) {
-      const part = raw.trim();
-      if (!part) continue;
-      const aliased = part.split(/\s+as\s+/);
-      const name = (aliased[1] ?? aliased[0]).trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
-      items.push(name);
-    }
-    moduleNames.set(mod, items);
-  }
-  for (const [mod, items] of moduleNames) {
-    const filtered = UPSTREAM_RUST_MODULES.has(mod)
-      ? applyAllowlist(items, allowlist?.rust?.[mod], `rust.${mod}`, driftErrors)
-      : items;
-    for (const name of filtered) names.add(name);
-  }
-  return [...names].sort();
-}
-
-function parseDtsExports(relPath: string): string[] {
-  const source = readFileSync(join(root, relPath), "utf8");
-  const names = new Set<string>();
-  for (const match of source.matchAll(/export\s*\{([\s\S]*?)\}\s*;/g)) {
-    for (const raw of match[1].split(",")) {
-      const part = raw.trim().replace(/^type\s+/, "");
-      if (!part) continue;
-      const aliased = part.split(/\s+as\s+/);
-      const name = (aliased[1] ?? aliased[0]).trim();
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) names.add(name);
+function rustExports(allowlist: ApiAllowlist): Export[] {
+  const allowed = new Map(allowlist.rust.items.map((item) => [item.name, item]));
+  const out: Export[] = [];
+  for (const match of read("src/lib.rs").matchAll(/pub use (\w+)::(?:\{([^}]*)\}|(\w+));/g)) {
+    const own = existsSync(join(root, `src/${match[1]}.rs`));
+    for (const raw of (match[2] ?? match[3]).split(",")) {
+      const name = raw.trim().split(/\s+as\s+/).pop()!;
+      if (!name) continue;
+      if (!own && !allowed.has(name)) problems.push(`Rust: "${name}" is re-exported but is not in scripts/api-allowlist.json`);
+      out.push({ name, runtime: /^[a-z]/.test(name), source: own, signature: own ? undefined : allowed.get(name)?.signature });
     }
   }
-  return [...names].sort();
+  return out;
 }
 
-function parseTsxExports(allowlist: ApiAllowlist | null, driftErrors: string[]) {
-  const index = readFileSync(join(root, "tsx/index.ts"), "utf8");
-  const adapter = new Set<string>();
-  const asyncStoragePersister: string[] = [];
+function exportNames(list: string): Array<{ name: string; typeOnly: boolean }> {
+  return list
+    .split(",")
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((raw) => ({ name: raw.replace(/^type\s+/, "").split(/\s+as\s+/).pop()!, typeOnly: raw.startsWith("type ") }));
+}
 
-  for (const match of index.matchAll(/export\s*\{([\s\S]*?)\}\s*from\s*"([^"]+)"\s*;/g)) {
-    const from = match[2];
-    for (const raw of match[1].split(",")) {
-      const part = raw.trim().replace(/^type\s+/, "");
-      if (!part) continue;
-      const aliased = part.split(/\s+as\s+/);
-      const name = (aliased[1] ?? aliased[0]).trim();
-      if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) continue;
-      if (from.includes("vendor/query-async-storage-persister")) {
-        asyncStoragePersister.push(name);
-      } else {
-        adapter.add(name);
+function tsxExports(allowlist: ApiAllowlist): { listed: Export[]; linked: number } {
+  const index = read("tsx/index.ts");
+  const listed: Export[] = [];
+  const upstream = new Set<string>();
+  for (const match of index.matchAll(/export \{([^}]*)\} from "([^"]+)";/g)) {
+    for (const { name, typeOnly } of exportNames(match[1])) {
+      if (match[2].includes("/vendor/")) upstream.add(name);
+      else listed.push({ name, runtime: !typeOnly, source: true });
+    }
+  }
+  for (const match of read("tsx/types.ts").matchAll(/^export (?:type|interface) (\w+)/gm)) {
+    listed.push({ name: match[1], runtime: false, source: true });
+  }
+  for (const match of index.matchAll(/export \* from "\.\/(vendor\/[^"]+)\.js";/g)) {
+    for (const block of read(`tsx/${match[1]}.d.ts`).matchAll(/export \{([^}]*)\};/g)) {
+      for (const { name } of exportNames(block[1])) upstream.add(name);
+    }
+  }
+  const own = new Set(listed.map((entry) => entry.name));
+  for (const item of allowlist.tsx.items) {
+    if (!upstream.has(item.name)) problems.push(`TSX: scripts/api-allowlist.json lists "${item.name}", which tsx/index.ts does not export`);
+    else if (!own.has(item.name)) listed.push({ name: item.name, runtime: false, source: true, signature: item.signature });
+  }
+  return { listed, linked: [...upstream].filter((name) => !own.has(name)).length - allowlist.tsx.items.length };
+}
+
+function sourceText(dirs: string[], extension: string): string {
+  return dirs
+    .flatMap((dir) => readdirSync(join(root, dir)).filter((file) => file.endsWith(extension)).map((file) => squash(read(`${dir}/${file}`))))
+    .join("\n");
+}
+
+function isBalanced(signature: string): boolean {
+  const text = signature.replace(/[-=]>/g, "");
+  return ["()", "[]", "{}", "<>"].every(([open, close]) => text.split(open).length === text.split(close).length);
+}
+
+function isWhole(signature: string, source: string, hasRows: boolean): boolean {
+  const wanted = squash(signature);
+  const ends = /^(?:pub)?(?:struct|enum|trait|interface|class)/.test(wanted) ? "{;(" : hasRows && wanted.startsWith("type") ? "{;=" : "{;";
+  for (let at = source.indexOf(wanted); at !== -1; at = source.indexOf(wanted, at + 1)) {
+    const next = source[at + wanted.length];
+    if (next === undefined || next === "\n" || ends.includes(next)) return true;
+  }
+  return false;
+}
+
+function checkEntries(label: string, exports: Export[], entries: Map<string, Entry>, source: string): void {
+  for (const item of exports) {
+    const entry = entries.get(item.name);
+    const fail = (reason: string) => problems.push(`${label}: "${item.name}" ${reason}`);
+    if (!entry) {
+      fail("is not documented");
+      continue;
+    }
+    if (!/[a-z].*\.(?: \[[^\]]+\]\([^)]+\)\.)?$/i.test(entry.summary)) fail("has no summary sentence");
+    if (entry.signatures.length === 0) fail("has no signature");
+    for (const signature of entry.signatures) {
+      if (!isBalanced(signature) || /\.\.\.(?![\w[])|…/.test(signature)) fail(`has a shortened signature: ${signature}`);
+      else if (item.signature) {
+        if (squash(signature) !== squash(item.signature)) fail(`has a signature that differs from the allowlist: ${signature}`);
+      } else if (item.source && !signature.startsWith("new ") && !isWhole(signature, source, entry.rows.length > 0)) {
+        fail(`has a signature that is cut off or not in the source: ${signature}`);
       }
     }
+    for (const row of entry.rows) if (!row[row.length - 1]) fail(`has a row without a summary: ${row[0]}`);
   }
-
-  const typesSource = readFileSync(join(root, "tsx/types.ts"), "utf8");
-  for (const match of typesSource.matchAll(/export\s+(?:type|interface|class|const|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g)) {
-    adapter.add(match[1]);
-  }
-
-  return {
-    adapter: [...adapter].sort(),
-    queryCore: applyAllowlist(
-      parseDtsExports("tsx/vendor/query-core/index.d.ts"),
-      allowlist?.tsx?.queryCore,
-      "tsx.queryCore",
-      driftErrors,
-    ),
-    persistCore: applyAllowlist(
-      [...new Set(parseDtsExports("tsx/vendor/query-persist-client-core/index.d.ts"))].sort(),
-      allowlist?.tsx?.persistCore,
-      "tsx.persistCore",
-      driftErrors,
-    ),
-    asyncStoragePersister: applyAllowlist(
-      [...new Set(asyncStoragePersister)].sort(),
-      allowlist?.tsx?.asyncStoragePersister,
-      "tsx.asyncStoragePersister",
-      driftErrors,
-    ),
-  };
+  const known = new Set(exports.map((item) => item.name));
+  for (const name of entries.keys()) if (!known.has(name)) problems.push(`${label}: "${name}" is documented but is not exported or allowlisted`);
 }
 
-function readMarkdownDir(relDir: string): DocFile[] {
-  const dir = join(root, relDir);
-  if (!existsSync(dir)) return [];
-  const files: DocFile[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...readMarkdownDir(relative(root, full)));
-    } else if (entry.name.endsWith(".md")) {
-      files.push({
-        file: relative(root, full),
-        content: readFileSync(full, "utf8"),
-      });
-    }
-  }
-  return files;
-}
+const problems: string[] = [];
 
-function findDocumented(names: string[], docs: DocFile[]): CheckResult {
-  const missing: string[] = [];
-  const locations: Record<string, string[]> = {};
-  for (const name of names) {
-    const pattern = new RegExp(`\`(?:type\\s+)?${name.replace(/\$/g, "\\$")}(?:\\b|[^A-Za-z0-9_$])`);
-    const found = docs.filter((doc) => pattern.test(doc.content)).map((doc) => doc.file);
-    if (found.length === 0) {
-      missing.push(name);
-    } else {
-      locations[name] = found;
-    }
-  }
-  return { missing, locations };
-}
-
-const driftErrors: string[] = [];
-const allowlist = loadAllowlist();
-const rustExports = parseRustExports(allowlist, driftErrors);
-const tsxExports = parseTsxExports(allowlist, driftErrors);
-const rustDocs = readMarkdownDir("site-docs/api/rust");
-const tsxDocs = readMarkdownDir("site-docs/api/tsx");
-
-if (driftErrors.length > 0) {
-  console.error(`API allowlist drift (${driftErrors.length} error(s)):`);
-  for (const err of driftErrors) console.error(`  - ${err}`);
+if (!existsSync(allowlistPath)) {
+  console.error("Missing scripts/api-allowlist.json. The API reference needs it to pick the re-exported items it describes.");
   process.exit(1);
 }
 
+const allowlist = JSON.parse(readFileSync(allowlistPath, "utf8")) as ApiAllowlist;
+const rust = rustExports(allowlist);
+const tsx = tsxExports(allowlist);
+const rustPage = read("site-docs/api/rust/reference.md");
+const tsxPage = read("site-docs/api/tsx/reference.md");
+
+checkEntries("Rust", rust, parseEntries(rustPage), sourceText(["src"], ".rs"));
+checkEntries(
+  "TSX",
+  tsx.listed,
+  parseEntries(tsxPage),
+  sourceText(
+    ["tsx", "tsx/vendor/query-core", "tsx/vendor/query-persist-client-core", "tsx/vendor/query-async-storage-persister"],
+    ".ts",
+  ),
+);
+if (!tsxPage.includes("](https://tanstack.com/query/")) problems.push("TSX: the page does not link to the TanStack documentation");
+if (!rustPage.includes("](https://docs.rs/")) problems.push("Rust: the page does not link to docs.rs");
+
 if (process.argv.includes("--json")) {
-  console.log(
-    JSON.stringify(
-      {
-        rustExports,
-        tsxExports,
-        rust: findDocumented(rustExports, rustDocs),
-        tsxAdapter: findDocumented(tsxExports.adapter, tsxDocs),
-        tsxCore: findDocumented(tsxExports.queryCore, tsxDocs),
-        tsxPersist: findDocumented(tsxExports.persistCore, tsxDocs),
-        tsxAsync: findDocumented(tsxExports.asyncStoragePersister, tsxDocs),
-      },
-      null,
-      2,
-    ),
-  );
-  process.exit(0);
+  console.log(JSON.stringify({ rust, tsx: tsx.listed, tsxLinkedOnly: tsx.linked, problems }, null, 2));
+  process.exit(problems.length > 0 ? 1 : 0);
 }
 
-const checks: Array<[string, CheckResult, number]> = [
-  ["Rust (src/lib.rs)", findDocumented(rustExports, rustDocs), rustExports.length],
-  ["TSX adapter (tsx/)", findDocumented(tsxExports.adapter, tsxDocs), tsxExports.adapter.length],
-  ["TSX vendored @tanstack/query-core", findDocumented(tsxExports.queryCore, tsxDocs), tsxExports.queryCore.length],
-  ["TSX vendored @tanstack/query-persist-client-core", findDocumented(tsxExports.persistCore, tsxDocs), tsxExports.persistCore.length],
-  ["TSX vendored @tanstack/query-async-storage-persister", findDocumented(tsxExports.asyncStoragePersister, tsxDocs), tsxExports.asyncStoragePersister.length],
-];
-
-let failed = false;
-for (const [label, result, total] of checks) {
-  if (result.missing.length > 0) {
-    failed = true;
-    console.error(`MISSING ${result.missing.length}/${total} in ${label}:`);
-    for (const name of result.missing) console.error(`  - ${name}`);
-  } else {
-    console.log(`OK ${total}/${total} in ${label}`);
-  }
+if (problems.length > 0) {
+  console.error(`API reference check failed (${problems.length} problem(s)):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
 }
 
-if (failed) process.exit(1);
+console.log(`OK ${rust.length} Rust export(s) documented with a summary and a full signature`);
+console.log(`OK ${tsx.listed.length} TSX export(s) documented with a summary and a full signature`);
+console.log(`OK ${tsx.linked} more TanStack export(s) are covered by a link`);

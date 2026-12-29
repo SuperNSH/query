@@ -1,0 +1,1898 @@
+{
+  "tsx": {
+    "adapterTypes": {
+      "UseQueryOptions": {
+        "declarations": [
+          "QueryObserverOptions",
+          "QueryOptions"
+        ],
+        "substitute": {
+          "TQueryData": "TQueryFnData"
+        },
+        "hidden": [
+          "_defaulted",
+          "_type",
+          "_optimisticResults",
+          "behavior",
+          "queryHash",
+          "maxPages"
+        ],
+        "members": {
+          "queryKey": {
+            "summary": "The name of the data in the cache. Put every value that the request uses in it.",
+            "default": "required"
+          },
+          "queryFn": {
+            "summary": "Your function that loads the data. It must return data or throw an error. Pass `skipToken` to turn the query off.",
+            "default": "required, unless your default options set it"
+          },
+          "enabled": {
+            "summary": "Set it to `false` to stop the query from loading by itself.",
+            "default": "`true`"
+          },
+          "staleTime": {
+            "summary": "How long data stays fresh, in milliseconds. Fresh data is not loaded again by itself. `\"static\"` means always fresh, and `invalidateQueries` does not reload it either.",
+            "default": "`0`"
+          },
+          "gcTime": {
+            "summary": "How long unused data stays in memory, in milliseconds.",
+            "default": "`300000` (5 minutes)"
+          },
+          "retry": {
+            "summary": "How often a failed load is tried again. `true` means without end.",
+            "default": "`3`"
+          },
+          "retryDelay": {
+            "summary": "How long to wait before each retry, in milliseconds.",
+            "default": "1 second, then doubled each time, up to 30 seconds"
+          },
+          "retryOnMount": {
+            "summary": "Loads again when a screen opens on a query that failed.",
+            "default": "`true`"
+          },
+          "refetchInterval": {
+            "summary": "Loads again on a timer, in milliseconds.",
+            "default": "`false`, no timer"
+          },
+          "refetchIntervalInBackground": {
+            "summary": "Keeps that timer running while the app is in the background.",
+            "default": "`false`"
+          },
+          "refetchOnMount": {
+            "summary": "Loads stale data again when a screen opens. `\"always\"` also loads fresh data again.",
+            "default": "`true`"
+          },
+          "refetchOnWindowFocus": {
+            "summary": "Loads stale data again when the app returns from the background. `\"always\"` also loads fresh data again.",
+            "default": "`true`"
+          },
+          "refetchOnReconnect": {
+            "summary": "Loads stale data again when the device comes back online. `\"always\"` also loads fresh data again.",
+            "default": "`true`, or `false` when `networkMode` is `\"always\"`"
+          },
+          "networkMode": {
+            "summary": "What to do while the device is offline.",
+            "default": "`\"online\"`, which waits for a connection. With `persister`, `\"offlineFirst\"`"
+          },
+          "select": {
+            "summary": "Picks or changes the part of the data that your component gets. The cache keeps the full data.",
+            "default": "the full data"
+          },
+          "placeholderData": {
+            "summary": "Data to show while the first load runs. It is not cached.",
+            "default": "none"
+          },
+          "initialData": {
+            "summary": "Data to put in the cache before the first load.",
+            "default": "none"
+          },
+          "initialDataUpdatedAt": {
+            "summary": "When `initialData` was loaded, in Unix milliseconds.",
+            "default": "the current time"
+          },
+          "throwOnError": {
+            "summary": "Throws a load error to your nearest `ErrorBoundary`.",
+            "default": "`false`"
+          },
+          "structuralSharing": {
+            "summary": "Keeps the parts of the old data that did not change, so fewer views update.",
+            "default": "`true`"
+          },
+          "meta": {
+            "summary": "Your own values. `queryFn` can read them from its context.",
+            "default": "none"
+          },
+          "persister": {
+            "summary": "Saves and restores this one query. Most apps use `PersistQueryClientProvider` instead.",
+            "default": "none"
+          },
+          "queryKeyHashFn": {
+            "summary": "Turns the key into a string.",
+            "default": "`hashKey`"
+          },
+          "notifyOnChangeProps": {
+            "summary": "Limits which result fields cause an update. You rarely need it, because a view only updates for the fields it reads.",
+            "default": "every field"
+          },
+          "suspense": {
+            "summary": "Not supported. `true` throws `ERR_NSH_QUERY_NO_SUSPENSE`.",
+            "default": "`false`"
+          }
+        },
+        "types": {
+          "queryFn": "QueryFunction<TQueryFnData, TQueryKey> | typeof skipToken",
+          "persister": "QueryPersister<TQueryFnData, TQueryKey>"
+        }
+      },
+      "UseInfiniteQueryOptions": {
+        "declarations": [
+          "InfiniteQueryPageParamsOptions",
+          "InitialPageParam",
+          "QueryOptions"
+        ],
+        "hidden": [
+          "_defaulted",
+          "_type",
+          "_optimisticResults",
+          "behavior",
+          "queryHash",
+          "queryKey",
+          "queryFn",
+          "enabled",
+          "staleTime",
+          "gcTime",
+          "retry",
+          "retryDelay",
+          "retryOnMount",
+          "refetchInterval",
+          "refetchIntervalInBackground",
+          "refetchOnMount",
+          "refetchOnWindowFocus",
+          "refetchOnReconnect",
+          "networkMode",
+          "select",
+          "placeholderData",
+          "initialData",
+          "initialDataUpdatedAt",
+          "throwOnError",
+          "structuralSharing",
+          "meta",
+          "persister",
+          "queryKeyHashFn",
+          "notifyOnChangeProps",
+          "suspense"
+        ],
+        "members": {
+          "initialPageParam": {
+            "summary": "The value that your function gets as `pageParam` for the first page.",
+            "default": "required"
+          },
+          "getNextPageParam": {
+            "summary": "Returns the `pageParam` of the next page. Return `undefined` or `null` when there are no more pages.",
+            "default": "required"
+          },
+          "getPreviousPageParam": {
+            "summary": "Returns the `pageParam` of the page before the first one. You need it only for lists that also load backwards.",
+            "default": "none, so there is no previous page"
+          },
+          "maxPages": {
+            "summary": "Keeps at most this many pages. Loading one more drops a page from the other end.",
+            "default": "no limit"
+          }
+        },
+        "note": "It also takes every option of [`UseQueryOptions`](#usequeryoptions), with the same defaults."
+      },
+      "UseMutationOptions": {
+        "declarations": [
+          "MutationObserverOptions",
+          "MutationOptions"
+        ],
+        "hidden": [
+          "_defaulted"
+        ],
+        "members": {
+          "mutationFn": {
+            "summary": "Your function that sends the change. It must return data or throw an error.",
+            "default": "required, unless your default options set it"
+          },
+          "onMutate": {
+            "summary": "Runs before `mutationFn`. What it returns goes to the callbacks below as `onMutateResult`.",
+            "default": "none"
+          },
+          "onSuccess": {
+            "summary": "Runs after a success. The mutation stays pending until its promise ends.",
+            "default": "none"
+          },
+          "onError": {
+            "summary": "Runs after a failure, once all retries are used.",
+            "default": "none"
+          },
+          "onSettled": {
+            "summary": "Runs after a success or a failure.",
+            "default": "none"
+          },
+          "retry": {
+            "summary": "How often a failed call is tried again. `true` means without end.",
+            "default": "`0`"
+          },
+          "retryDelay": {
+            "summary": "How long to wait before each retry, in milliseconds.",
+            "default": "1 second, then doubled each time, up to 30 seconds"
+          },
+          "networkMode": {
+            "summary": "What to do while the device is offline.",
+            "default": "`\"online\"`, which waits for a connection"
+          },
+          "gcTime": {
+            "summary": "How long a finished mutation stays in memory after its screen closes, in milliseconds.",
+            "default": "`300000` (5 minutes)"
+          },
+          "mutationKey": {
+            "summary": "A name, so filters and `setMutationDefaults` can find the mutation.",
+            "default": "none"
+          },
+          "scope": {
+            "summary": "Mutations with the same `scope.id` run one after the other.",
+            "default": "none, so they run at the same time"
+          },
+          "throwOnError": {
+            "summary": "Throws the error to your nearest `ErrorBoundary`.",
+            "default": "`false`"
+          },
+          "meta": {
+            "summary": "Your own values. `mutationFn` can read them from its context.",
+            "default": "none"
+          }
+        }
+      },
+      "UseMutationResult": {
+        "declarations": [
+          "MutationObserverBaseResult",
+          "MutationState"
+        ],
+        "hidden": [],
+        "members": {
+          "mutate": {
+            "summary": "Starts the mutation and returns nothing. Pass callbacks for this one call as the second argument."
+          },
+          "mutateAsync": {
+            "summary": "Starts the mutation and returns a promise with its result. The promise rejects with your error."
+          },
+          "data": {
+            "summary": "The result of the last call, or `undefined`."
+          },
+          "error": {
+            "summary": "The error of the last call, or `null`."
+          },
+          "variables": {
+            "summary": "The input of the last call."
+          },
+          "status": {
+            "summary": "`\"idle\"`, `\"pending\"`, `\"success\"`, or `\"error\"`."
+          },
+          "isIdle": {
+            "summary": "`true` before the first call and after `reset`."
+          },
+          "isPending": {
+            "summary": "`true` while the call runs or waits."
+          },
+          "isSuccess": {
+            "summary": "`true` when the last call succeeded."
+          },
+          "isError": {
+            "summary": "`true` when the last call failed."
+          },
+          "isPaused": {
+            "summary": "`true` while it waits for a connection or for another mutation in its scope."
+          },
+          "submittedAt": {
+            "summary": "When the last call started, in Unix milliseconds."
+          },
+          "failureCount": {
+            "summary": "How many attempts of the last call failed."
+          },
+          "failureReason": {
+            "summary": "The error of the last failed attempt, also while a retry runs."
+          },
+          "context": {
+            "summary": "The value that `onMutate` returned."
+          },
+          "reset": {
+            "summary": "Clears the result and goes back to `\"idle\"`."
+          }
+        },
+        "types": {
+          "mutate": "UseMutateFunction<TData, TError, TVariables, TOnMutateResult>",
+          "mutateAsync": "MutateFunction<TData, TError, TVariables, TOnMutateResult>"
+        }
+      },
+      "StoragePersisterOptions": {
+        "package": "asyncStoragePersister",
+        "declarations": [
+          "CreateAsyncStoragePersisterOptions"
+        ],
+        "hidden": [
+          "storage"
+        ],
+        "members": {
+          "key": {
+            "summary": "The name of the saved entry in `Storage`.",
+            "default": "`\"nsh-query-client\"`"
+          },
+          "throttleTime": {
+            "summary": "Saves at most once in this many milliseconds.",
+            "default": "`1000`"
+          },
+          "serialize": {
+            "summary": "Turns the cache into text.",
+            "default": "`JSON.stringify`"
+          },
+          "deserialize": {
+            "summary": "Turns the text back into a cache.",
+            "default": "`JSON.parse`"
+          },
+          "retry": {
+            "summary": "Runs when a save fails. Return a smaller client to save again, for example with `removeOldestQuery`.",
+            "default": "none, so a failed save is dropped"
+          }
+        }
+      }
+    },
+    "items": [
+      {
+        "name": "QueryFunctionContext",
+        "package": "queryCore",
+        "summary": "What your `queryFn` receives.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-functions",
+        "members": {
+          "queryKey": {
+            "summary": "The key being loaded."
+          },
+          "signal": {
+            "summary": "Tells you when the request was cancelled. Pass it to `fetch`."
+          },
+          "meta": {
+            "summary": "The `meta` value from your options."
+          },
+          "client": {
+            "summary": "The client that runs this load."
+          },
+          "pageParam": {
+            "summary": "Which page to load. Only infinite queries set it."
+          },
+          "direction": {
+            "summary": "`\"forward\"` or `\"backward\"`. Only infinite queries set it."
+          }
+        },
+        "declarations": [
+          "QueryFunctionContext"
+        ],
+        "last": true
+      },
+      {
+        "name": "QueryObserverResult",
+        "package": "queryCore",
+        "summary": "What `useQuery` returns.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery",
+        "declarations": [
+          "QueryObserverBaseResult"
+        ],
+        "members": {
+          "data": {
+            "summary": "The loaded data, or `undefined` before the first load."
+          },
+          "error": {
+            "summary": "The error of the last failed load, or `null`."
+          },
+          "status": {
+            "summary": "Whether there is data: `\"pending\"`, `\"error\"`, or `\"success\"`."
+          },
+          "fetchStatus": {
+            "summary": "Whether a request is running: `\"fetching\"`, `\"paused\"`, or `\"idle\"`."
+          },
+          "isPending": {
+            "summary": "`true` while there is no data and no error."
+          },
+          "isSuccess": {
+            "summary": "`true` when there is data to show."
+          },
+          "isError": {
+            "summary": "`true` after a load failed and all retries are used."
+          },
+          "isFetching": {
+            "summary": "`true` while a request runs, also in the background."
+          },
+          "isLoading": {
+            "summary": "`true` while the first load runs."
+          },
+          "isRefetching": {
+            "summary": "`true` while a reload runs and there is already data or an error."
+          },
+          "isPaused": {
+            "summary": "`true` while a request waits for a connection."
+          },
+          "isStale": {
+            "summary": "`true` when the data is missing or out of date."
+          },
+          "isPlaceholderData": {
+            "summary": "`true` while `data` is a placeholder."
+          },
+          "isLoadingError": {
+            "summary": "`true` when the first load failed."
+          },
+          "isRefetchError": {
+            "summary": "`true` when a reload failed and older data is still there."
+          },
+          "isFetched": {
+            "summary": "`true` after the first load ended, with data or with an error."
+          },
+          "isFetchedAfterMount": {
+            "summary": "`true` after a load ended since this component opened."
+          },
+          "isEnabled": {
+            "summary": "`true` when the query is allowed to load by itself."
+          },
+          "isInitialLoading": {
+            "summary": "The old name of `isLoading`."
+          },
+          "dataUpdatedAt": {
+            "summary": "When the data last loaded, in Unix milliseconds. `0` before the first load."
+          },
+          "errorUpdatedAt": {
+            "summary": "When the last load failed, in Unix milliseconds. `0` when it never failed."
+          },
+          "errorUpdateCount": {
+            "summary": "How many loads failed."
+          },
+          "failureCount": {
+            "summary": "How many attempts of the current load failed. It goes back to `0` after a success."
+          },
+          "failureReason": {
+            "summary": "The error of the last failed attempt, also while a retry runs."
+          },
+          "refetch": {
+            "summary": "Loads the data again, even when it is fresh."
+          }
+        }
+      },
+      {
+        "name": "skipToken",
+        "package": "queryCore",
+        "summary": "Pass it as `queryFn` to turn a query off while a value is missing.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/disabling-queries"
+      },
+      {
+        "name": "keepPreviousData",
+        "package": "queryCore",
+        "summary": "Pass it as `placeholderData` to show the data of the last key while a new key loads.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/paginated-queries"
+      },
+      {
+        "name": "QueryKey",
+        "package": "queryCore",
+        "summary": "The type of a query key: an array of values.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys",
+        "signature": "type QueryKey = ReadonlyArray<unknown>"
+      },
+      {
+        "name": "QueryFunction",
+        "package": "queryCore",
+        "summary": "The type of `queryFn`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-functions"
+      },
+      {
+        "name": "StaleTime",
+        "package": "queryCore",
+        "summary": "The type of `staleTime`: milliseconds, or `\"static\"` for data that never gets old.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery"
+      },
+      {
+        "name": "NetworkMode",
+        "package": "queryCore",
+        "summary": "What to do offline. `\"online\"` waits, `\"always\"` ignores the connection, and `\"offlineFirst\"` tries once and then waits.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/network-mode"
+      },
+      {
+        "name": "QueryStatus",
+        "package": "queryCore",
+        "summary": "The type of `status` on a query.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery"
+      },
+      {
+        "name": "FetchStatus",
+        "package": "queryCore",
+        "summary": "The type of `fetchStatus` on a query.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery"
+      },
+      {
+        "name": "InfiniteData",
+        "package": "queryCore",
+        "summary": "The type of `data` in an infinite query.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useInfiniteQuery",
+        "declarations": [
+          "InfiniteData"
+        ],
+        "members": {
+          "pages": {
+            "summary": "Every loaded page, in order."
+          },
+          "pageParams": {
+            "summary": "The `pageParam` that loaded each page."
+          }
+        }
+      },
+      {
+        "name": "InfiniteQueryObserverResult",
+        "package": "queryCore",
+        "summary": "What `useInfiniteQuery` returns. It also has every field of `QueryObserverResult`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useInfiniteQuery",
+        "declarations": [
+          "InfiniteQueryObserverBaseResult"
+        ],
+        "members": {
+          "fetchNextPage": {
+            "summary": "Loads the next page."
+          },
+          "fetchPreviousPage": {
+            "summary": "Loads the previous page."
+          },
+          "hasNextPage": {
+            "summary": "`true` when there is a next page."
+          },
+          "hasPreviousPage": {
+            "summary": "`true` when there is a previous page."
+          },
+          "isFetchingNextPage": {
+            "summary": "`true` while the next page loads."
+          },
+          "isFetchingPreviousPage": {
+            "summary": "`true` while the previous page loads."
+          },
+          "isFetchNextPageError": {
+            "summary": "`true` when the next page failed to load."
+          },
+          "isFetchPreviousPageError": {
+            "summary": "`true` when the previous page failed to load."
+          }
+        }
+      },
+      {
+        "name": "MutateOptions",
+        "package": "queryCore",
+        "summary": "Callbacks for one call, as the second argument of `mutate`. They run only if this is still the latest call and the screen is still open.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useMutation",
+        "declarations": [
+          "MutateOptions"
+        ],
+        "members": {
+          "onSuccess": {
+            "summary": "Runs after this call succeeds.",
+            "default": "none"
+          },
+          "onError": {
+            "summary": "Runs after this call fails.",
+            "default": "none"
+          },
+          "onSettled": {
+            "summary": "Runs after this call succeeds or fails.",
+            "default": "none"
+          }
+        }
+      },
+      {
+        "name": "MutationFunctionContext",
+        "package": "queryCore",
+        "summary": "The second argument of `mutationFn`, and the last one of every callback.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useMutation",
+        "declarations": [
+          "MutationFunctionContext"
+        ],
+        "members": {
+          "client": {
+            "summary": "The client that runs the mutation."
+          },
+          "meta": {
+            "summary": "The `meta` value from your options."
+          },
+          "mutationKey": {
+            "summary": "The key from your options."
+          }
+        }
+      },
+      {
+        "name": "MutationStatus",
+        "package": "queryCore",
+        "summary": "The type of `status` on a mutation.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useMutation"
+      },
+      {
+        "name": "QueryClientConfig",
+        "package": "queryCore",
+        "summary": "What you pass to `new QueryClient()`. Every field is optional.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "QueryClientConfig"
+        ],
+        "members": {
+          "defaultOptions": {
+            "summary": "Default options for all queries and mutations.",
+            "default": "none"
+          },
+          "queryCache": {
+            "summary": "Your own `QueryCache`, for app-wide callbacks.",
+            "default": "a new `QueryCache`"
+          },
+          "mutationCache": {
+            "summary": "Your own `MutationCache`, for app-wide callbacks.",
+            "default": "a new `MutationCache`"
+          }
+        }
+      },
+      {
+        "name": "DefaultOptions",
+        "package": "queryCore",
+        "summary": "The type of `defaultOptions`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "DefaultOptions"
+        ],
+        "members": {
+          "queries": {
+            "summary": "Defaults for every query.",
+            "default": "none"
+          },
+          "mutations": {
+            "summary": "Defaults for every mutation.",
+            "default": "none"
+          },
+          "dehydrate": {
+            "summary": "Defaults for `dehydrate`.",
+            "default": "none"
+          },
+          "hydrate": {
+            "summary": "Defaults for `hydrate`.",
+            "default": "none"
+          }
+        }
+      },
+      {
+        "name": "QueryClient",
+        "package": "queryCore",
+        "summary": "Holds the cache. Create one for your app and use it to read and change cached data.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "QueryClient"
+        ],
+        "example": "query-client",
+        "hidden": [
+          "defaultQueryOptions",
+          "defaultMutationOptions"
+        ],
+        "groups": [
+          {
+            "title": "Read and write data",
+            "members": {
+              "getQueryData": {
+                "summary": "Returns the cached data of one query, or `undefined`. It never loads."
+              },
+              "setQueryData": {
+                "summary": "Writes the data of one query. Pass a value, or a function that gets the old data. Return `undefined` to change nothing."
+              },
+              "getQueriesData": {
+                "summary": "Returns the key and data of every matching query."
+              },
+              "setQueriesData": {
+                "summary": "Changes the data of every matching query that is already cached."
+              },
+              "getQueryState": {
+                "summary": "Returns the state of one query, such as `dataUpdatedAt`, or `undefined`."
+              }
+            }
+          },
+          {
+            "title": "Reload and remove data",
+            "members": {
+              "invalidateQueries": {
+                "summary": "Marks matching queries as out of date. Queries on screen load again."
+              },
+              "refetchQueries": {
+                "summary": "Loads matching queries again, even when their data is fresh. It skips disabled queries and queries with `staleTime: \"static\"`."
+              },
+              "cancelQueries": {
+                "summary": "Cancels running loads. Call it before you write data that a running load could replace."
+              },
+              "resetQueries": {
+                "summary": "Puts matching queries back to their first state. Queries on screen load again."
+              },
+              "removeQueries": {
+                "summary": "Removes matching queries from the cache."
+              },
+              "clear": {
+                "summary": "Empties the cache: all queries and all mutations."
+              }
+            }
+          },
+          {
+            "title": "Load data outside a component",
+            "members": {
+              "query": {
+                "summary": "Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default."
+              },
+              "infiniteQuery": {
+                "summary": "The same as `query`, for an infinite query."
+              },
+              "fetchQuery": {
+                "summary": "The older name of `query`. TanStack marks it as deprecated."
+              },
+              "prefetchQuery": {
+                "summary": "Loads data into the cache and ignores errors. Deprecated: call `query` instead."
+              },
+              "ensureQueryData": {
+                "summary": "Returns cached data even when it is stale. Deprecated: call `query` with `staleTime: \"static\"` instead."
+              },
+              "fetchInfiniteQuery": {
+                "summary": "The older name of `infiniteQuery`. TanStack marks it as deprecated."
+              },
+              "prefetchInfiniteQuery": {
+                "summary": "Loads pages into the cache and ignores errors. Deprecated: call `infiniteQuery` instead."
+              },
+              "ensureInfiniteQueryData": {
+                "summary": "Returns cached pages even when they are stale. Deprecated: call `infiniteQuery` with `staleTime: \"static\"` instead."
+              }
+            }
+          },
+          {
+            "title": "Set defaults",
+            "members": {
+              "setDefaultOptions": {
+                "summary": "Sets the options that every query and mutation starts from."
+              },
+              "getDefaultOptions": {
+                "summary": "Returns those options."
+              },
+              "setQueryDefaults": {
+                "summary": "Sets default options for every query whose key starts with `queryKey`."
+              },
+              "getQueryDefaults": {
+                "summary": "Returns the defaults that apply to a key."
+              },
+              "setMutationDefaults": {
+                "summary": "Sets default options for every mutation whose key starts with `mutationKey`."
+              },
+              "getMutationDefaults": {
+                "summary": "Returns the defaults that apply to a key."
+              }
+            }
+          },
+          {
+            "title": "Other",
+            "members": {
+              "isFetching": {
+                "summary": "Returns the number of matching queries loading right now."
+              },
+              "isMutating": {
+                "summary": "Returns the number of matching mutations running right now."
+              },
+              "resumePausedMutations": {
+                "summary": "Continues mutations that were paused offline. It does nothing while the device is still offline."
+              },
+              "getQueryCache": {
+                "summary": "Returns the `QueryCache`."
+              },
+              "getMutationCache": {
+                "summary": "Returns the `MutationCache`."
+              },
+              "mount": {
+                "summary": "Starts reacting to focus and connection changes. `QueryClientProvider` calls it for you."
+              },
+              "unmount": {
+                "summary": "Stops reacting to them. `QueryClientProvider` calls it for you."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "QueryFilters",
+        "package": "queryCore",
+        "summary": "Picks queries for methods such as `invalidateQueries`. A query must match every field you set.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/filters",
+        "declarations": [
+          "QueryFilters"
+        ],
+        "members": {
+          "queryKey": {
+            "summary": "Matches keys that start with this key.",
+            "default": "any key"
+          },
+          "exact": {
+            "summary": "Set it to `true` to match only the exact key.",
+            "default": "`false`"
+          },
+          "type": {
+            "summary": "`\"active\"` matches queries that a mounted hook uses. `\"inactive\"` matches the others.",
+            "default": "`\"all\"`"
+          },
+          "stale": {
+            "summary": "Matches only stale (`true`) or only fresh (`false`) queries.",
+            "default": "both"
+          },
+          "fetchStatus": {
+            "summary": "Matches `\"fetching\"`, `\"paused\"`, or `\"idle\"` queries.",
+            "default": "any"
+          },
+          "predicate": {
+            "summary": "Your own check. Return `true` to match.",
+            "default": "none"
+          }
+        },
+        "types": {
+          "queryKey": "TQueryKey"
+        }
+      },
+      {
+        "name": "InvalidateQueryFilters",
+        "package": "queryCore",
+        "summary": "`QueryFilters` with one more field, for `invalidateQueries`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/filters",
+        "declarations": [
+          "InvalidateQueryFilters"
+        ],
+        "members": {
+          "refetchType": {
+            "summary": "Which matching queries load again. `\"none\"` only marks them as out of date.",
+            "default": "`\"active\"`"
+          }
+        }
+      },
+      {
+        "name": "MutationFilters",
+        "package": "queryCore",
+        "summary": "Picks mutations by key and status. A mutation must match every field you set.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/filters",
+        "declarations": [
+          "MutationFilters"
+        ],
+        "members": {
+          "mutationKey": {
+            "summary": "Matches keys that start with this key.",
+            "default": "any key"
+          },
+          "exact": {
+            "summary": "Set it to `true` to match only the exact key.",
+            "default": "`false`"
+          },
+          "status": {
+            "summary": "Matches one status.",
+            "default": "any"
+          },
+          "predicate": {
+            "summary": "Your own check. Return `true` to match.",
+            "default": "none"
+          }
+        }
+      },
+      {
+        "name": "RefetchOptions",
+        "package": "queryCore",
+        "summary": "The options of `refetch`, `refetchQueries`, and `invalidateQueries`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "RefetchOptions",
+          "ResultOptions"
+        ],
+        "members": {
+          "cancelRefetch": {
+            "summary": "Cancels a load that already runs and starts a new one.",
+            "default": "`true`"
+          },
+          "throwOnError": {
+            "summary": "Makes the returned promise reject when a load fails.",
+            "default": "`false`"
+          }
+        }
+      },
+      {
+        "name": "CancelOptions",
+        "package": "queryCore",
+        "summary": "The options of `cancelQueries`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation",
+        "declarations": [
+          "CancelOptions"
+        ],
+        "members": {
+          "revert": {
+            "summary": "Puts the query back to its state before the load.",
+            "default": "`true`"
+          },
+          "silent": {
+            "summary": "Does not report the cancel as an error.",
+            "default": "`false`"
+          }
+        }
+      },
+      {
+        "name": "SetDataOptions",
+        "package": "queryCore",
+        "summary": "The options of `setQueryData` and `setQueriesData`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "SetDataOptions"
+        ],
+        "members": {
+          "updatedAt": {
+            "summary": "When the data was loaded, in Unix milliseconds.",
+            "default": "the current time"
+          }
+        }
+      },
+      {
+        "name": "QueryState",
+        "package": "queryCore",
+        "summary": "What `getQueryState` returns.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient",
+        "declarations": [
+          "QueryState"
+        ],
+        "hidden": [
+          "fetchMeta"
+        ],
+        "members": {
+          "data": {
+            "summary": "The cached data."
+          },
+          "error": {
+            "summary": "The error of the last failed load, or `null`."
+          },
+          "status": {
+            "summary": "Whether there is data."
+          },
+          "fetchStatus": {
+            "summary": "Whether a request is running."
+          },
+          "dataUpdatedAt": {
+            "summary": "When the data last loaded, in Unix milliseconds."
+          },
+          "dataUpdateCount": {
+            "summary": "How many times data was written."
+          },
+          "errorUpdatedAt": {
+            "summary": "When it last failed, in Unix milliseconds."
+          },
+          "errorUpdateCount": {
+            "summary": "How many loads failed."
+          },
+          "fetchFailureCount": {
+            "summary": "How many attempts of the current load failed."
+          },
+          "fetchFailureReason": {
+            "summary": "The error of the last failed attempt."
+          },
+          "isInvalidated": {
+            "summary": "Whether `invalidateQueries` marked it as out of date."
+          }
+        }
+      },
+      {
+        "name": "QueryCache",
+        "package": "queryCore",
+        "summary": "The list of cached queries. Pass `onSuccess`, `onError`, or `onSettled` to its constructor to react to every query.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryCache",
+        "declarations": [
+          "QueryCache",
+          "Subscribable"
+        ],
+        "hidden": [
+          "config",
+          "build",
+          "add",
+          "remove",
+          "notify",
+          "onFocus",
+          "onOnline",
+          "get",
+          "hasListeners"
+        ],
+        "groups": [
+          {
+            "title": "",
+            "members": {
+              "find": {
+                "summary": "Returns the query with exactly this key."
+              },
+              "findAll": {
+                "summary": "Returns every matching query."
+              },
+              "getAll": {
+                "summary": "Returns every cached query."
+              },
+              "subscribe": {
+                "summary": "Runs your function on each cache change. Call the returned function to stop."
+              },
+              "clear": {
+                "summary": "Removes every query."
+              }
+            }
+          }
+        ],
+        "substitute": {
+          "TListener": "(event: QueryCacheNotifyEvent) => void"
+        }
+      },
+      {
+        "name": "MutationCache",
+        "package": "queryCore",
+        "summary": "The list of tracked mutations. Pass `onMutate`, `onSuccess`, `onError`, or `onSettled` to its constructor to react to every mutation.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/MutationCache",
+        "declarations": [
+          "MutationCache",
+          "Subscribable"
+        ],
+        "hidden": [
+          "config",
+          "build",
+          "add",
+          "remove",
+          "notify",
+          "canRun",
+          "runNext",
+          "resumePausedMutations",
+          "hasListeners"
+        ],
+        "groups": [
+          {
+            "title": "",
+            "members": {
+              "find": {
+                "summary": "Returns the first mutation with exactly this key."
+              },
+              "findAll": {
+                "summary": "Returns every matching mutation."
+              },
+              "getAll": {
+                "summary": "Returns every tracked mutation."
+              },
+              "subscribe": {
+                "summary": "Runs your function on each cache change. Call the returned function to stop."
+              },
+              "clear": {
+                "summary": "Removes every mutation."
+              }
+            }
+          }
+        ],
+        "substitute": {
+          "TListener": "(event: MutationCacheNotifyEvent) => void"
+        }
+      },
+      {
+        "name": "MutationState",
+        "package": "queryCore",
+        "summary": "What `useMutationState` returns for each mutation when you pass no `select`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useMutation",
+        "declarations": [
+          "MutationState"
+        ],
+        "members": {
+          "data": {
+            "summary": "The result of the last call, or `undefined`."
+          },
+          "error": {
+            "summary": "The error of the last call, or `null`."
+          },
+          "variables": {
+            "summary": "The input of the last call."
+          },
+          "status": {
+            "summary": "`\"idle\"`, `\"pending\"`, `\"success\"`, or `\"error\"`."
+          },
+          "isPaused": {
+            "summary": "`true` while it waits for a connection or for another mutation in its scope."
+          },
+          "submittedAt": {
+            "summary": "When the last call started, in Unix milliseconds."
+          },
+          "failureCount": {
+            "summary": "How many attempts of the last call failed."
+          },
+          "failureReason": {
+            "summary": "The error of the last failed attempt, also while a retry runs."
+          },
+          "context": {
+            "summary": "The value that `onMutate` returned."
+          }
+        }
+      },
+      {
+        "name": "CancelledError",
+        "package": "queryCore",
+        "summary": "The error of a load that was cancelled.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation",
+        "declarations": [
+          "CancelledError"
+        ],
+        "members": {
+          "revert": {
+            "summary": "Whether the query went back to its earlier state."
+          },
+          "silent": {
+            "summary": "Whether the cancel was silent."
+          }
+        }
+      },
+      {
+        "name": "isCancelledError",
+        "package": "queryCore",
+        "summary": "Returns `true` when an error is a `CancelledError`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation"
+      },
+      {
+        "name": "onlineManager",
+        "package": "queryCore",
+        "summary": "Holds whether the device is online. Queries pause while it says offline.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/interfaces/OnlineManager",
+        "declarations": [
+          "OnlineManager",
+          "Subscribable"
+        ],
+        "hidden": [
+          "hasListeners"
+        ],
+        "groups": [
+          {
+            "title": "",
+            "members": {
+              "setOnline": {
+                "summary": "Tells nsh-query about a connection change."
+              },
+              "isOnline": {
+                "summary": "Returns the last value. It starts as `true`."
+              },
+              "setEventListener": {
+                "summary": "Connects your own source of connection changes."
+              },
+              "subscribe": {
+                "summary": "Runs your function on each change. Call the returned function to stop."
+              }
+            }
+          }
+        ],
+        "substitute": {
+          "TListener": "(online: boolean) => void",
+          "SetupFn": "(setOnline: (online: boolean) => void) => (() => void) | undefined"
+        }
+      },
+      {
+        "name": "focusManager",
+        "package": "queryCore",
+        "summary": "Holds whether the app is in the foreground. `QueryClientProvider` connects it to the app state for you.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/interfaces/FocusManager",
+        "declarations": [
+          "FocusManager",
+          "Subscribable"
+        ],
+        "hidden": [
+          "hasListeners"
+        ],
+        "groups": [
+          {
+            "title": "",
+            "members": {
+              "setFocused": {
+                "summary": "Sets the state yourself. Pass `undefined` to go back to automatic."
+              },
+              "isFocused": {
+                "summary": "Returns `true` while the app is in the foreground."
+              },
+              "onFocus": {
+                "summary": "Tells every listener the current state."
+              },
+              "setEventListener": {
+                "summary": "Connects your own source of focus changes."
+              },
+              "subscribe": {
+                "summary": "Runs your function on each change. Call the returned function to stop."
+              }
+            }
+          }
+        ],
+        "substitute": {
+          "TListener": "(focused: boolean) => void",
+          "SetupFn": "(setFocused: (focused?: boolean) => void) => (() => void) | undefined"
+        }
+      },
+      {
+        "name": "environmentManager",
+        "package": "queryCore",
+        "summary": "Says whether the code runs on a server. nsh-query sets it to `false` for you.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager"
+      },
+      {
+        "name": "isServer",
+        "package": "queryCore",
+        "summary": "Returns `false` in a Native Shell app.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager"
+      },
+      {
+        "name": "PersistQueryClientOptions",
+        "package": "persistCore",
+        "summary": "The type of `persistOptions`. `PersistQueryClientProvider` sets `queryClient` for you.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient",
+        "declarations": [
+          "PersistedQueryClientRestoreOptions",
+          "PersistedQueryClientSaveOptions",
+          "PersistQueryClientRootOptions"
+        ],
+        "hidden": [
+          "queryClient"
+        ],
+        "members": {
+          "persister": {
+            "summary": "Where to save the cache. Use `createStoragePersister`.",
+            "default": "required"
+          },
+          "maxAge": {
+            "summary": "How old saved data can be, in milliseconds. Older data is dropped. Set `gcTime` to at least this value.",
+            "default": "`86400000` (24 hours)"
+          },
+          "buster": {
+            "summary": "A version text. Change it to drop all data saved before.",
+            "default": "`\"\"`"
+          },
+          "dehydrateOptions": {
+            "summary": "What to save. See `DehydrateOptions`.",
+            "default": "loaded queries and paused mutations"
+          },
+          "hydrateOptions": {
+            "summary": "Settings for the restored data. See `HydrateOptions`.",
+            "default": "none"
+          }
+        }
+      },
+      {
+        "name": "dehydrate",
+        "package": "queryCore",
+        "summary": "Copies the cache into a plain object that you can save.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/ssr"
+      },
+      {
+        "name": "hydrate",
+        "package": "queryCore",
+        "summary": "Puts a copy made by `dehydrate` into a client. It keeps newer data that is already cached.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/ssr"
+      },
+      {
+        "name": "DehydrateOptions",
+        "package": "queryCore",
+        "summary": "What `dehydrate` copies.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/ssr",
+        "declarations": [
+          "DehydrateOptions"
+        ],
+        "members": {
+          "shouldDehydrateQuery": {
+            "summary": "Return `true` for each query to copy.",
+            "default": "queries with `status: \"success\"`"
+          },
+          "shouldDehydrateMutation": {
+            "summary": "Return `true` for each mutation to copy.",
+            "default": "paused mutations"
+          },
+          "serializeData": {
+            "summary": "Changes the data before it is copied.",
+            "default": "no change"
+          },
+          "shouldRedactErrors": {
+            "summary": "Return `true` to hide the error of a pending query that is copied.",
+            "default": "`true`"
+          }
+        }
+      },
+      {
+        "name": "HydrateOptions",
+        "package": "queryCore",
+        "summary": "Settings for the data that `hydrate` loads.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/ssr",
+        "declarations": [
+          "HydrateOptions"
+        ],
+        "members": {
+          "defaultOptions": {
+            "summary": "Options for loaded queries and mutations, and a `deserializeData` function that changes the data back.",
+            "default": "none"
+          }
+        }
+      },
+      {
+        "name": "DehydratedState",
+        "package": "queryCore",
+        "summary": "What `dehydrate` returns.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/guides/ssr",
+        "declarations": [
+          "DehydratedState"
+        ],
+        "members": {
+          "queries": {
+            "summary": "The copied queries."
+          },
+          "mutations": {
+            "summary": "The copied mutations."
+          }
+        }
+      },
+      {
+        "name": "Persister",
+        "package": "persistCore",
+        "summary": "Three functions that save, load, and delete the cache. Write your own to save somewhere else.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient",
+        "declarations": [
+          "Persister"
+        ],
+        "members": {
+          "persistClient": {
+            "summary": "Saves the cache."
+          },
+          "restoreClient": {
+            "summary": "Returns the saved cache, or `undefined`."
+          },
+          "removeClient": {
+            "summary": "Deletes the saved cache."
+          }
+        }
+      },
+      {
+        "name": "PersistedClient",
+        "package": "persistCore",
+        "summary": "What a persister saves.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient",
+        "declarations": [
+          "PersistedClient"
+        ],
+        "members": {
+          "timestamp": {
+            "summary": "When it was saved, in Unix milliseconds."
+          },
+          "buster": {
+            "summary": "The `buster` it was saved with."
+          },
+          "clientState": {
+            "summary": "The copied cache."
+          }
+        }
+      },
+      {
+        "name": "removeOldestQuery",
+        "package": "persistCore",
+        "summary": "Pass it as `retry` to `createStoragePersister`. When a save fails, it drops the oldest query and tries again.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister"
+      },
+      {
+        "name": "AsyncPersistRetryer",
+        "package": "asyncStoragePersister",
+        "summary": "The type of `retry` in `StoragePersisterOptions`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister"
+      },
+      {
+        "name": "createAsyncStoragePersister",
+        "package": "asyncStoragePersister",
+        "summary": "Creates a persister for any storage. `createStoragePersister` calls it with Native Shell `Storage`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/createAsyncStoragePersister"
+      }
+    ],
+    "more": [
+      {
+        "topic": "Observers, which watch a query outside a component",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryObserver"
+      },
+      {
+        "topic": "Watching an infinite query outside a component",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/InfiniteQueryObserver"
+      },
+      {
+        "topic": "Watching several queries outside a component",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueriesObserver"
+      },
+      {
+        "topic": "Streaming a response into a query",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/experimental_streamedQuery"
+      },
+      {
+        "topic": "Grouping updates with `notifyManager`",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/notifyManager"
+      },
+      {
+        "topic": "Your own timers with `timeoutManager`",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/interfaces/TimeoutManager"
+      },
+      {
+        "topic": "Saving a client by hand with `persistQueryClient`",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/persistQueryClient"
+      },
+      {
+        "topic": "Saving each query on its own with `experimental_createQueryPersister`",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/plugins/createPersister"
+      },
+      {
+        "topic": "Helper types for keys, options, and results",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/typescript"
+      }
+    ]
+  },
+  "rust": {
+    "crates": {
+      "gpui-query": "0.3.1",
+      "gpui-query-http": "0.1.0"
+    },
+    "items": [
+      {
+        "name": "QueryKey",
+        "crate": "gpui-query",
+        "kind": "struct",
+        "signature": "pub struct QueryKey",
+        "summary": "The name of a query in the cache: a list of text parts. A plain `\"todos\"` also works wherever a key is needed.",
+        "details": "You can also build a key with `from` or `into` from a `&str`, a `String`, an array, or a `Vec`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QueryKey.html",
+        "panics": "`QueryKey::new` panics when the list is empty.",
+        "methods": [
+          {
+            "signature": "fn new(parts: impl IntoIterator<Item: AsRef<str>>) -> Self",
+            "summary": "Creates a key from a list of parts."
+          },
+          {
+            "signature": "fn from_single(value: impl AsRef<str>) -> Self",
+            "summary": "Creates a key with one part."
+          },
+          {
+            "signature": "fn parts(&self) -> &[Arc<str>]",
+            "summary": "Returns all parts."
+          },
+          {
+            "signature": "fn as_single(&self) -> Option<&str>",
+            "summary": "Returns the part when there is only one."
+          },
+          {
+            "signature": "fn first_segment(&self) -> &str",
+            "summary": "Returns the first part."
+          },
+          {
+            "signature": "fn to_path(&self) -> String",
+            "summary": "Returns all parts as one string, joined by `::`."
+          },
+          {
+            "signature": "fn starts_with(&self, prefix: &QueryKey) -> bool",
+            "summary": "Returns `true` when the key starts with all parts of `prefix`."
+          },
+          {
+            "signature": "fn join(&self, extra: &str) -> QueryKey",
+            "summary": "Returns a new key with one more part at the end."
+          }
+        ]
+      },
+      {
+        "name": "Fetched",
+        "crate": "gpui-query",
+        "kind": "struct",
+        "signature": "pub struct Fetched<T>",
+        "summary": "What the fetcher of `use_query_with_policy` returns: the data, and how long it stays fresh.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.Fetched.html",
+        "fields": [
+          {
+            "name": "data",
+            "type": "T",
+            "summary": "The loaded data."
+          },
+          {
+            "name": "cache_policy",
+            "type": "Option<CachePolicy>",
+            "summary": "How long this data stays fresh. `None` keeps the policy from the options of the query."
+          }
+        ],
+        "methods": [
+          {
+            "signature": "fn new(data: T) -> Self",
+            "summary": "Returns data without its own policy."
+          },
+          {
+            "signature": "fn with_policy(data: T, policy: CachePolicy) -> Self",
+            "summary": "Returns data with its own policy."
+          }
+        ]
+      },
+      {
+        "name": "QueryStatus",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum QueryStatus",
+        "summary": "The detailed state of a query. `Query::status` returns it.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.QueryStatus.html",
+        "variants": [
+          {
+            "signature": "Idle",
+            "summary": "Nothing has loaded yet, and no request runs."
+          },
+          {
+            "signature": "LoadingEmpty",
+            "summary": "The first load runs."
+          },
+          {
+            "signature": "LoadingWithData",
+            "summary": "A reload runs, and older data is still there."
+          },
+          {
+            "signature": "Success",
+            "summary": "The last load succeeded."
+          },
+          {
+            "signature": "Failure",
+            "summary": "The last load failed."
+          },
+          {
+            "signature": "Cancelled",
+            "summary": "The last load was cancelled."
+          }
+        ],
+        "methods": [
+          {
+            "signature": "fn label(self) -> &'static str",
+            "summary": "Returns the state as text."
+          },
+          {
+            "signature": "fn is_loading(self) -> bool",
+            "summary": "Returns `true` for both loading states."
+          },
+          {
+            "signature": "fn is_pending(self) -> bool",
+            "summary": "Returns `true` while there is no result yet."
+          }
+        ]
+      },
+      {
+        "name": "QuerySignal",
+        "crate": "gpui-query",
+        "kind": "struct",
+        "signature": "pub struct QuerySignal",
+        "summary": "Tells your function that its request was cancelled. Your fetcher finds it in `QueryContext::signal`, and your mutation gets it as the second argument.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QuerySignal.html",
+        "methods": [
+          {
+            "signature": "fn new() -> Self",
+            "summary": "Creates a signal. You rarely need this."
+          },
+          {
+            "signature": "fn cancel(&self)",
+            "summary": "Marks it as cancelled, for every copy of the signal."
+          },
+          {
+            "signature": "fn is_cancelled(&self) -> bool",
+            "summary": "Returns `true` after a cancel."
+          }
+        ]
+      },
+      {
+        "name": "CachePolicy",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum CachePolicy",
+        "summary": "Says how long data stays fresh. The default is `Ttl { ttl_ms: 60_000 }`, which is 60 seconds.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.CachePolicy.html",
+        "variants": [
+          {
+            "signature": "NoCache",
+            "summary": "Data is stale at once."
+          },
+          {
+            "signature": "Ttl { ttl_ms: u64 }",
+            "summary": "Data is fresh for `ttl_ms` milliseconds. `0` works like `NoCache`."
+          },
+          {
+            "signature": "StaleWhileRevalidate { ttl_ms: u64, stale_ms: u64 }",
+            "summary": "Data is fresh for `ttl_ms`. For `stale_ms` more, the old data still shows while a new load runs."
+          }
+        ],
+        "methods": [
+          {
+            "signature": "fn label(self) -> String",
+            "summary": "Returns the policy as text."
+          },
+          {
+            "signature": "fn ttl_ms(self) -> Option<u64>",
+            "summary": "Returns `ttl_ms`, if there is one."
+          },
+          {
+            "signature": "fn stale_ms(self) -> Option<u64>",
+            "summary": "Returns `stale_ms`, if there is one."
+          },
+          {
+            "signature": "fn total_valid_ms(self) -> Option<u64>",
+            "summary": "Returns `ttl_ms` and `stale_ms` added together."
+          },
+          {
+            "signature": "fn is_fresh(self, age_ms: u64) -> bool",
+            "summary": "Returns `true` when data of this age is fresh."
+          }
+        ]
+      },
+      {
+        "name": "RetryPolicy",
+        "crate": "gpui-query",
+        "kind": "struct",
+        "signature": "pub struct RetryPolicy",
+        "summary": "Says how often and how fast to try again after a failure.",
+        "details": "`RetryPolicy::default()` makes 3 retries that wait 1, 2, then 4 seconds. Queries use it unless you set another one. Mutations use `RetryPolicy::no_retries()`.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.RetryPolicy.html",
+        "fields": [
+          {
+            "name": "max_retries",
+            "type": "u32",
+            "summary": "How many times to try again. Default: `3`."
+          },
+          {
+            "name": "retry_delay_ms",
+            "type": "u64",
+            "summary": "The first wait, in milliseconds. Default: `1000`."
+          },
+          {
+            "name": "exponential_backoff",
+            "type": "bool",
+            "summary": "Doubles the wait after each failure. Default: `true`."
+          },
+          {
+            "name": "max_retry_delay_ms",
+            "type": "u64",
+            "summary": "The longest wait, in milliseconds. Default: `30000`."
+          }
+        ],
+        "methods": [
+          {
+            "signature": "const fn no_retries() -> Self",
+            "summary": "Never tries again."
+          },
+          {
+            "signature": "const fn new(max_retries: u32) -> Self",
+            "summary": "Tries again up to `max_retries` times and waits 1 second each time. It does not double the wait."
+          },
+          {
+            "signature": "fn with_delay(self, delay_ms: u64) -> Self",
+            "summary": "Sets the first wait."
+          },
+          {
+            "signature": "fn with_exponential_backoff(self) -> Self",
+            "summary": "Doubles the wait after each failure."
+          },
+          {
+            "signature": "fn with_max_delay(self, max_ms: u64) -> Self",
+            "summary": "Sets the longest wait."
+          },
+          {
+            "signature": "fn delay_for_attempt(&self, attempt: u32) -> u64",
+            "summary": "Returns the wait before a retry, in milliseconds. The first retry is `0`."
+          },
+          {
+            "signature": "fn should_retry(&self, current_retries: u32) -> bool",
+            "summary": "Returns `true` while retries are left."
+          }
+        ]
+      },
+      {
+        "name": "RefetchTrigger",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum RefetchTrigger",
+        "summary": "Says whether an event loads data again. In nsh-query, the options that take it use `IfStale` by default.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.RefetchTrigger.html",
+        "variants": [
+          {
+            "signature": "Always",
+            "summary": "Loads again, even when the data is fresh."
+          },
+          {
+            "signature": "IfStale",
+            "summary": "Loads again only when the data is stale."
+          },
+          {
+            "signature": "Never",
+            "summary": "Does not load again."
+          }
+        ]
+      },
+      {
+        "name": "RequestPolicy",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum RequestPolicy",
+        "summary": "Says what happens when a load starts while another one runs. In nsh-query, queries use `IgnoreWhileLoading` by default.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.RequestPolicy.html",
+        "variants": [
+          {
+            "signature": "LatestWins",
+            "summary": "Cancels the running load and starts the new one."
+          },
+          {
+            "signature": "IgnoreWhileLoading",
+            "summary": "Keeps the running load and drops the new one."
+          }
+        ]
+      },
+      {
+        "name": "NetworkMode",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum NetworkMode",
+        "summary": "Says what a request does while the device is offline. The default is `Online`.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.NetworkMode.html",
+        "variants": [
+          {
+            "signature": "Online",
+            "summary": "Waits for a connection."
+          },
+          {
+            "signature": "Always",
+            "summary": "Ignores the connection and always runs."
+          },
+          {
+            "signature": "OfflineFirst",
+            "summary": "Tries once, also offline. A retry waits for a connection."
+          }
+        ]
+      },
+      {
+        "name": "MutationStatus",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum MutationStatus",
+        "summary": "The state of a mutation. `Mutation::status` returns it.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.MutationStatus.html",
+        "variants": [
+          {
+            "signature": "Idle",
+            "summary": "It has not run, or you called `reset`."
+          },
+          {
+            "signature": "Loading",
+            "summary": "It runs, or waits to run."
+          },
+          {
+            "signature": "Success",
+            "summary": "The latest run succeeded."
+          },
+          {
+            "signature": "Failure",
+            "summary": "The latest run failed."
+          }
+        ],
+        "methods": [
+          {
+            "signature": "fn label(self) -> &'static str",
+            "summary": "Returns the state as text."
+          },
+          {
+            "signature": "fn is_loading(self) -> bool",
+            "summary": "Returns `true` for `Loading`."
+          },
+          {
+            "signature": "fn is_idle(self) -> bool",
+            "summary": "Returns `true` for `Idle`."
+          },
+          {
+            "signature": "fn is_success(self) -> bool",
+            "summary": "Returns `true` for `Success`."
+          },
+          {
+            "signature": "fn is_failure(self) -> bool",
+            "summary": "Returns `true` for `Failure`."
+          }
+        ]
+      },
+      {
+        "name": "QueryError",
+        "crate": "gpui-query",
+        "kind": "struct",
+        "signature": "pub struct QueryError",
+        "summary": "A ready-made error type for your fetcher. You can use any error type of your own instead, such as `String`.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QueryError.html",
+        "methods": [
+          {
+            "signature": "fn new(kind: QueryErrorKind, message: impl Into<Arc<str>>) -> Self",
+            "summary": "Creates an error."
+          },
+          {
+            "signature": "fn cancelled(message: impl Into<Arc<str>>) -> Self",
+            "summary": "Creates an error of the kind `Cancelled`."
+          },
+          {
+            "signature": "fn response(message: impl Into<Arc<str>>) -> Self",
+            "summary": "Creates an error of the kind `Response`."
+          },
+          {
+            "signature": "fn transport(message: impl Into<Arc<str>>) -> Self",
+            "summary": "Creates an error of the kind `Transport`."
+          },
+          {
+            "signature": "fn unknown(message: impl Into<Arc<str>>) -> Self",
+            "summary": "Creates an error of the kind `Unknown`."
+          },
+          {
+            "signature": "fn kind(&self) -> QueryErrorKind",
+            "summary": "Returns the kind."
+          },
+          {
+            "signature": "fn message(&self) -> &str",
+            "summary": "Returns the message."
+          },
+          {
+            "signature": "fn message_arc(&self) -> &Arc<str>",
+            "summary": "Returns the message as a shared string."
+          },
+          {
+            "signature": "fn sanitized(&self) -> Self",
+            "summary": "Returns a copy that hides secrets, file paths, and email addresses in the message."
+          }
+        ]
+      },
+      {
+        "name": "QueryErrorKind",
+        "crate": "gpui-query",
+        "kind": "enum",
+        "signature": "pub enum QueryErrorKind",
+        "summary": "What went wrong in a `QueryError`.",
+        "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/enum.QueryErrorKind.html",
+        "variants": [
+          {
+            "signature": "Cancelled",
+            "summary": "The request was cancelled."
+          },
+          {
+            "signature": "Response",
+            "summary": "The server answered with an error."
+          },
+          {
+            "signature": "Transport",
+            "summary": "The request did not reach the server."
+          },
+          {
+            "signature": "Unknown",
+            "summary": "Anything else."
+          }
+        ]
+      },
+      {
+        "name": "HttpBackend",
+        "crate": "gpui-query-http",
+        "kind": "trait",
+        "signature": "pub trait HttpBackend: Send + Sync",
+        "summary": "Your own HTTP client, as `HttpCache` calls it. You write the two items below.",
+        "items": true,
+        "url": "https://docs.rs/gpui-query-http/0.1.0/gpui_query_http/backend/trait.HttpBackend.html",
+        "methods": [
+          {
+            "signature": "type Error: std::error::Error + Send + Sync + 'static",
+            "summary": "The error type of your HTTP client."
+          },
+          {
+            "signature": "fn fetch(&self, url: &str, conditionals: Conditionals) -> impl Future<Output = Result<BackendResponse, Self::Error>> + MaybeSend",
+            "summary": "Sends one request. Add the headers from `conditionals` to it."
+          }
+        ]
+      },
+      {
+        "name": "HttpCache",
+        "crate": "gpui-query-http",
+        "kind": "struct",
+        "signature": "pub struct HttpCache<B: HttpBackend>",
+        "summary": "Fetches a URL and follows the cache headers of the server. It keeps each answer by its exact URL and never deletes old ones. It stores only answers with status `200` that the server allows it to cache.",
+        "url": "https://docs.rs/gpui-query-http/0.1.0/gpui_query_http/cache/struct.HttpCache.html",
+        "methods": [
+          {
+            "signature": "fn new(backend: B) -> Self",
+            "summary": "Creates a cache around your HTTP client."
+          },
+          {
+            "signature": "async fn fetch(&self, url: &str) -> Result<(Bytes, CachePolicy, Option<CacheMeta>), HttpError>",
+            "summary": "Returns the body and how long it stays fresh. When the server answers `304`, it returns the body from before."
+          }
+        ],
+        "errors": "`fetch` returns `HttpError::Backend` when your HTTP client fails. It returns `NotModifiedWithoutCachedBody` when the server answers `304` but nothing is cached. It returns `Poisoned` when another thread panicked while it used the cache."
+      }
+    ]
+  }
+}
