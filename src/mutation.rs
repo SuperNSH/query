@@ -31,11 +31,14 @@ fn dup_value<X: Clone>(value: &X) -> X {
 
 type Dup<T, E> = (fn(&T) -> T, fn(&E) -> E);
 
-/// Per-call callbacks passed to [`Mutation::mutate_with`].
+/// Callbacks for one call. Pass them to `Mutation::mutate_with`. They run only if this is still the latest call and the screen is still open.
 #[non_exhaustive]
 pub struct MutateOptions<V, T, E> {
+    /// Runs with the result and the input after this call succeeds. Default: `None`.
     pub on_success: Hook2<T, V>,
+    /// Runs with the error and the input after this call fails. Default: `None`.
     pub on_error: Hook2<E, V>,
+    /// Runs with the input after this call succeeds or fails. Default: `None`.
     pub on_settled: Hook<V>,
 }
 
@@ -50,24 +53,24 @@ impl<V, T, E> Default for MutateOptions<V, T, E> {
 }
 
 impl<V, T, E> MutateOptions<V, T, E> {
-    /// Creates empty per-call mutation callbacks.
+    /// Creates an empty set of callbacks.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Registers a callback invoked on success if this call is still latest and mounted.
+    /// Runs `f` with the result and the input after this call succeeds. Default: none.
     pub fn on_success(mut self, f: impl Fn(&T, &V) + 'static) -> Self {
         self.on_success = Some(Rc::new(f));
         self
     }
 
-    /// Registers a callback invoked on failure if this call is still latest and mounted.
+    /// Runs `f` with the error and the input after this call fails. Default: none.
     pub fn on_error(mut self, f: impl Fn(&E, &V) + 'static) -> Self {
         self.on_error = Some(Rc::new(f));
         self
     }
 
-    /// Registers a callback invoked when settled if this call is still latest and mounted.
+    /// Runs `f` with the input after this call succeeds or fails. Default: none.
     pub fn on_settled(mut self, f: impl Fn(&V) + 'static) -> Self {
         self.on_settled = Some(Rc::new(f));
         self
@@ -76,7 +79,7 @@ impl<V, T, E> MutateOptions<V, T, E> {
 
 type Mutator<V, T, E> = Rc<dyn Fn(V, QuerySignal) -> Pin<Box<dyn Future<Output = Result<T, E>>>>>;
 
-/// Retry, scoping, invalidation, and lifecycle options for a mutation.
+/// Settings for a mutation, such as retries and what to do after it succeeds.
 pub struct MutationOptions<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     retry: RetryPolicy,
     retry_set: bool,
@@ -124,12 +127,12 @@ impl<V, T, E> Default for MutationOptions<V, T, E, ()> {
 }
 
 impl<V, T, E> MutationOptions<V, T, E, ()> {
-    /// Creates default options (no retries, `NetworkMode::Online`, 300s `gc_time`).
+    /// Creates options with every default listed here.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets a callback producing optimistic context once per mutate call, before retries run.
+    /// Runs `f` with the input before the request. Its result goes to the `_ctx` callbacks. Default: none.
     pub fn on_mutate<C: 'static>(
         self,
         f: impl Fn(&V) -> C + 'static,
@@ -158,14 +161,14 @@ impl<V, T, E> MutationOptions<V, T, E, ()> {
 }
 
 impl<V, T, E, C> MutationOptions<V, T, E, C> {
-    /// Sets the retry policy (defaults to `RetryPolicy::no_retries()`).
+    /// Sets how often a failed call is tried again. Default: `RetryPolicy::no_retries()`.
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
         self.retry_set = true;
         self
     }
 
-    /// Panics with the debug-formatted error when [`Mutation::error`] sees a failure.
+    /// Makes `Mutation::error` panic with the error after a failure. Catch it with `catch_error`. Default: off.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,
@@ -174,89 +177,95 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// Sets a custom backoff delay function receiving attempt index and error.
+    /// Sets the wait before each retry from the number of earlier failures and the error. Default: not set, so `retry` decides.
     pub fn retry_delay(mut self, delay: impl Fn(u32, &E) -> Duration + 'static) -> Self {
         self.retry_delay = Some(Rc::new(delay));
         self
     }
 
-    /// Sets offline pause behavior (defaults to `NetworkMode::Online`).
+    /// Sets what the mutation does while the device is offline. Default: `NetworkMode::Online`, which waits for a connection.
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network = mode;
         self.network_set = true;
         self
     }
 
-    /// Sets how long an unmounted idle mutation stays registered (default 300 seconds).
+    /// Sets how long a finished mutation stays listed after its screen closes. Default: 5 minutes.
     pub fn gc_time(mut self, after: Duration) -> Self {
         self.gc = after;
         self.gc_set = true;
         self
     }
 
-    /// Assigns a key used for filtering and matching `MutationDefaults`.
+    /// Names the mutation, so filters and `set_mutation_defaults` can find it. Default: none.
     pub fn mutation_key(mut self, key: impl Into<QueryKey>) -> Self {
         self.mutation_key = Some(key.into());
         self
     }
 
-    /// Serializes concurrent mutations sharing the same scope identifier.
+    /// Runs mutations with the same scope one after the other. Default: none, so they run at the same time.
     pub fn scope(mut self, id: impl Into<String>) -> Self {
         self.scope = Some(id.into());
         self
     }
 
-    /// Adds a query key prefix to invalidate after the mutation succeeds.
+    /// Marks queries whose key starts with `prefix` as out of date after a success. Call it again to add more. Default: none.
     pub fn invalidates(mut self, prefix: impl Into<QueryKey>) -> Self {
         self.invalidates.push(prefix.into());
         self
     }
 
-    /// Registers a callback invoked with `(data, variables)` after success.
+    /// Runs `f` with the result and the input after a success. Default: none.
     pub fn on_success(mut self, f: impl Fn(&T, &V) + 'static) -> Self {
         self.on_success = Some(Rc::new(f));
         self
     }
 
-    /// Registers a success callback that also receives the `on_mutate` context.
+    /// The same as `on_success`, and also passes the value from `on_mutate`. Default: none.
     pub fn on_success_ctx(mut self, f: impl Fn(&T, &V, &C) + 'static) -> Self {
         self.on_success_ctx = Some(Rc::new(f));
         self
     }
 
-    /// Registers a callback invoked with `(error, variables)` after failure.
+    /// Runs `f` with the error and the input after a failure. Default: none.
     pub fn on_error(mut self, f: impl Fn(&E, &V) + 'static) -> Self {
         self.on_error = Some(Rc::new(f));
         self
     }
 
-    /// Registers an error callback that also receives the `on_mutate` context.
+    /// The same as `on_error`, and also passes the value from `on_mutate`. Default: none.
     pub fn on_error_ctx(mut self, f: impl Fn(&E, &V, &C) + 'static) -> Self {
         self.on_error_ctx = Some(Rc::new(f));
         self
     }
 
-    /// Registers a callback invoked with `variables` after success or failure.
+    /// Runs `f` with the input after a success or a failure. Default: none.
     pub fn on_settled(mut self, f: impl Fn(&V) + 'static) -> Self {
         self.on_settled = Some(Rc::new(f));
         self
     }
 
-    /// Registers a settled callback that also receives the `on_mutate` context.
+    /// The same as `on_settled`, and also passes the value from `on_mutate`. Default: none.
     pub fn on_settled_ctx(mut self, f: impl Fn(&V, &C) + 'static) -> Self {
         self.on_settled_ctx = Some(Rc::new(f));
         self
     }
 }
 
-/// Snapshot of a tracked mutation's status and metadata.
+/// The state of one mutation, without its data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MutationState {
+    /// Whether it is idle, running, done, or failed.
     pub status: MutationStatus,
+    /// Whether it waits for a connection or for another mutation in its scope.
     pub is_paused: bool,
+    /// When it started, in Unix milliseconds. `0` when it never ran.
     pub submitted_at: u64,
+    /// How many attempts of the latest run failed.
     pub failure_count: u32,
+    /// The key you set, if any.
     pub mutation_key: Option<QueryKey>,
+    /// The scope you set, if any.
     pub scope: Option<String>,
 }
 
@@ -326,7 +335,7 @@ impl MFields {
     }
 }
 
-/// Reactive handle to a mutation created by [`use_mutation`].
+/// What the `use_mutation` hooks return. Its methods start the mutation and read its state.
 pub struct Mutation<V: 'static, T: 'static, E: 'static = QueryError, C: 'static = ()> {
     id: u64,
     resource: Tracked<MutationResource<V, T, E>>,
@@ -375,7 +384,7 @@ impl<V: 'static, T: 'static, E: 'static, C: 'static> AnyMutation for Mutation<V,
 }
 
 impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C> {
-    /// Spawns a fire-and-forget mutation run with `variables`.
+    /// Starts the mutation and returns at once. Read the result with `data` and `error`.
     pub fn mutate(&self, variables: V) {
         let mutation = *self;
         self.owner.run(|| {
@@ -385,17 +394,17 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         });
     }
 
-    /// Clones `variables` and invokes [`Mutation::mutate`].
+    /// The same as `mutate`, but copies the input from a reference.
     pub fn mutate_by_ref(&self, variables: &V) {
         self.mutate(variables.clone());
     }
 
-    /// Unwraps or clones `variables` from an `Arc` and invokes [`Mutation::mutate`].
+    /// The same as `mutate`, but takes the input from an `Arc`.
     pub fn mutate_arc(&self, variables: Arc<V>) {
         self.mutate(Arc::unwrap_or_clone(variables));
     }
 
-    /// Spawns a mutation run with per-call lifecycle callbacks.
+    /// Starts the mutation with callbacks for this call only.
     pub fn mutate_with(&self, variables: V, options: MutateOptions<V, T, E>) {
         let mutation = *self;
         self.owner.run(|| {
@@ -405,7 +414,9 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         });
     }
 
-    /// Executes the mutation and resolves with its cloned result.
+    /// Runs the mutation and waits for its own result, after all retries.
+    ///
+    /// Once it finishes, the result is always `Some(Ok(data))` or `Some(Err(error))`. It never returns `None` today. While the device is offline, or while another mutation in the same scope runs, it keeps waiting.
     pub async fn mutate_async(&self, variables: V) -> Option<Result<T, E>>
     where
         T: Clone,
@@ -682,22 +693,22 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         schedule_retire(self.id, self.owner, gc);
     }
 
-    /// Returns the reactive [`MutationStatus`] of the latest run.
+    /// Returns the state of the latest run.
     pub fn status(&self) -> MutationStatus {
         self.fields.status.get()
     }
 
-    /// Returns `true` while the mutation is loading.
+    /// Returns `true` while the latest run is not finished.
     pub fn is_loading(&self) -> bool {
         self.fields.status.get() == MutationStatus::Loading
     }
 
-    /// Alias for [`Mutation::is_loading`].
+    /// The same as `is_loading`.
     pub fn is_pending(&self) -> bool {
         self.is_loading()
     }
 
-    /// Returns `true` when no mutation has run or after [`Mutation::reset`].
+    /// Returns `true` before the first run and after `reset`.
     pub fn is_idle(&self) -> bool {
         self.fields.status.get() == MutationStatus::Idle
     }
@@ -712,12 +723,12 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.fields.status.get() == MutationStatus::Failure
     }
 
-    /// Returns `true` while waiting for connectivity or queued behind a mutation scope.
+    /// Returns `true` while it waits for a connection or for another mutation in its scope.
     pub fn is_paused(&self) -> bool {
         self.fields.paused.get()
     }
 
-    /// Returns the cloned result of the latest successful run.
+    /// Returns the result of the latest run, if it succeeded.
     pub fn data(&self) -> Option<T>
     where
         T: Clone,
@@ -726,7 +737,11 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.data().cloned())
     }
 
-    /// Returns the latest error, panicking if `throw_on_error` was enabled.
+    /// Returns the error of the latest run, if it failed.
+    ///
+    /// # Panics
+    ///
+    /// When `throw_on_error` is on and the latest run failed.
     pub fn error(&self) -> Option<E>
     where
         E: Clone,
@@ -740,12 +755,12 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.error().cloned())
     }
 
-    /// Returns the number of failed attempts in the current or latest run.
+    /// Returns how many attempts of the latest run failed.
     pub fn failure_count(&self) -> u32 {
         self.fields.failures.get()
     }
 
-    /// Returns the most recent attempt error while retrying or after failure.
+    /// Returns the error of the last failed attempt, also while a retry runs.
     pub fn failure_reason(&self) -> Option<E>
     where
         E: Clone,
@@ -761,12 +776,12 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         None
     }
 
-    /// Returns the Unix timestamp in milliseconds when the latest run started.
+    /// Returns when the latest run started, in Unix milliseconds.
     pub fn submitted_at(&self) -> u64 {
         self.fields.submitted.get()
     }
 
-    /// Returns the cloned context produced by `on_mutate` for the latest run.
+    /// Returns the value that `on_mutate` made for the latest run.
     pub fn context(&self) -> Option<C>
     where
         C: Clone,
@@ -775,7 +790,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.context.with_untracked(|c| c.as_deref().cloned())
     }
 
-    /// Returns the cloned variables passed to the latest run.
+    /// Returns the input of the latest run.
     pub fn variables(&self) -> Option<V>
     where
         V: Clone,
@@ -784,7 +799,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.variables().cloned())
     }
 
-    /// Cancels active signals and clears stored state, data, error, and context.
+    /// Clears the result, the error, and the input. It also signals running calls to cancel.
     pub fn reset(&self) {
         let signals = self.shared.with(|s| {
             s.generation += 1;
@@ -813,7 +828,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
     }
 }
 
-/// Creates a reactive [`Mutation`] with default options.
+/// Sends a change to your server, such as a save or a delete, with default options.
 pub fn use_mutation<V, T, E, F, Fut>(mutator: F) -> Mutation<V, T, E>
 where
     V: Clone + 'static,
@@ -825,7 +840,7 @@ where
     use_mutation_with(MutationOptions::default(), mutator)
 }
 
-/// Creates a reactive [`Mutation`] configured with `options`.
+/// Sends a change to your server, with `MutationOptions`.
 pub fn use_mutation_with<V, T, E, F, Fut>(
     options: MutationOptions<V, T, E>,
     mutator: F,
@@ -840,7 +855,7 @@ where
     use_mutation_with_context(options, mutator)
 }
 
-/// Creates a reactive [`Mutation`] supporting typed `on_mutate` context `C`.
+/// Sends a change with options that use `on_mutate`. The value from `on_mutate` reaches your other callbacks, for example to undo an early screen update.
 pub fn use_mutation_with_context<V, T, E, C, F, Fut>(
     options: MutationOptions<V, T, E, C>,
     mutator: F,

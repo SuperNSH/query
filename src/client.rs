@@ -36,43 +36,64 @@ pub(crate) trait AnyEntry {
 
 type EntryId = (TypeId, QueryKey);
 
-/// Untyped snapshot of a cached query entry's lifecycle and freshness state.
+/// The state of one cached query, without its data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryState {
+    /// The key of the query.
     pub key: QueryKey,
+    /// Whether it has data.
     pub status: Status,
+    /// Whether a request is running.
     pub fetch_status: FetchStatus,
+    /// When data last loaded, in Unix milliseconds. `0` before the first load.
     pub data_updated_at: u64,
+    /// When it last failed, in Unix milliseconds. `0` when it never failed.
     pub error_updated_at: u64,
+    /// How many times data was written.
     pub data_update_count: u32,
+    /// How many loads failed after all retries.
     pub error_update_count: u32,
+    /// How many attempts of the latest load failed.
     pub failure_count: u32,
+    /// Whether you marked it out of date with `invalidate`.
     pub is_invalidated: bool,
+    /// Whether its data is out of date.
     pub is_stale: bool,
+    /// How many mounted hooks use it.
     pub observers: usize,
+    /// Whether data is cached.
     pub has_data: bool,
 }
 
-/// Filters queries by whether they currently have active observers.
+/// Picks queries by whether a screen uses them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QueryType {
+    /// Every query.
     #[default]
     All,
+    /// Only queries that a mounted hook uses.
     Active,
+    /// Only queries that no mounted hook uses.
     Inactive,
 }
 
-/// Predicate callback used in [`QueryFilters`] to match query keys.
+/// A function that decides whether a key matches. Use it in `QueryFilters::predicate`.
 pub type KeyPredicate = Rc<dyn Fn(&QueryKey) -> bool>;
 
-/// Criteria selecting cached queries by key, observer activity, staleness, or status.
+/// Picks queries for methods such as `invalidate_queries`. A query must match every field you set. A key like `"todos"` also works as a filter.
 #[derive(Clone, Default)]
 pub struct QueryFilters {
+    /// Matches keys that start with this key. Default: `None`, any key.
     pub query_key: Option<QueryKey>,
+    /// Set `true` to match only the exact key. Default: `false`.
     pub exact: bool,
+    /// Matches by whether a screen uses the query. Default: `QueryType::All`.
     pub query_type: QueryType,
+    /// Matches only stale (`true`) or only fresh (`false`) queries. Default: `None`, both.
     pub stale: Option<bool>,
+    /// Matches one fetch state. Default: `None`, any state.
     pub fetch_status: Option<FetchStatus>,
+    /// Your own check on the key. Default: `None`.
     pub predicate: Option<KeyPredicate>,
 }
 
@@ -126,24 +147,26 @@ impl From<QueryKey> for QueryFilters {
     }
 }
 
-/// Criteria selecting tracked mutations by key prefix and status.
+/// Picks mutations by key and status. A mutation must match every field you set.
 #[derive(Clone, Default)]
 pub struct MutationFilters {
+    /// Matches mutation keys that start with this key. Default: `None`, any mutation.
     pub mutation_key: Option<QueryKey>,
+    /// Matches one status. Default: `None`, any status.
     pub status: Option<MutationStatus>,
 }
 
-/// Returns `true` when `state` satisfies `filters`.
+/// Returns `true` when a query state matches the filters.
 pub fn match_query(filters: &QueryFilters, state: &QueryState) -> bool {
     filters.matches_state(state)
 }
 
-/// Returns `true` when `state` satisfies `filters`.
+/// Returns `true` when a mutation state matches the filters.
 pub fn match_mutation(filters: &MutationFilters, state: &MutationState) -> bool {
     filters.matches(state)
 }
 
-/// Encodes a [`QueryKey`] as a JSON string array for stable hashing and logs.
+/// Returns the key as a JSON array string, for example for a log line.
 pub fn hash_key(key: &QueryKey) -> String {
     let parts: Vec<String> = key
         .parts()
@@ -252,11 +275,11 @@ impl Default for Store {
     }
 }
 
-/// Handle to the global cache storing queries, mutations, defaults, and listeners.
+/// Reads and changes the cache of the whole app. Get it from `query_client`.
 #[derive(Clone, Copy)]
 pub struct QueryClient(pub(crate) Signal<Store>);
 
-/// Returns the global [`QueryClient`] instance.
+/// Returns the app-wide `QueryClient`. Copies of it share one cache.
 pub fn query_client() -> QueryClient {
     QueryClient(global::<Store>())
 }
@@ -337,43 +360,43 @@ impl QueryClient {
         })
     }
 
-    /// Marks queries matching `prefix` stale and refetches observed, enabled entries.
+    /// Marks every query whose key starts with `prefix` as out of date. Queries on screen load again.
     pub fn invalidate(&self, prefix: impl Into<QueryKey>) {
         self.invalidate_queries(prefix_filters(prefix));
     }
 
-    /// Cancels in-flight requests for queries matching `prefix`.
+    /// Cancels running loads of every query whose key starts with `prefix`.
     pub fn cancel(&self, prefix: impl Into<QueryKey>) {
         self.cancel_queries(prefix_filters(prefix));
     }
 
-    /// Removes cached and hydrated queries matching `prefix`.
+    /// Removes every query whose key starts with `prefix` from the cache.
     pub fn remove(&self, prefix: impl Into<QueryKey>) {
         self.remove_queries(prefix_filters(prefix));
     }
 
-    /// Marks matching queries stale and refetches observed, enabled entries.
+    /// Marks matching queries as out of date. Queries on screen load again.
     pub fn invalidate_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.invalidate();
         }
     }
 
-    /// Cancels in-flight requests for matching queries.
+    /// Cancels running loads of matching queries. Cached data stays.
     pub fn cancel_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.cancel();
         }
     }
 
-    /// Forces a refetch on enabled matching queries.
+    /// Loads matching queries again, even when their data is fresh. Disabled queries are skipped.
     pub fn refetch_queries(&self, filters: impl Into<QueryFilters>) {
         for entry in self.matching(&filters.into()) {
             entry.refetch();
         }
     }
 
-    /// Resets matching queries and pending hydrated entries, refetching observed ones.
+    /// Puts matching queries back to their first state. Queries on screen load again.
     pub fn reset_queries(&self, filters: impl Into<QueryFilters>) {
         let filters = filters.into();
         let saved = self.hydrated_matching(&filters);
@@ -388,7 +411,7 @@ impl QueryClient {
         }
     }
 
-    /// Removes matching entries and hydrated values, disposing unobserved entries.
+    /// Removes matching queries from the cache.
     pub fn remove_queries(&self, filters: impl Into<QueryFilters>) {
         let filters = filters.into();
         let matched = self.matching(&filters);
@@ -452,7 +475,7 @@ impl QueryClient {
             .collect()
     }
 
-    /// Removes all queries, hydrated entries, and tracked mutations from the client.
+    /// Empties the cache: all queries, all restored data, and all mutations.
     pub fn clear(&self) {
         self.remove_queries(QueryFilters::default());
         let removed: Vec<MutationState> = self.0.with_untracked(|store| {
@@ -470,7 +493,7 @@ impl QueryClient {
         }
     }
 
-    /// Returns the state snapshot for the query matching `key` exactly.
+    /// Returns the state of the query with exactly this key.
     pub fn get_query_state(&self, key: impl Into<QueryKey>) -> Option<QueryState> {
         let key = key.into();
         self.matching(&QueryFilters {
@@ -482,7 +505,7 @@ impl QueryClient {
         .map(|e| e.state())
     }
 
-    /// Counts matching queries whose `fetch_status` is `FetchStatus::Fetching`.
+    /// Returns the number of matching queries loading right now.
     pub fn is_fetching(&self, filters: impl Into<QueryFilters>) -> usize {
         self.matching(&filters.into())
             .iter()
@@ -490,7 +513,7 @@ impl QueryClient {
             .count()
     }
 
-    /// Counts matching mutations whose status is `MutationStatus::Loading`.
+    /// Returns the number of matching mutations running right now.
     pub fn is_mutating(&self, filters: impl Into<MutationFilters>) -> usize {
         self.mutation_states(&filters.into())
             .iter()
@@ -498,17 +521,17 @@ impl QueryClient {
             .count()
     }
 
-    /// Reads cloned cached data for `(T, E)` at `key` without tracking reactivity.
+    /// Returns a copy of the cached data. The types must match the ones the query uses. Your view does not update when the data changes.
     pub fn data<T: Clone + 'static, E: 'static>(&self, key: impl Into<QueryKey>) -> Option<T> {
         Entry::<T, E>::find(self, &key.into()).and_then(|entry| entry.data_untracked())
     }
 
-    /// Reads cloned cached data for `key` assuming error type [`QueryError`].
+    /// The same as `data` for queries with the error type `QueryError`.
     pub fn data_of<T: Clone + 'static>(&self, key: impl Into<QueryKey>) -> Option<T> {
         self.data::<T, QueryError>(key)
     }
 
-    /// Alias for [`QueryClient::data`].
+    /// The same as `data`, under the name TanStack Query uses.
     pub fn get_query_data<T: Clone + 'static, E: 'static>(
         &self,
         key: impl Into<QueryKey>,
@@ -516,7 +539,7 @@ impl QueryClient {
         self.data::<T, E>(key)
     }
 
-    /// Returns key-data pairs for matching cached queries typed as `(T, E)`.
+    /// Returns the key and data of every matching query with these data and error types.
     pub fn get_queries_data<T: Clone + 'static, E: 'static>(
         &self,
         filters: impl Into<QueryFilters>,
@@ -531,7 +554,7 @@ impl QueryClient {
             .collect()
     }
 
-    /// Runs `f` with a reference to cached data for `key`, tracking `data_version`.
+    /// Runs `f` with the cached data, without copying it. A view that calls it updates when the data changes.
     pub fn with_query_data<T: 'static, E: 'static, R>(
         &self,
         key: impl Into<QueryKey>,
@@ -540,7 +563,7 @@ impl QueryClient {
         Entry::<T, E>::find(self, &key.into())?.with_data(f)
     }
 
-    /// Writes `data` into the cache for `(T, E)` at `key`, creating an entry if absent.
+    /// Writes data to the cache and creates the query if needed. The types must match the ones the query uses.
     pub fn set_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         let key = key.into();
         if let Some(entry) = Entry::<T, E>::find(self, &key) {
@@ -551,17 +574,17 @@ impl QueryClient {
         Entry::<T, E>::get_or_create(self, &key, &config).write(data, crate::now_ms(), true);
     }
 
-    /// Writes `data` at `key` assuming error type [`QueryError`].
+    /// The same as `set_data` for queries with the error type `QueryError`.
     pub fn set_data_of<T: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         self.set_data::<T, QueryError>(key, data);
     }
 
-    /// Alias for [`QueryClient::set_data`].
+    /// The same as `set_data`, under the name TanStack Query uses.
     pub fn set_query_data<T: 'static, E: 'static>(&self, key: impl Into<QueryKey>, data: T) {
         self.set_data::<T, E>(key, data);
     }
 
-    /// Updates an existing cache entry via `updater`; returns `false` if absent or skipped.
+    /// Changes the cached data with your function. Returns `false` when the query is not cached or your function returns `None`.
     pub fn update_query_data<T: Clone + 'static, E: 'static>(
         &self,
         key: impl Into<QueryKey>,
@@ -573,7 +596,7 @@ impl QueryClient {
         }
     }
 
-    /// Applies `updater` to every matching cached query typed as `(T, E)`.
+    /// Changes the data of every matching query with your function. Return `None` to leave a query as it is.
     pub fn set_queries_data<T: Clone + 'static, E: 'static>(
         &self,
         filters: impl Into<QueryFilters>,
@@ -586,7 +609,7 @@ impl QueryClient {
         }
     }
 
-    /// Starts a non-blocking prefetch for `key` if missing or stale.
+    /// Starts loading a query in the background when its data is missing or stale. It returns at once.
     pub fn prefetch<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -605,18 +628,18 @@ impl QueryClient {
         entry.fetch_for_call(plain_fetcher(fetcher), false, stale);
     }
 
-    /// Replaces the global default [`QueryOptions`] applied to all queries.
+    /// Sets the options that every query starts from.
     pub fn set_default_options(&self, options: QueryOptions) {
         self.0
             .with_untracked(|s| s.defaults.borrow_mut().query = options);
     }
 
-    /// Returns a clone of the global default [`QueryOptions`].
+    /// Returns the options that every query starts from.
     pub fn get_default_options(&self) -> QueryOptions {
         self.0.with_untracked(|s| s.defaults.borrow().query.clone())
     }
 
-    /// Registers default [`QueryOptions`] for queries matching `prefix`.
+    /// Sets default options for every query whose key starts with `prefix`.
     pub fn set_query_defaults(&self, prefix: impl Into<QueryKey>, options: QueryOptions) {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -626,7 +649,7 @@ impl QueryClient {
         });
     }
 
-    /// Returns the default [`QueryOptions`] registered for exact `prefix`, if any.
+    /// Returns the defaults you set for exactly this prefix.
     pub fn get_query_defaults(&self, prefix: impl Into<QueryKey>) -> Option<QueryOptions> {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -639,7 +662,7 @@ impl QueryClient {
         })
     }
 
-    /// Registers default [`MutationDefaults`] for mutations matching `prefix`.
+    /// Sets defaults for every mutation whose key starts with `prefix`.
     pub fn set_mutation_defaults(&self, prefix: impl Into<QueryKey>, defaults: MutationDefaults) {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -649,7 +672,7 @@ impl QueryClient {
         });
     }
 
-    /// Returns the [`MutationDefaults`] registered for exact `prefix`, if any.
+    /// Returns the defaults you set for exactly this prefix.
     pub fn get_mutation_defaults(&self, prefix: impl Into<QueryKey>) -> Option<MutationDefaults> {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {
@@ -738,7 +761,7 @@ impl QueryClient {
             .with_untracked(|s| s.online_waiters.borrow_mut().push(waker));
     }
 
-    /// Wakes mutations paused waiting for connectivity even while still offline.
+    /// Continues mutations that wait for a connection, even when `OnlineManager` still says offline.
     pub fn resume_paused_mutations(&self) {
         self.0
             .with_untracked(|s| s.resumes.set(s.resumes.get() + 1));
@@ -912,17 +935,17 @@ impl QueryClient {
         }
     }
 
-    /// Replaces the client's global query and mutation cache callbacks.
+    /// Sets the app-wide callbacks. It replaces the ones you set before.
     pub fn set_config(&self, config: QueryClientConfig) {
         self.0.with_untracked(|s| *s.config.borrow_mut() = config);
     }
 
-    /// Returns a [`QueryCache`] handle backed by this client.
+    /// Returns the list of cached queries.
     pub fn get_query_cache(&self) -> QueryCache {
         QueryCache::new(*self)
     }
 
-    /// Returns a [`MutationCache`] handle backed by this client.
+    /// Returns the list of tracked mutations.
     pub fn get_mutation_cache(&self) -> MutationCache {
         MutationCache::new(*self)
     }
@@ -932,7 +955,7 @@ impl QueryClient {
         self.0.with_untracked(|s| s.restoring)
     }
 
-    /// Returns snapshots for all cached queries matching `filters`.
+    /// Returns the state of every matching query.
     pub fn query_states(&self, filters: impl Into<QueryFilters>) -> Vec<QueryState> {
         let filters = filters.into();
         self.matching(&filters).iter().map(|e| e.state()).collect()
@@ -946,7 +969,7 @@ impl QueryClient {
         })
     }
 
-    /// Returns states for all tracked mutations matching `filters`, sorted by `submitted_at`.
+    /// Returns the state of every matching mutation, oldest first.
     pub fn mutation_states(&self, filters: &MutationFilters) -> Vec<MutationState> {
         let mut states: Vec<MutationState> = self.0.with_untracked(|s| {
             s.mutations

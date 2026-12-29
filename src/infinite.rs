@@ -31,7 +31,7 @@ type NextParam<P, T> = Rc<dyn Fn(&T) -> Option<P>>;
 
 static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 
-/// Pagination, caching, retry, and refetch options for an infinite query.
+/// Settings for a list that loads page by page.
 pub struct InfiniteQueryOptions<P: 'static, T: 'static> {
     meta: Option<JsonValue>,
     initial: P,
@@ -47,7 +47,7 @@ pub struct InfiniteQueryOptions<P: 'static, T: 'static> {
 }
 
 impl<P, T> InfiniteQueryOptions<P, T> {
-    /// Creates options starting at `initial` with unbounded pages and 60s `stale_time`.
+    /// Creates options from the first page parameter and a function that gets the next one from a page. Return `None` when there are no more pages.
     pub fn new(initial: P, get_next: impl Fn(&T) -> Option<P> + 'static) -> Self {
         Self {
             meta: None,
@@ -64,7 +64,7 @@ impl<P, T> InfiniteQueryOptions<P, T> {
         }
     }
 
-    /// Sets how long loaded pages remain fresh before refetch triggers fire.
+    /// Sets how long pages stay fresh. Default: 60 seconds.
     pub fn stale_time(mut self, stale: Duration) -> Self {
         self.stale = CachePolicy::Ttl {
             ttl_ms: stale.as_millis() as u64,
@@ -72,60 +72,60 @@ impl<P, T> InfiniteQueryOptions<P, T> {
         self
     }
 
-    /// Sets refetch behavior when an observer mounts with existing pages.
+    /// Sets whether to reload when a screen starts using pages that are already cached. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_mount(mut self, trigger: RefetchTrigger) -> Self {
         self.on_mount = trigger;
         self
     }
 
-    /// Sets refetch behavior when returning to the foreground (default `IfStale`).
+    /// Sets whether to reload when the app returns from the background. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_foreground(mut self, trigger: RefetchTrigger) -> Self {
         self.on_foreground = trigger;
         self
     }
 
-    /// Alias for [`InfiniteQueryOptions::refetch_on_foreground`].
+    /// The same as `refetch_on_foreground`, under the name TanStack Query uses. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_window_focus(self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground(trigger)
     }
 
-    /// Sets refetch behavior when connectivity returns (default `IfStale`).
+    /// Sets whether to reload when the device comes back online. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_reconnect(mut self, trigger: RefetchTrigger) -> Self {
         self.on_reconnect = trigger;
         self
     }
 
-    /// Sets offline pause behavior (defaults to `NetworkMode::Online`).
+    /// Sets what the query does while the device is offline. Default: `NetworkMode::Online`, which waits for a connection.
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network = mode;
         self
     }
 
-    /// Attaches arbitrary JSON metadata passed to page fetchers via [`QueryContext`].
+    /// Adds a JSON value that your fetcher can read from `QueryContext::meta`. Default: none.
     pub fn meta(mut self, meta: JsonValue) -> Self {
         self.meta = Some(meta);
         self
     }
 
-    /// Sets the callback deriving the previous page cursor from a loaded page.
+    /// Gets the parameter of the page before the first one. Needed only for lists that also load backwards. Default: none.
     pub fn get_previous(mut self, f: impl Fn(&T) -> Option<P> + 'static) -> Self {
         self.get_previous = Some(Rc::new(f));
         self
     }
 
-    /// Caps the number of retained pages, evicting from the opposite end.
+    /// Keeps at most this many pages. Loading one more drops a page from the other end. Default: no limit.
     pub fn max_pages(mut self, max: usize) -> Self {
         self.max_pages = Some(max);
         self
     }
 
-    /// Removes any page cap, keeping all loaded pages in memory (default).
+    /// Removes the page limit. Default: no limit.
     pub fn unbounded_pages(mut self) -> Self {
         self.max_pages = None;
         self
     }
 
-    /// Sets the retry policy applied to failing page fetches.
+    /// Sets how often a failed page load is tried again. Default: 3 retries, waiting 1, 2, then 4 seconds.
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
         self
@@ -924,7 +924,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfEntry<P, T, E> {
 }
 
 impl QueryClient {
-    /// Returns state snapshots for all cached infinite queries typed as `(P, T, E)`.
+    /// Returns the state of every cached infinite query with these page parameter, page, and error types.
     pub fn all_infinite_queries<P: Clone + 'static, T: 'static, E: 'static>(
         &self,
     ) -> Vec<QueryState> {
@@ -936,7 +936,7 @@ impl QueryClient {
     }
 }
 
-/// Reactive handle to a paginated infinite query created by [`use_infinite_query`].
+/// What `use_infinite_query` returns. Its methods read the loaded pages and load more.
 pub struct InfiniteQuery<P: 'static, T: 'static, E: 'static = QueryError> {
     entry: InfEntry<P, T, E>,
 }
@@ -950,7 +950,7 @@ impl<P, T, E> Clone for InfiniteQuery<P, T, E> {
 impl<P, T, E> Copy for InfiniteQuery<P, T, E> {}
 
 impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
-    /// Returns all currently loaded pages wrapped in `Arc`.
+    /// Returns every loaded page, in order.
     pub fn pages(&self) -> Vec<Arc<T>> {
         self.entry.fields.pages_epoch.get();
         self.entry
@@ -958,38 +958,38 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
             .with_untracked(|r| r.pages().iter().cloned().collect())
     }
 
-    /// Returns the number of pages currently held in cache.
+    /// Returns how many pages are loaded.
     pub fn page_count(&self) -> usize {
         self.entry.fields.page_count.get()
     }
 
-    /// Returns the page parameters corresponding to each loaded page.
+    /// Returns the parameter that loaded each page, in the same order as `pages`.
     pub fn page_params(&self) -> Vec<P> {
         self.entry.fields.params_epoch.get();
         self.entry.pages.with_untracked(|p| p.params.clone())
     }
 
-    /// Returns `true` when `get_next` returned a parameter for another page.
+    /// Returns `true` when there is a later page to load.
     pub fn has_next_page(&self) -> bool {
         self.entry.fields.has_next.get()
     }
 
-    /// Returns `true` when `get_previous` returned a parameter for an earlier page.
+    /// Returns `true` when there is an earlier page to load.
     pub fn has_previous_page(&self) -> bool {
         self.entry.fields.has_previous.get()
     }
 
-    /// Returns `true` while fetching the next page.
+    /// Returns `true` while the next page loads.
     pub fn is_fetching_next_page(&self) -> bool {
         self.entry.fields.fetching_next.get()
     }
 
-    /// Returns `true` while fetching the previous page.
+    /// Returns `true` while the previous page loads.
     pub fn is_fetching_previous_page(&self) -> bool {
         self.entry.fields.fetching_previous.get()
     }
 
-    /// Returns `true` when the latest error came from fetching the next page.
+    /// Returns `true` when the last error came from loading the next page.
     pub fn is_fetch_next_page_error(&self) -> bool {
         self.entry.fields.params_epoch.get();
         self.entry.fields.error_key.get();
@@ -997,7 +997,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
             && self.entry.resource.with_untracked(|r| r.error().is_some())
     }
 
-    /// Returns `true` when the latest error came from fetching the previous page.
+    /// Returns `true` when the last error came from loading the previous page.
     pub fn is_fetch_previous_page_error(&self) -> bool {
         self.entry.fields.params_epoch.get();
         self.entry.fields.error_key.get();
@@ -1005,22 +1005,22 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
             && self.entry.resource.with_untracked(|r| r.error().is_some())
     }
 
-    /// Returns the Unix timestamp in milliseconds of the last successful page update.
+    /// Returns when a page last loaded, in Unix milliseconds.
     pub fn data_updated_at(&self) -> u64 {
         self.entry.fields.data_at.get()
     }
 
-    /// Returns `true` while a page fetch is actively running (not paused).
+    /// Returns `true` while any page loads. It is `false` while the load waits for a connection.
     pub fn is_fetching(&self) -> bool {
         self.entry.fields.fetching.get() && !self.entry.fields.paused.get()
     }
 
-    /// Returns `true` while a page fetch is paused waiting for connectivity.
+    /// Returns `true` while a page load waits for a connection.
     pub fn is_paused(&self) -> bool {
         self.entry.fields.fetching.get() && self.entry.fields.paused.get()
     }
 
-    /// Returns the settled [`QueryStatus`] of the infinite query.
+    /// Returns the detailed `QueryStatus`.
     pub fn status(&self) -> QueryStatus {
         let fields = self.entry.fields;
         settled_status(
@@ -1030,14 +1030,14 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
         )
     }
 
-    /// Returns `true` when no pages are loaded and status is `Idle` or `LoadingEmpty`.
+    /// Returns `true` until the first page loads or fails.
     pub fn is_pending(&self) -> bool {
         let status = self.status();
         self.entry.fields.page_count.get() == 0
             && matches!(status, QueryStatus::Idle | QueryStatus::LoadingEmpty)
     }
 
-    /// Returns the cloned error from the latest failed page fetch or refetch.
+    /// Returns the error of the last failed page load, if any.
     pub fn error(&self) -> Option<E>
     where
         E: Clone,
@@ -1049,29 +1049,29 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
             .or_else(|| self.entry.resource.with_untracked(|r| r.error().cloned()))
     }
 
-    /// Starts loading the next page if a next parameter exists.
+    /// Loads the next page. Does nothing when there is none.
     pub fn fetch_next_page(&self) {
         self.entry.fetch_next();
     }
 
-    /// Starts loading the previous page if a previous parameter exists.
+    /// Loads the previous page. Does nothing when there is none.
     pub fn fetch_previous_page(&self) {
         self.entry.fetch_previous();
     }
 
-    /// Sequentially refetches all currently loaded page parameters in place.
+    /// Loads all loaded pages again, one after the other.
     pub fn refetch(&self) {
         self.entry.refetch_all();
     }
 
-    /// Clears all loaded pages and restarts fetching from the initial parameter.
+    /// Drops all pages and loads the first one again.
     pub fn reset(&self) {
         self.entry.reset_pages();
         self.entry.fetch_next();
     }
 }
 
-/// Subscribes to a paginated infinite query and loads its initial page if empty.
+/// Loads a list page by page and keeps all loaded pages under one key.
 pub fn use_infinite_query<P, T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: InfiniteQueryOptions<P, T>,
@@ -1120,7 +1120,7 @@ where
 }
 
 impl QueryClient {
-    /// Starts a non-blocking prefetch of the first page if no pages are cached.
+    /// Starts loading the first page in the background when no page is cached. It returns at once.
     pub fn prefetch_infinite_query<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -1143,7 +1143,11 @@ impl QueryClient {
         }
     }
 
-    /// Fetches the first page if empty, waits for any in-flight fetch, and returns `Err` if the last fetch failed even when pages are cached.
+    /// Returns the cached pages, or loads the first page when there are none.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled. An earlier failed load also counts, even when pages are cached.
     pub async fn ensure_infinite_query_data<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -1169,7 +1173,11 @@ impl QueryClient {
         settled_infinite(entry)
     }
 
-    /// Alias for [`QueryClient::fetch_infinite_query`].
+    /// The same as `fetch_infinite_query`.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn infinite_query<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -1186,7 +1194,11 @@ impl QueryClient {
         self.fetch_infinite_query(key, options, fetch_page).await
     }
 
-    /// Refetches all pages (or fetches the first) and returns `Cancelled` if aborted.
+    /// Loads all cached pages again, or the first page when there are none, and returns them.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn fetch_infinite_query<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,

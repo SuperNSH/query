@@ -11,38 +11,38 @@ struct Connectivity {
     offline: bool,
 }
 
-/// Reports app foreground state for focus-based refetching.
+/// Tells you whether the app is in the foreground.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FocusManager;
 
-/// Returns the global [`FocusManager`] handle.
+/// Returns the app-wide `FocusManager`.
 pub fn focus_manager() -> FocusManager {
     FocusManager
 }
 
 impl FocusManager {
-    /// Returns `true` when the app lifecycle is not `Lifecycle::Background`.
+    /// Returns `false` only while the app is in the background.
     pub fn is_focused(&self) -> bool {
         lifecycle() != Lifecycle::Background
     }
 }
 
-/// Tracks and updates global online connectivity state.
+/// Holds whether the device is online. Queries pause while it says offline.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OnlineManager;
 
-/// Returns the global [`OnlineManager`] handle.
+/// Returns the app-wide `OnlineManager`.
 pub fn online_manager() -> OnlineManager {
     OnlineManager
 }
 
 impl OnlineManager {
-    /// Returns `true` when the client is currently online.
+    /// Returns the last value you set. It starts as `true`.
     pub fn is_online(&self) -> bool {
         !global::<Connectivity>().get().offline
     }
 
-    /// Sets online state and wakes paused waiters when transitioning online.
+    /// Tells nsh-query about a connection change. Paused requests continue when you pass `true`.
     pub fn set_online(&self, online: bool) {
         let state = global::<Connectivity>();
         if state.get_untracked().offline == !online {

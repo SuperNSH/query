@@ -3,39 +3,52 @@ use nsh_core::prelude::*;
 
 use crate::client::{QueryClient, QueryFilters, query_client};
 
-/// Snapshot of a single cached query's diagnostic metadata.
+/// One query in the debug report.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct QueryDiagnostic {
+    /// The key as one string, with parts joined by `::`.
     pub key: String,
+    /// The detailed state of the query.
     pub status: QueryStatus,
+    /// How long its data stays fresh, as readable text.
     pub cache_policy: String,
+    /// How old the data is, in milliseconds. `None` when there is no data.
     pub cache_age_ms: Option<u64>,
+    /// How often cached data was used without a request.
     pub cache_hits: u64,
+    /// How many retries the current or last load made.
     pub retry_count: u32,
 }
 
-/// Snapshot of a single mutation's diagnostic metadata.
+/// One mutation in the debug report.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct MutationDiagnostic {
+    /// The mutation key as one string, if you set one.
     pub key: Option<String>,
+    /// The state of the mutation.
     pub status: MutationStatus,
+    /// How many retries the current or last run made.
     pub retry_count: u32,
 }
 
-/// Aggregate snapshot of all queries and mutations in a client.
+/// A list of everything in the cache, for a debug screen.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct ClientDiagnostic {
+    /// How many queries are cached.
     pub query_count: usize,
+    /// How many mutations are tracked.
     pub mutation_count: usize,
+    /// Every query, sorted by key.
     pub queries: Vec<QueryDiagnostic>,
+    /// Every tracked mutation.
     pub mutations: Vec<MutationDiagnostic>,
 }
 
 impl QueryClient {
-    /// Collects a diagnostic snapshot of all queries (sorted by key) and mutations.
+    /// Returns a report of all queries and mutations right now. For a live report, use `use_diagnostics`.
     pub fn diagnostics(&self) -> ClientDiagnostic {
         let now = crate::now_ms();
         let mut queries: Vec<QueryDiagnostic> = self
@@ -61,7 +74,7 @@ impl QueryClient {
     }
 }
 
-/// Subscribes to live [`ClientDiagnostic`] snapshots for the global client.
+/// Returns a live `ClientDiagnostic` that updates when the cache changes. Use it to build a debug screen.
 pub fn use_diagnostics() -> Memo<ClientDiagnostic> {
     let client = query_client();
     computed(move || {

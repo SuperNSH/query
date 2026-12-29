@@ -1,17 +1,23 @@
-/// Represents the TanStack Query v5 data status of a query.
+/// Whether a query has data. `Query::status_v5` returns it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Status {
+    /// No data yet.
     #[default]
     Pending,
+    /// The last load failed.
     Error,
+    /// Data is ready.
     Success,
 }
 
-/// Represents the network activity state of a query.
+/// Whether a request is running. `Query::fetch_status` returns it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FetchStatus {
+    /// A request is running.
     Fetching,
+    /// A request waits for a connection.
     Paused,
+    /// No request is running.
     #[default]
     Idle,
 }

@@ -7,20 +7,27 @@ use gpui_query::{
 };
 use nsh_core::JsonValue;
 
-/// Context passed to query and infinite-page fetcher callbacks.
+/// What your fetcher receives on every call.
 #[derive(Clone, Debug)]
 pub struct QueryContext {
+    /// The key being loaded. Read request parameters from it.
     pub key: QueryKey,
+    /// Tells you when the request was cancelled. Check `signal.is_cancelled()` before and after slow work.
     pub signal: QuerySignal,
+    /// The JSON value you set with `meta`, if any.
     pub meta: Option<JsonValue>,
+    /// The client that runs this fetch.
     pub client: crate::client::QueryClient,
+    /// `Next` or `Previous` for an infinite query, and `None` for other queries.
     pub direction: Option<PageDirection>,
 }
 
-/// Direction of an infinite query page fetch.
+/// Which way an infinite query is loading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageDirection {
+    /// Loading a later page.
     Next,
+    /// Loading an earlier page.
     Previous,
 }
 
@@ -42,14 +49,20 @@ const SET_SUBSCRIBED: u32 = 1 << 14;
 const SET_META: u32 = 1 << 15;
 const SET_ENABLED: u32 = 1 << 16;
 
-/// Cache, retry, refetch, and lifecycle options for a query.
+/// Settings for one query, such as how long data stays fresh and when it reloads.
 #[derive(Clone)]
 pub struct QueryOptions {
+    /// How long data stays fresh. Default: 60 seconds.
     pub cache: CachePolicy,
+    /// How often a failed load is tried again. Default: 3 retries, waiting 1, 2, then 4 seconds.
     pub retry: RetryPolicy,
+    /// What happens when a load starts while another one runs. Default: `RequestPolicy::IgnoreWhileLoading`.
     pub request: RequestPolicy,
+    /// How long unused data stays in memory. Default: 5 minutes.
     pub gc: Duration,
+    /// How often to reload on a timer. Default: `None`, no timer.
     pub refetch_interval: Option<Duration>,
+    /// Whether to reload when the app returns from the background. Default: `RefetchTrigger::IfStale`.
     pub refetch_on_foreground: RefetchTrigger,
     pub(crate) enabled: Option<Rc<dyn Fn() -> bool>>,
     pub(crate) refetch_interval_fn: Option<Rc<dyn Fn() -> Option<Duration>>>,
@@ -91,31 +104,31 @@ impl Default for QueryOptions {
 }
 
 impl QueryOptions {
-    /// Creates default options (60s `stale_time`, 5m `gc`, `IgnoreWhileLoading`).
+    /// Creates options with every default listed here.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets the cache freshness policy (defaults to `CachePolicy::default()`, 60s TTL).
+    /// Sets how long data stays fresh with a `CachePolicy`. Default: `CachePolicy::Ttl` of 60 seconds.
     pub fn cache(mut self, policy: CachePolicy) -> Self {
         self.cache = policy;
         self.set |= SET_CACHE;
         self
     }
 
-    /// Sets a fixed cache TTL duration.
+    /// Sets how long data stays fresh. Fresh data is shown without a reload. Default: 60 seconds.
     pub fn ttl(self, ttl: Duration) -> Self {
         self.cache(CachePolicy::Ttl {
             ttl_ms: ttl.as_millis() as u64,
         })
     }
 
-    /// Alias for [`QueryOptions::ttl`] setting how long cached data stays fresh.
+    /// The same as `ttl`, under the name TanStack Query uses. Default: 60 seconds.
     pub fn stale_time(self, stale: Duration) -> Self {
         self.ttl(stale)
     }
 
-    /// Sets a stale-while-revalidate cache policy with fresh window `ttl` and total window `ttl + stale`.
+    /// Data is fresh for `ttl`. For `stale` more after that, old data still shows while a new load runs. Default: not used.
     pub fn stale_while_revalidate(self, ttl: Duration, stale: Duration) -> Self {
         self.cache(CachePolicy::StaleWhileRevalidate {
             ttl_ms: ttl.as_millis() as u64,
@@ -123,122 +136,122 @@ impl QueryOptions {
         })
     }
 
-    /// Sets the retry policy applied after failed attempts.
+    /// Sets how often a failed load is tried again. Default: 3 retries, waiting 1, 2, then 4 seconds.
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = policy;
         self.set |= SET_RETRY;
         self
     }
 
-    /// Sets how overlapping fetches are handled (defaults to `IgnoreWhileLoading`).
+    /// Sets what happens when a load starts while another one runs. Default: `RequestPolicy::IgnoreWhileLoading`, which drops the new one.
     pub fn request(mut self, policy: RequestPolicy) -> Self {
         self.request = policy;
         self.set |= SET_REQUEST;
         self
     }
 
-    /// Sets how long unused entries stay in memory (defaults to 300 seconds).
+    /// Sets how long data stays in memory after the last screen stops using it. Default: 5 minutes.
     pub fn gc(mut self, after: Duration) -> Self {
         self.gc = after;
         self.set |= SET_GC;
         self
     }
 
-    /// Alias for [`QueryOptions::gc`].
+    /// The same as `gc`, under the name TanStack Query uses. Default: 5 minutes.
     pub fn gc_time(self, after: Duration) -> Self {
         self.gc(after)
     }
 
-    /// Sets a fixed polling interval while the query is enabled.
+    /// Reloads on a fixed timer while the query is enabled. Default: no timer.
     pub fn refetch_interval(mut self, every: Duration) -> Self {
         self.refetch_interval = Some(every);
         self.set |= SET_REFETCH_INTERVAL;
         self
     }
 
-    /// Sets a dynamic polling interval callback; returning `None` stops polling.
+    /// Reloads on a timer whose delay you compute each time. Return `None` to stop the timer. Default: no timer.
     pub fn refetch_interval_fn(mut self, every: impl Fn() -> Option<Duration> + 'static) -> Self {
         self.refetch_interval_fn = Some(Rc::new(every));
         self.set |= SET_REFETCH_INTERVAL_FN;
         self
     }
 
-    /// Controls whether interval polling continues while the app is unfocused.
+    /// Keeps the reload timer running while the app is in the background. Default: `false`.
     pub fn refetch_interval_in_background(mut self, on: bool) -> Self {
         self.refetch_interval_in_background = on;
         self.set |= SET_REFETCH_INTERVAL_IN_BACKGROUND;
         self
     }
 
-    /// Sets refetch behavior when returning to the foreground (default `IfStale`).
+    /// Sets whether to reload when the app returns from the background. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_foreground(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground = trigger;
         self.set |= SET_REFETCH_ON_FOREGROUND;
         self
     }
 
-    /// Alias for [`QueryOptions::refetch_on_foreground`].
+    /// The same as `refetch_on_foreground`, under the name TanStack Query uses. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_window_focus(self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_foreground(trigger)
     }
 
-    /// Sets refetch behavior when an observer mounts with data (default `IfStale`).
+    /// Sets whether to reload when a screen starts using data that is already cached. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_mount(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_mount = trigger;
         self.set |= SET_REFETCH_ON_MOUNT;
         self
     }
 
-    /// Sets refetch behavior when connectivity returns (default `IfStale`).
+    /// Sets whether to reload when the device comes back online. Default: `RefetchTrigger::IfStale`.
     pub fn refetch_on_reconnect(mut self, trigger: RefetchTrigger) -> Self {
         self.refetch_on_reconnect = trigger;
         self.set |= SET_REFETCH_ON_RECONNECT;
         self
     }
 
-    /// Controls whether errored queries without data retry on mount (default `true`).
+    /// Loads again when a screen opens on a query that failed and has no data. Default: `true`.
     pub fn retry_on_mount(mut self, on: bool) -> Self {
         self.retry_on_mount = on;
         self.set |= SET_RETRY_ON_MOUNT;
         self
     }
 
-    /// Sets offline pause behavior (defaults to `NetworkMode::Online`).
+    /// Sets what the query does while the device is offline. Default: `NetworkMode::Online`, which waits for a connection.
     pub fn network_mode(mut self, mode: NetworkMode) -> Self {
         self.network_mode = mode;
         self.set |= SET_NETWORK_MODE;
         self
     }
 
-    /// Overrides the timestamp in milliseconds assigned to seeded `initial_data`.
+    /// Sets how old your `initial_data` is, in Unix milliseconds. Default: the time the query is created.
     pub fn initial_data_updated_at(mut self, at_ms: u64) -> Self {
         self.initial_data_updated_at = Some(at_ms);
         self.set |= SET_INITIAL_DATA_UPDATED_AT;
         self
     }
 
-    /// Retains the previous key's data as placeholder data while a new key loads.
+    /// Shows the data of the last key while a new key loads. Default: off.
     pub fn keep_previous_data(mut self) -> Self {
         self.keep_previous_data = true;
         self.set |= SET_KEEP_PREVIOUS_DATA;
         self
     }
 
-    /// Controls whether the hook registers as a cache observer (default `true`).
+    /// Pass `false` to read cached data without starting a load. Default: `true`.
     pub fn subscribed(mut self, on: bool) -> Self {
         self.subscribed = on;
         self.set |= SET_SUBSCRIBED;
         self
     }
 
-    /// Attaches arbitrary JSON metadata passed to the fetcher via [`QueryContext`].
+    /// Adds a JSON value that your fetcher can read from `QueryContext::meta`. Default: none.
     pub fn meta(mut self, meta: JsonValue) -> Self {
         self.meta = Some(meta);
         self.set |= SET_META;
         self
     }
 
-    /// Sets a reactive predicate controlling whether the query fetches automatically.
+    /// Loads only while your function returns `true`. Use it to wait for a value the request needs. Default: always enabled.
     pub fn enabled(mut self, when: impl Fn() -> bool + 'static) -> Self {
         self.enabled = Some(Rc::new(when));
         self.set |= SET_ENABLED;
@@ -332,8 +345,9 @@ impl<T> Clone for Persister<T> {
 
 impl<T> Copy for Persister<T> {}
 
-/// Typed query configuration extending [`QueryOptions`] with data and retry hooks.
+/// `QueryOptions` plus the settings that need your data and error types.
 pub struct QueryConfig<T: 'static, E: 'static = QueryError> {
+    /// The untyped settings. Default: `QueryOptions::new()`.
     pub options: QueryOptions,
     pub(crate) initial_data: Option<Rc<dyn Fn() -> T>>,
     pub(crate) placeholder_data: Option<Placeholder<T>>,
@@ -381,30 +395,30 @@ impl<T, E> From<QueryOptions> for QueryConfig<T, E> {
 }
 
 impl<T: 'static, E: 'static> QueryConfig<T, E> {
-    /// Creates a default [`QueryConfig`].
+    /// Creates a config with every default. To start from options, use `QueryConfig::from(options)`.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets a custom retry predicate that overrides `RetryPolicy::should_retry`.
+    /// Decides after each failure whether to try again. It gets the number of earlier failures and the error, and it replaces the retry count. Default: not set, so `retry` decides.
     pub fn retry_if(mut self, retry: impl Fn(u32, &E) -> bool + 'static) -> Self {
         self.retry_if = Some(Rc::new(retry));
         self
     }
 
-    /// Sets a custom backoff delay function receiving attempt index and error.
+    /// Sets the wait before each retry from the number of earlier failures and the error. Default: not set, so `retry` decides.
     pub fn retry_delay(mut self, delay: impl Fn(u32, &E) -> Duration + 'static) -> Self {
         self.retry_delay = Some(Rc::new(delay));
         self
     }
 
-    /// Seeds cache data synchronously when creating a new entry with no hydrated data.
+    /// Puts a value in the cache when the query is created, so the first screen has data. Default: none.
     pub fn initial_data(mut self, initial: impl Fn() -> T + 'static) -> Self {
         self.initial_data = Some(Rc::new(initial));
         self
     }
 
-    /// Computes temporary display data while pending, receiving previous key data.
+    /// Shows a value while the first load runs, without caching it. Your function gets the data of the last key, if any. Default: none.
     pub fn placeholder_data(
         mut self,
         placeholder: impl Fn(Option<&T>) -> Option<T> + 'static,
@@ -413,13 +427,13 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
         self
     }
 
-    /// Suppresses data-version bumps when `equal(old, new)` returns `true`.
+    /// Skips screen updates when your function says the old and new data are equal. Default: every load updates the screen.
     pub fn structural_sharing(mut self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self {
         self.equal = Some(Rc::new(equal));
         self
     }
 
-    /// Panics with debug-formatted error when reading data or error in settled failure.
+    /// Makes `Query::data`, `Query::with`, `Query::select`, and `Query::error` panic with the error after a failed load. Catch it with `catch_error`. Default: off.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,
@@ -428,7 +442,7 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
         self
     }
 
-    /// Enables JSON serialization so this query participates in cache persistence.
+    /// Lets the persistence functions save this query. Your data type must support `serde`. Default: off, so the query is not saved.
     #[cfg(feature = "persist")]
     pub fn persist(mut self) -> Self
     where
@@ -442,10 +456,13 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
     }
 }
 
-/// Default retry, network mode, and retention settings for matching mutation keys.
+/// Default settings for all mutations whose key starts with a prefix. Pass it to `QueryClient::set_mutation_defaults`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MutationDefaults {
+    /// How often a failed mutation is tried again. Default: `None`, which keeps no retries.
     pub retry: Option<RetryPolicy>,
+    /// What mutations do while the device is offline. Default: `None`, which keeps `NetworkMode::Online`.
     pub network_mode: Option<NetworkMode>,
+    /// How long a finished mutation stays listed after its screen closes. Default: `None`, which keeps 5 minutes.
     pub gc_time: Option<Duration>,
 }

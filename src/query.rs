@@ -896,15 +896,21 @@ impl<T: 'static, E: 'static> Entry<T, E> {
     }
 }
 
-/// Error returned by imperative query fetch methods when failing or cancelled.
+/// Why a client method such as `QueryClient::fetch_query` returned no data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FetchQueryError<E> {
+    /// The load failed with this error.
     Failed(E),
+    /// The load was cancelled before it had data.
     Cancelled,
 }
 
 impl QueryClient {
-    /// Fetches `key` if missing or stale and awaits settlement, or returns `Cancelled`.
+    /// Returns cached data, or loads it first when it is missing or stale.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn fetch_query<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -921,7 +927,11 @@ impl QueryClient {
             .await
     }
 
-    /// Like [`QueryClient::fetch_query`], letting the fetcher return a [`Fetched`] policy.
+    /// The same as `fetch_query` with a fetcher that returns `Fetched`, so the server can say how long data stays fresh.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn fetch_query_with_policy<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -958,7 +968,11 @@ impl QueryClient {
         settled_result(entry)
     }
 
-    /// Fetches `key` with no retries by default unless `retry` or `retry_if` is set.
+    /// Returns cached data, or loads it once when it is missing or stale. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn query<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -978,7 +992,11 @@ impl QueryClient {
             .await
     }
 
-    /// Calls [`QueryClient::query`] and maps the resolved value through `select`.
+    /// The same as `query`, but returns only the part of the data you select.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn query_selected<T, E, U, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -996,7 +1014,11 @@ impl QueryClient {
         Ok(select(&data))
     }
 
-    /// Returns cached data immediately if present, otherwise calls `fetch_query`.
+    /// Returns cached data even when it is stale, or loads it when it is missing.
+    ///
+    /// # Errors
+    ///
+    /// `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
     pub async fn ensure_query_data<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -1036,7 +1058,7 @@ fn settled_result<T: Clone + 'static, E: Clone + 'static>(
     }
 }
 
-/// Reactive handle to a cached query returned by the `use_query*` hooks.
+/// What the `use_query` hooks return. Call its methods inside your view, so the view updates when the data changes.
 pub struct Query<T: 'static, E: 'static = QueryError> {
     current: Signal<Entry<T, E>>,
     enabled: Signal<bool>,
@@ -1060,7 +1082,11 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.current.get()
     }
 
-    /// Passes current, placeholder, or previous data to `f`; panics on error if `throw_on_error`.
+    /// Runs `f` with the data that is on screen, without copying it. The data can be a placeholder.
+    ///
+    /// # Panics
+    ///
+    /// When `throw_on_error` is on and the last load failed.
     pub fn with<R>(&self, f: impl FnOnce(Option<&T>) -> R) -> R {
         let entry = self.entry();
         if let Some(message) = self.throw {
@@ -1094,7 +1120,11 @@ impl<T: 'static, E: 'static> Query<T, E> {
         f(None)
     }
 
-    /// Returns cloned current, placeholder, or previous data; panics on error if `throw_on_error`.
+    /// Returns a copy of the data that is on screen, or `None`. The data can be a placeholder.
+    ///
+    /// # Panics
+    ///
+    /// When `throw_on_error` is on and the last load failed.
     pub fn data(&self) -> Option<T>
     where
         T: Clone,
@@ -1102,7 +1132,11 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.with(|d| d.cloned())
     }
 
-    /// Returns the cloned settled error, panicking if `throw_on_error` was enabled.
+    /// Returns the error of the last load, if it failed.
+    ///
+    /// # Panics
+    ///
+    /// When `throw_on_error` is on and the last load failed.
     pub fn error(&self) -> Option<E>
     where
         E: Clone,
@@ -1119,7 +1153,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         entry.meta.with_untracked(|m| m.error.clone())
     }
 
-    /// Returns the granular `gpui_query::QueryStatus`; see [`Query::status_v5`] for v5.
+    /// Returns the detailed `QueryStatus`. Most views need only `status_v5`.
     pub fn status(&self) -> QueryStatus {
         let fields = self.entry().fields;
         settled_status(
@@ -1129,7 +1163,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         )
     }
 
-    /// Returns the TanStack v5 [`Status`], reporting `Success` when placeholder data shows.
+    /// Returns `Pending`, `Error`, or `Success`. It is `Success` while a placeholder shows.
     pub fn status_v5(&self) -> Status {
         if self.placeholder_active() {
             return Status::Success;
@@ -1137,63 +1171,63 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.entry().fields.outcome.get().status()
     }
 
-    /// Returns the reactive [`FetchStatus`] (`Fetching`, `Paused`, or `Idle`).
+    /// Returns whether a request is running, waiting for a connection, or not running.
     pub fn fetch_status(&self) -> FetchStatus {
         let entry = self.entry();
         fetch_status_of(entry.fields.fetching.get(), entry.fields.paused.get())
     }
 
-    /// Returns `true` when `status_v5()` is `Status::Pending`.
+    /// Returns `true` while there is no data and no error.
     pub fn is_pending(&self) -> bool {
         self.status_v5() == Status::Pending
     }
 
-    /// Returns `true` when `fetch_status()` is `FetchStatus::Fetching`.
+    /// Returns `true` while a request runs, also in the background.
     pub fn is_fetching(&self) -> bool {
         self.fetch_status() == FetchStatus::Fetching
     }
 
-    /// Returns `true` when `status_v5()` is `Status::Success`.
+    /// Returns `true` when there is data to show.
     pub fn is_success(&self) -> bool {
         self.status_v5() == Status::Success
     }
 
-    /// Returns `true` when `status_v5()` is `Status::Error`.
+    /// The same as `is_error`.
     pub fn is_failure(&self) -> bool {
         self.status_v5() == Status::Error
     }
 
-    /// Returns the retry counter tracked by the underlying `QueryResource`.
+    /// Returns how many retries the current or last load made.
     pub fn retry_count(&self) -> u32 {
         self.entry().fields.retries.get()
     }
 
-    /// Returns the last-updated timestamp in milliseconds from the `QueryResource`.
+    /// Returns when the freshness timer last started, in Unix milliseconds.
     pub fn last_updated_at_ms(&self) -> Option<u64> {
         self.entry().fields.last_updated.get()
     }
 
-    /// Returns a clone of the currently observed [`QueryKey`].
+    /// Returns the current key.
     pub fn key(&self) -> QueryKey {
         self.entry().resource.with_untracked(|r| r.key().clone())
     }
 
-    /// Returns the Unix timestamp in milliseconds of the last data write.
+    /// Returns when data was last written, in Unix milliseconds.
     pub fn data_updated_at(&self) -> u64 {
         self.entry().fields.data_at.get()
     }
 
-    /// Returns the Unix timestamp in milliseconds of the last settled error.
+    /// Returns when the last load failed, in Unix milliseconds.
     pub fn error_updated_at(&self) -> u64 {
         self.entry().fields.error_at.get()
     }
 
-    /// Returns the number of failed attempts in the current or latest fetch.
+    /// Returns how many attempts of the current or last load failed.
     pub fn failure_count(&self) -> u32 {
         self.entry().fields.failures.get()
     }
 
-    /// Returns the most recent attempt error while retrying or after failure.
+    /// Returns the error of the last failed attempt, also while a retry runs.
     pub fn failure_reason(&self) -> Option<E>
     where
         E: Clone,
@@ -1211,63 +1245,63 @@ impl<T: 'static, E: 'static> Query<T, E> {
         })
     }
 
-    /// Returns how many times this entry has settled with an error.
+    /// Returns how many loads failed after all retries.
     pub fn error_update_count(&self) -> u32 {
         self.entry().fields.error_count.get()
     }
 
-    /// Returns `true` when `status_v5()` is `Status::Error`.
+    /// Returns `true` after a load failed and all retries are used.
     pub fn is_error(&self) -> bool {
         self.status_v5() == Status::Error
     }
 
-    /// Returns `true` after at least one data write or error update has occurred.
+    /// Returns `true` after the first load ended, with data or with an error.
     pub fn is_fetched(&self) -> bool {
         let entry = self.entry();
         entry.fields.data_count.get() + entry.fields.error_count.get() > 0
     }
 
-    /// Alias for [`Query::is_fetched`].
+    /// The same as `is_fetched`.
     pub fn is_fetched_after_mount(&self) -> bool {
         self.is_fetched()
     }
 
-    /// Returns `true` when fetching with no data or settled outcome yet.
+    /// Returns `true` while the first load runs.
     pub fn is_loading(&self) -> bool {
         self.is_fetching() && self.status_v5() == Status::Pending
     }
 
-    /// Alias for [`Query::is_loading`].
+    /// The same as `is_loading`.
     pub fn is_initial_loading(&self) -> bool {
         self.is_loading()
     }
 
-    /// Returns `true` when in error state with no cached data.
+    /// Returns `true` when a load failed and there is no data.
     pub fn is_loading_error(&self) -> bool {
         self.is_error() && !self.entry().fields.has_data.get()
     }
 
-    /// Returns `true` when a background refetch failed while cached data exists.
+    /// Returns `true` when a reload failed and older data is still there.
     pub fn is_refetch_error(&self) -> bool {
         self.is_error() && self.entry().fields.has_data.get()
     }
 
-    /// Returns `true` when fetching while status is not `Status::Pending`.
+    /// Returns `true` while a reload runs and older data or an error is still there.
     pub fn is_refetching(&self) -> bool {
         self.is_fetching() && self.status_v5() != Status::Pending
     }
 
-    /// Returns `true` when `fetch_status()` is `FetchStatus::Paused`.
+    /// Returns `true` while a request waits for a connection.
     pub fn is_paused(&self) -> bool {
         self.fetch_status() == FetchStatus::Paused
     }
 
-    /// Returns `true` while showing placeholder or previous-key data without own data.
+    /// Returns `true` while the view shows a placeholder or the data of the last key.
     pub fn is_placeholder_data(&self) -> bool {
         self.placeholder_active()
     }
 
-    /// Returns `true` when enabled and the entry is invalidated, empty, or past TTL.
+    /// Returns `true` when the data is missing or out of date. It is `false` while the query is disabled.
     pub fn is_stale(&self) -> bool {
         if !self.is_enabled() {
             return false;
@@ -1279,7 +1313,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         entry.is_stale_for(self.stale)
     }
 
-    /// Returns the reactive enabled state of this query observer.
+    /// Returns `true` when the query is allowed to load by itself.
     pub fn is_enabled(&self) -> bool {
         self.enabled.get()
     }
@@ -1298,12 +1332,12 @@ impl<T: 'static, E: 'static> Query<T, E> {
             })
     }
 
-    /// Triggers a forced refetch on the currently observed entry.
+    /// Loads the data again, even when it is fresh.
     pub fn refetch(&self) {
         self.current.get_untracked().fetch(QueryFetchMode::Force);
     }
 
-    /// Writes cached data, clears errors and `invalidated`, and updates `data_updated_at` while leaving resource status and age untouched; use [`QueryClient::set_data`] to update those as well.
+    /// Writes data to the cache and clears the error. It does not restart the freshness timer. To restart it too, use `QueryClient::set_data`.
     pub fn set_data(&self, data: T) {
         let entry = self.current.get_untracked();
         entry.resource.update(|r| r.set_data(data));
@@ -1319,7 +1353,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         query_client().touch();
     }
 
-    /// Restores the single previous value overwritten by the last successful write or fetch.
+    /// Puts back the data from before the last write. Returns `false` when there is nothing to put back.
     pub fn rollback(&self) -> bool {
         let mut rolled = false;
         let entry = self.current.get_untracked();
@@ -1334,14 +1368,18 @@ impl<T: 'static, E: 'static> Query<T, E> {
         rolled
     }
 
-    /// Returns a memoized projection computed from the query's current data.
+    /// Returns only the part of the data you select. The view updates only when that part changes.
+    ///
+    /// # Panics
+    ///
+    /// When `throw_on_error` is on and the last load failed.
     pub fn select<U: PartialEq + 'static>(&self, f: impl Fn(&T) -> U + 'static) -> Memo<Option<U>> {
         let query = *self;
         computed(move || query.with(|data| data.map(&f)))
     }
 }
 
-/// Subscribes to a query with default options (60s `stale_time`, 5m `gc`).
+/// Loads data for a key and caches it, with default options.
 pub fn use_query<T, E, F, Fut>(key: impl Into<QueryKey>, fetcher: F) -> Query<T, E>
 where
     T: 'static,
@@ -1352,7 +1390,7 @@ where
     use_query_with(key, QueryOptions::default(), fetcher)
 }
 
-/// Subscribes to a query configured with [`QueryOptions`].
+/// Loads data for a key with `QueryOptions`.
 pub fn use_query_with<T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: QueryOptions,
@@ -1367,7 +1405,7 @@ where
     use_query_config(key, QueryConfig::from(options), fetcher)
 }
 
-/// Subscribes to a query configured with a typed [`QueryConfig`].
+/// Loads data for a key with a `QueryConfig`, for example to set `retry_if` or `initial_data`.
 pub fn use_query_config<T, E, F, Fut>(
     key: impl Into<QueryKey>,
     config: QueryConfig<T, E>,
@@ -1423,7 +1461,7 @@ fn unsubscribed_query<T: 'static, E: 'static, K: Into<QueryKey>>(
     }
 }
 
-/// Subscribes to a query whose key is derived reactively from `key`.
+/// Loads data for a key that can change. It loads again when a signal in your key function changes.
 pub fn use_query_by<T, E, K, F, Fut>(
     key: impl Fn() -> K + 'static,
     options: QueryOptions,
@@ -1439,7 +1477,7 @@ where
     use_query_by_config(key, QueryConfig::from(options), fetcher)
 }
 
-/// Subscribes to a reactive-key query configured with a typed [`QueryConfig`].
+/// Loads data for a key that can change, with a `QueryConfig`.
 pub fn use_query_by_config<T, E, K, F, Fut>(
     key: impl Fn() -> K + 'static,
     config: QueryConfig<T, E>,
@@ -1649,7 +1687,7 @@ where
     }
 }
 
-/// Subscribes to a query whose fetcher returns a per-response [`Fetched`] policy.
+/// Loads data with a fetcher that also says how long the data stays fresh. The fetcher returns `Fetched`.
 pub fn use_query_with_policy<T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: QueryOptions,
@@ -1670,7 +1708,7 @@ where
     )
 }
 
-/// Registers a query that only fetches when [`Query::refetch`] is called.
+/// Creates a query that loads only when you call `Query::refetch`.
 pub fn use_query_manual<T, E, F, Fut>(key: impl Into<QueryKey>, fetcher: F) -> Query<T, E>
 where
     T: 'static,
@@ -1681,7 +1719,7 @@ where
     use_query_manual_opts(key, QueryOptions::default(), fetcher)
 }
 
-/// Registers a manual-fetch query configured with [`QueryOptions`].
+/// Creates a query that loads only when you call `Query::refetch`, with `QueryOptions`.
 pub fn use_query_manual_opts<T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: QueryOptions,
@@ -1702,7 +1740,7 @@ where
     )
 }
 
-/// Subscribes to a query using a zero-argument fetcher that ignores [`QueryContext`].
+/// Loads data for a key with a fetcher that takes no arguments.
 pub fn use_query_unsignalled<T, E, F, Fut>(key: impl Into<QueryKey>, fetcher: F) -> Query<T, E>
 where
     T: 'static,
@@ -1713,7 +1751,7 @@ where
     use_query_unsignalled_opts(key, QueryOptions::default(), fetcher)
 }
 
-/// Subscribes to a query with [`QueryOptions`] and a zero-argument fetcher.
+/// Loads data for a key with `QueryOptions` and a fetcher that takes no arguments.
 pub fn use_query_unsignalled_opts<T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: QueryOptions,

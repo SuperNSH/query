@@ -11,33 +11,42 @@ use crate::mutation::MutationState;
 use crate::options::QueryOptions;
 use crate::status::{FetchStatus, Status};
 
-/// Serialized snapshot of a single persisted query entry.
+/// One saved query.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedQuery {
+    /// The key of the query.
     pub key: QueryKey,
+    /// Its data as JSON.
     pub value: Value,
+    /// When the data last loaded, in Unix milliseconds.
     pub updated_at: u64,
 }
 
-/// Serialized snapshot of a paused mutation entry.
+/// One saved paused mutation. It holds no input, so it cannot run again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DehydratedMutation {
+    /// The key you set, if any.
     pub mutation_key: Option<QueryKey>,
+    /// When it started, in Unix milliseconds.
     pub submitted_at: u64,
 }
 
-/// Collection of dehydrated queries and mutations produced by [`dehydrate`].
+/// A copy of the cache that you can save. `dehydrate` makes it and `hydrate` loads it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DehydratedState {
+    /// The saved queries.
     pub queries: Vec<DehydratedQuery>,
+    /// The saved mutations.
     pub mutations: Vec<DehydratedMutation>,
 }
 
-/// Predicates selecting which queries and mutations to dehydrate.
+/// Picks what `dehydrate_with` copies.
 #[non_exhaustive]
 #[derive(Clone)]
 pub struct DehydrateOptions {
+    /// Returns `true` for each query to copy. Default: queries that have data.
     pub should_dehydrate_query: Rc<dyn Fn(&QueryState) -> bool>,
+    /// Returns `true` for each mutation to copy. Default: paused mutations.
     pub should_dehydrate_mutation: Rc<dyn Fn(&MutationState) -> bool>,
 }
 
@@ -51,18 +60,18 @@ impl Default for DehydrateOptions {
 }
 
 impl DehydrateOptions {
-    /// Creates options keeping queries with data and paused mutations.
+    /// Creates options with every default listed here.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets the predicate deciding whether a query is included in dehydration.
+    /// Sets which queries to copy. Default: queries that have data.
     pub fn should_dehydrate_query(mut self, f: impl Fn(&QueryState) -> bool + 'static) -> Self {
         self.should_dehydrate_query = Rc::new(f);
         self
     }
 
-    /// Sets the predicate deciding whether a mutation is included in dehydration.
+    /// Sets which mutations to copy. Default: paused mutations.
     pub fn should_dehydrate_mutation(
         mut self,
         f: impl Fn(&MutationState) -> bool + 'static,
@@ -72,31 +81,34 @@ impl DehydrateOptions {
     }
 }
 
-/// Options applied when hydrating serialized state into a client.
+/// Settings for loading saved data.
 #[non_exhaustive]
 #[derive(Clone, Default)]
 pub struct HydrateOptions {
+    /// Options to set as defaults for each loaded query. Default: `None`.
     pub query_defaults: Option<QueryOptions>,
 }
 
 impl HydrateOptions {
-    /// Creates default [`HydrateOptions`] with no query defaults override.
+    /// Creates options with every default listed here.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets default [`QueryOptions`] registered for each hydrated query key.
+    /// Sets default options for each loaded query. Default: none.
     pub fn query_defaults(mut self, options: QueryOptions) -> Self {
         self.query_defaults = Some(options);
         self
     }
 }
 
-/// Expiry and cache-busting settings for storage persistence.
+/// Settings for how long saved data stays valid.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersistOptions {
+    /// How old saved data can be. Older data is ignored. Default: 24 hours.
     pub max_age: Duration,
+    /// A version text. Change it to ignore all data saved before. Default: empty.
     pub buster: String,
 }
 
@@ -110,25 +122,25 @@ impl Default for PersistOptions {
 }
 
 impl PersistOptions {
-    /// Creates options with a 24-hour `max_age` and an empty `buster`.
+    /// Creates options with every default listed here.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets the maximum age before persisted snapshots are discarded.
+    /// Sets how old saved data can be. Older data is ignored. Default: 24 hours.
     pub fn max_age(mut self, max_age: Duration) -> Self {
         self.max_age = max_age;
         self
     }
 
-    /// Sets the version string that must match when restoring from storage.
+    /// Sets a version text. Change it to ignore all data saved before. Default: empty.
     pub fn buster(mut self, buster: impl Into<String>) -> Self {
         self.buster = buster.into();
         self
     }
 }
 
-/// Dehydrates matching queries and mutations from `client` using `options`.
+/// The same as `dehydrate`, with options that pick what to copy.
 pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> DehydratedState {
     let states = client.query_states(QueryFilters::default());
     let mut queries: Vec<DehydratedQuery> = client
@@ -181,12 +193,12 @@ pub fn dehydrate_with(client: &QueryClient, options: &DehydrateOptions) -> Dehyd
     DehydratedState { queries, mutations }
 }
 
-/// Dehydrates queries with data and paused mutations using default options.
+/// Copies every cached query that uses `QueryConfig::persist`, and every paused mutation.
 pub fn dehydrate(client: &QueryClient) -> DehydratedState {
     dehydrate_with(client, &DehydrateOptions::default())
 }
 
-/// Queues dehydrated queries into `client` and applies `options.query_defaults`.
+/// The same as `hydrate`, with options for the loaded queries.
 pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &HydrateOptions) {
     for query in state.queries {
         if let Some(defaults) = &options.query_defaults {
@@ -196,12 +208,16 @@ pub fn hydrate_with(client: &QueryClient, state: DehydratedState, options: &Hydr
     }
 }
 
-/// Queues dehydrated queries into `client` using default [`HydrateOptions`].
+/// Loads a copy made by `dehydrate`. Each query picks up its saved data when a hook first uses it.
 pub fn hydrate(client: &QueryClient, state: DehydratedState) {
     hydrate_with(client, state, &HydrateOptions::default());
 }
 
-/// Serializes persistable queries to storage, returning `Err(StorageFull)` on quota failure.
+/// The same as `persist_to_storage`, with your own `PersistOptions`.
+///
+/// # Errors
+///
+/// `StorageFull` when the device storage has no room for the data.
 pub fn persist_to_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -233,12 +249,16 @@ pub fn persist_to_storage_with(
     Storage::set_item(storage_key, Value::Object(root).to_string())
 }
 
-/// Serializes persistable queries to storage using default [`PersistOptions`].
+/// Saves every cached query that uses `QueryConfig::persist` in the app storage under `storage_key`.
+///
+/// # Errors
+///
+/// `StorageFull` when the device storage has no room for the data.
 pub fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull> {
     persist_to_storage_with(client, storage_key, &PersistOptions::default())
 }
 
-/// Restores a stored snapshot if valid, matching `buster`, and within `max_age`.
+/// The same as `restore_from_storage`, with your own options. It also returns `false` when `buster` differs or the data is older than `max_age`.
 pub fn restore_from_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -290,7 +310,7 @@ pub fn restore_from_storage_with(
     true
 }
 
-/// Restores a stored snapshot using default persist and hydrate options.
+/// Loads the data saved by `persist_to_storage`. Call it before your first query. Returns `false` when there is nothing valid to load.
 pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     restore_from_storage_with(
         client,
@@ -300,7 +320,7 @@ pub fn restore_from_storage(client: &QueryClient, storage_key: &str) -> bool {
     )
 }
 
-/// Returns a memoized flag for cache restoration; currently always `false` because nothing sets the flag.
+/// Always `false` today, because a restore finishes at once. It is there to match the TSX API.
 pub fn use_is_restoring() -> Memo<bool> {
     let client = query_client();
     computed(move || client.restoring().get())
