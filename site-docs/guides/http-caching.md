@@ -1,77 +1,79 @@
 ---
 title: Cache HTTP responses in Rust
-summary: Reuse HTTP cache headers in Rust with the http-cache feature.
+summary: Let your server decide how long data stays fresh, and avoid downloading data that has not changed.
 kind: guide
 ---
 
-This feature is Rust-only. TSX apps rely on `QueryClient` caching and your HTTP client's own caching layer.
+Many servers say how long a response stays valid. This Rust feature follows those rules, so you do not have to choose a stale time yourself.
 
-## Enable the feature
+It helps in two ways:
 
-Turn on the optional `http-cache` Cargo feature in `Cargo.toml`:
+- While a response is still valid, the app uses its own copy and sends no request.
+- After that, the app asks the server if the data has changed. If not, the server answers `304 Not Modified` with an empty body, and the app keeps its copy.
+
+You do not need this feature if your server sends no cache headers. A normal stale time is simpler, as shown in [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/). In TSX, use `staleTime`.
+
+## Turn on the feature
+
+Add the `http-cache` feature and the crates that the next sample uses:
 
 ```toml
 [dependencies]
-nsh-core = "0.11.1"
-nsh-query = { version = "0.5", features = ["http-cache"] }
 bytes = "1"
 gpui-query-http = "0.1"
 http = "1"
+nsh-core = "0.11.1"
+nsh-query = { version = "0.5", features = ["http-cache"] }
+send_wrapper = { version = "0.6", features = ["futures"] }
 ```
 
-The feature re-exports `HttpBackend` and `HttpCache` from `nsh_query`. Add `bytes`, `gpui-query-http`, and `http` directly because `nsh_query` does not re-export `Conditionals`, `BackendResponse`, or header types.
+## Connect the cache to fetch
 
-## Wrap your HTTP client with HttpCache
+The cache does not send requests itself. You give it a **backend**, a small type that sends one request and returns the status, headers, and body.
 
-Implement `HttpBackend` around `nsh_core::prelude::fetch`. Create one shared `Rc<HttpCache<NshBackend>>` above your screens with `create_http_cache()`. Pass it into each screen that calls `cache.fetch(url)` inside a query.
+Put this one in `src/http_backend.rs`. You can use it without changes:
 
-Put your `HttpBackend` implementation in your app's data layer (for example `src/data/http.rs`).
-
-<!-- sample: examples/docs-rust/src/guide_http_cache.rs -->
+<!-- sample: examples/docs-rust/src/http_backend.rs -->
 ```rust
-use std::fmt;
-use std::rc::Rc;
+use std::io;
 
 use bytes::Bytes;
 use gpui_query_http::{BackendResponse, Conditionals};
+use http::HeaderMap;
 use http::header::{HeaderName, HeaderValue};
 use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{HttpBackend, HttpCache, QueryOptions, use_query_with};
+use nsh_query::HttpBackend;
+use send_wrapper::SendWrapper;
 
 pub struct NshBackend;
 
-#[derive(Debug)]
-pub struct HttpBackendError(String);
-
-impl fmt::Display for HttpBackendError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for HttpBackendError {}
-
 impl HttpBackend for NshBackend {
-    type Error = HttpBackendError;
+    type Error = io::Error;
 
-    async fn fetch(
-        &self,
-        url: &str,
-        _conditionals: Conditionals,
-    ) -> Result<BackendResponse, HttpBackendError> {
-        let res = fetch(HttpRequest::new("GET", url))
-            .await
-            .map_err(HttpBackendError)?;
-        let mut headers = http::HeaderMap::new();
-        for (name, value) in res.head.headers {
-            if let (Ok(name), Ok(value)) = (
-                HeaderName::from_bytes(name.as_bytes()),
-                HeaderValue::from_str(&value),
-            ) {
-                headers.append(name, value);
-            }
+    async fn fetch(&self, url: &str, saved: Conditionals) -> io::Result<BackendResponse> {
+        let mut request = HttpRequest::get(url);
+        if let Some(etag) = saved.if_none_match {
+            request = request.header("if-none-match", etag);
         }
+        if let Some(date) = saved.if_modified_since {
+            request = request.header("if-modified-since", date);
+        }
+        let res = SendWrapper::new(fetch(request))
+            .await
+            .map_err(io::Error::other)?;
+        if !res.ok() && res.status() != 304 {
+            return Err(io::Error::other(format!("HTTP {}", res.status())));
+        }
+        let headers: HeaderMap = res
+            .head
+            .headers
+            .iter()
+            .filter_map(|(name, value)| {
+                let name = HeaderName::try_from(name).ok()?;
+                Some((name, HeaderValue::try_from(value).ok()?))
+            })
+            .collect();
         Ok(BackendResponse {
             status: res.status(),
             headers,
@@ -79,52 +81,86 @@ impl HttpBackend for NshBackend {
         })
     }
 }
+```
 
-pub fn create_http_cache() -> Rc<HttpCache<NshBackend>> {
-    Rc::new(HttpCache::new(NshBackend))
+The cache passes in what it knows about its saved copy. The backend sends it on in two headers, `If-None-Match` and `If-Modified-Since`. The server needs them to answer `304`.
+
+The backend returns an error for a response such as `404` or `500`. Without that check, the error page would be treated as data.
+
+The trait asks for a future that can move between threads, and NSH's `fetch` stays on one thread. `SendWrapper` bridges the two. It is safe here because NSH runs your queries on that same thread.
+
+## Let the server decide when data is old
+
+Use `use_query_with_policy` and return the server's rule together with the data. Put `Headline` in `src/headline.rs`:
+
+<!-- sample: examples/docs-rust/src/guide_http_cache.rs -->
+```rust
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use nsh_core::prelude::*;
+use nsh_query::{Fetched, HttpCache, QueryOptions, use_query_with_policy};
+
+use crate::http_backend::NshBackend;
+
+thread_local! {
+    static HTTP: RefCell<Rc<HttpCache<NshBackend>>> =
+        RefCell::new(Rc::new(HttpCache::new(NshBackend)));
 }
 
-pub fn http_cached_text(cache: Rc<HttpCache<NshBackend>>) -> impl IntoElement {
-    let body =
-        use_query_with::<String, String, _, _>("http-body", QueryOptions::new(), move |_| {
-            let cache = cache.clone();
-            async move {
-                let (bytes, _policy, _meta) = cache
-                    .fetch("https://api.example.com/data")
-                    .await
-                    .map_err(|err| err.to_string())?;
-                Ok(String::from_utf8_lossy(&bytes).into_owned())
-            }
-        });
+pub fn empty_http_cache() {
+    HTTP.set(Rc::new(HttpCache::new(NshBackend)));
+}
 
-    text(move || body.data().unwrap_or_default())
+#[component]
+pub fn Headline() -> impl IntoElement {
+    let headline = use_query_with_policy::<String, String, _, _>(
+        "headline",
+        QueryOptions::new(),
+        |_ctx| async {
+            let cache = HTTP.with_borrow(Rc::clone);
+            let (body, policy, _meta) = cache
+                .fetch("https://api.example.com/headline")
+                .await
+                .map_err(|err| err.to_string())?;
+            let headline = String::from_utf8_lossy(&body).into_owned();
+            Ok(Fetched::with_policy(headline, policy))
+        },
+    );
+
+    view()
+        .child(text(move || match headline.error() {
+            Some(err) => err,
+            None => headline.data().unwrap_or_else(|| "Loading...".to_owned()),
+        }))
+        .child(text("Reload").on_press(move || headline.refetch()))
 }
 ```
 
-The screen shows the response body from `https://api.example.com/data` (or an empty string while loading or on error, since this sample omits loading and error branches). `NshBackend` passes the HTTP status, headers, and body into `HttpCache`. If the server sends `Cache-Control: max-age=60`, `HttpCache` reuses the cached body while fresh.
+The screen shows `Loading...`, then the headline or an error. What happens next depends on the `Cache-Control` header:
 
-This starter sample ignores `_conditionals` and `_policy`, so it does not yet send `If-None-Match` or `If-Modified-Since` after expiry, and Rust's default 60-second `stale_time` controls query freshness instead of response headers. Forward the validator headers from `conditionals` onto `HttpRequest` to enable conditional requests.
+| Server sends | What the app does |
+|---|---|
+| `max-age=300` | Uses its copy for five minutes. **Reload** sends no request. |
+| `max-age=0` and an `ETag` | Asks the server each time the screen opens. A `304` keeps the copy. |
+| No cache headers | Downloads the data each time the screen opens. |
 
-## Drive query freshness from response headers
+The server's rule replaces `stale_time` for that key, on every screen that uses it.
 
-`cache.fetch(url)` returns `Result<(Bytes, CachePolicy, _), HttpError>`. To let response headers replace `stale_time`, return `Fetched::with_policy(value, policy)` from `use_query_with_policy` or `QueryClient::fetch_query_with_policy`. That policy applies to every component sharing that key.
+Create one `HttpCache` for the whole app, as the sample does. If each screen makes its own, they cannot share copies.
 
-Common options to pair with `HttpCache`:
+## Know the limits
 
-- **`QueryOptions::stale_time(Duration::ZERO)`**: consults `HttpCache` on each mount or focus refetch instead of holding data fresh for 60 seconds.
-- **`QueryOptions::stale_while_revalidate(ttl, stale)`**: sets a manual policy when an endpoint omits cache headers.
-- **One `Rc<HttpCache<B>>` per client**: create the cache above your screens so components share cached responses.
+- Copies are kept in memory only, so they are gone after a restart. To keep data, see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- `query_client().clear()` does not empty this cache. Call `empty_http_cache()` from the sample when a user signs out.
+- Do not use it in web builds. It reads the system clock in a way that panics there.
+- Its error text is short, such as `backend request failed`. Read `source()` on the error to get the status.
+- In tests, a manual clock does not change how old a copy is, because the cache reads the real time.
 
-> [!WARNING]
-> Three `HttpCache` limits matter in real apps:
-> - `HttpCache::fetch` returns `Ok((body, NoCache, None))` for non-200 and non-304 HTTP statuses without exposing the status code. Do not blindly pass 404 or 500 bodies to `Fetched::with_policy`.
-> - Freshness checks call `std::time::SystemTime::now()`, so manual-clock tests do not control `HttpCache` expiry, and calling it on `wasm32-unknown-unknown` panics.
-> - `HttpCache` has no clear method, and `client.clear()` leaves cached HTTP bodies in memory keyed by URL.
-
-`HttpBackend`, `HttpCache`, `CachePolicy`, and `Fetched` are re-exported by `nsh_query` under the `http-cache` feature. See the [Rust API](/query/latest/docs/api/rust/) for their names and `use_query_with_policy`.
+See the [Rust API](/query/latest/docs/api/rust/) for the related types.
 
 ## Next steps
 
 - [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
-- [Rust API](/query/latest/docs/api/rust/)
+- [Retry failed requests](/query/latest/docs/guides/errors/)

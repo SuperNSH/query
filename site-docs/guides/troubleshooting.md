@@ -13,7 +13,7 @@ Find your symptom below to see why it happens and how to fix it.
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
 - **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>` (where `client = new QueryClient()`). Passing `client` manually with `client.mount()` and `client.unmount()` skips app lifecycle tracking, so focus refetching and pausing background polling stop working.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`, where `client` is `new QueryClient()`. Do not pass the client to each hook instead. Data then stops loading again when the app returns from the background.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 
@@ -24,17 +24,23 @@ Find your symptom below to see why it happens and how to fix it.
 ### `ERR_NSH_QUERY_COMBINE_VALUE`
 
 - **Symptom:** `useQueries` or `createQueries` throws `ERR_NSH_QUERY_COMBINE_VALUE`.
-- **Cause:** Your `combine` callback returned a primitive instead of an object or array.
+- **Cause:** Your `combine` callback returned a plain value, such as a number, instead of an object or array.
 - **Fix:** Return a plain object or array from `combine`, for example `combine: (results) => ({ items: results })`.
 :::
 
-## UI and reactivity issues
+## Screens that show the wrong thing
+
+### My list still shows old data after I add or edit an item
+
+- **Symptom:** The change reaches your server, but the list on screen stays the same.
+- **Cause:** The list comes from the cache. The library does not know that your change affects it.
+- **Fix:** Invalidate the list's key when the change ends, so the list loads again. Use the same key as the list, or its first part. See [Create, update, and delete data](/query/latest/docs/guides/mutations/) for a sample.
 
 ### Screen stays stuck on `"Loading..."`
 
 - **Symptom:** The screen shows `Loading...` after data arrives or after pressing `Cancel`.
-- **Cause:** Either you returned early before reading query state (which runs once on mount), or you cancelled the query before its first load returned any data.
-- **Fix:** Branch inside the returned view instead of returning early, and call `refetch` after cancelling an initial load.
+- **Cause:** The component returned early while the query was loading. Components run once, so the screen never changes. It can also happen if you cancel the first load.
+- **Fix:** Check the state inside the returned view. After you cancel a first load, call `refetch` to start again.
 
 :::tsx
 ### Component never updates when data arrives
@@ -43,7 +49,7 @@ Find your symptom below to see why it happens and how to fix it.
 - **Cause:** Destructuring `const { data } = createQuery(...)` at the top of a component reads once and stops reactive updates.
 - **Fix:** Read properties directly on the query object inside your view, such as `query.data`.
 
-### Status hooks always take the truthy branch
+### Status hooks always look true
 
 - **Symptom:** `useIsFetching`, `useIsMutating`, `useMutationState`, or `useIsRestoring` always evaluates to `true`.
 - **Cause:** These hooks return accessor functions, not raw values, and functions are always truthy.
@@ -53,10 +59,10 @@ Find your symptom below to see why it happens and how to fix it.
 ## Caching, retries, and offline behavior
 
 :::rust
-### Data stays cached for a minute after remount
+### Data does not load again when I reopen a screen
 
-- **Symptom:** Remounting a screen reuses cached data for 60 seconds without refetching.
-- **Cause:** Rust defaults `stale_time` to 60 seconds instead of `0`.
+- **Symptom:** You reopen a screen within a minute, and no request starts.
+- **Cause:** In Rust, data counts as fresh for 60 seconds by default.
 - **Fix:** Pass `.stale_time(Duration::ZERO)` on `QueryOptions` or via `query_client().set_default_options(...)`.
 
 ### `status()` does not match the three-state status
@@ -75,17 +81,17 @@ Find your symptom below to see why it happens and how to fix it.
 ### Queries do not pause offline
 
 - **Symptom:** Queries with online mode still attempt fetches when connectivity drops.
-- **Cause:** The online manager starts as online and does not subscribe to device connectivity on its own.
-- **Fix:** Wire `network().online` into the online manager at your app root; see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- **Cause:** The library starts as online and does not watch the network by itself.
+- **Fix:** Connect `network().online` to the online manager at your app root. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Persistence and environment quirks
 
 :::rust
-### Persisted cache is empty or mutations vanish after restart
+### Saved data is missing after a restart
 
-- **Symptom:** `persist_to_storage` omits succeeded queries, or paused mutations are gone after restarting the app.
-- **Cause:** Only queries built with `QueryConfig::persist()` that currently hold data are saved (errored queries with cached data are saved too). Infinite queries are never persisted, and `hydrate_with` (the function that restores a saved cache snapshot) ignores persisted mutations.
-- **Fix:** Build persistent queries with `use_query_config` and `QueryConfig::from(...).persist()` (see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)), and do not rely on paused mutations surviving restarts in Rust.
+- **Symptom:** Some queries load from the server again after a restart, or changes made offline are lost.
+- **Cause:** Rust saves only queries that hold data and were built with `.persist()`. It never saves infinite queries, or changes that wait for the network.
+- **Fix:** Add `.persist()` to the query, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/). Tell the user to stay online until an important change is sent.
 :::
 
 :::tsx
@@ -123,6 +129,7 @@ export function QueryDebugPanel() {
   );
 }
 ```
+
 ```rust
 use nsh_core::prelude::*;
 use nsh_query::{QueryFilters, use_diagnostics, use_is_fetching, use_is_mutating};
@@ -151,15 +158,19 @@ pub fn QueryDebugPanel() -> impl IntoElement {
 Both panels display active fetch and mutation counts plus total cached queries and mutations.
 
 :::tsx
-`QueryDebugPanel` also lists each query's hash, status, fetch status, and how many mounted screens are subscribed to it (`obs`). Use `useQueryClient().getQueryCache().subscribe(listener)` for event logging, or see the [TSX API](/query/latest/docs/api/tsx/).
+The TSX panel also lists each query with its key, its status, and the number of open components that use it (`obs`).
+
+To log every cache event, use `useQueryClient().getQueryCache().subscribe(listener)`. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-`use_diagnostics()` returns a `Memo<ClientDiagnostic>` driven by cache activity, so its `cache_age_ms` field (not displayed in this panel) updates on activity rather than every millisecond. Use `query_client().get_query_cache().subscribe(listener)` for event logging, or see the [Rust API](/query/latest/docs/api/rust/).
+`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the age of its data. It updates when the cache changes, not every millisecond.
+
+To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Next steps
 
 - [Retry failed requests](/query/latest/docs/guides/errors/)
 - [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
-- [Fetching data](/query/latest/docs/guides/fetching-data/)
+- [Fetch data](/query/latest/docs/guides/fetching-data/)

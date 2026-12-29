@@ -12,7 +12,7 @@ thread_local! {
 }
 
 pub fn empty_http_cache() {
-    HTTP.replace(Rc::new(HttpCache::new(NshBackend)));
+    HTTP.set(Rc::new(HttpCache::new(NshBackend)));
 }
 
 #[component]

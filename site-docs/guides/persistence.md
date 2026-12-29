@@ -1,14 +1,16 @@
 ---
 title: Handle offline mode and persistence
-summary: Pause requests when offline, persist cached queries to storage, and clear saved data on sign-out.
+summary: Pause requests while the device is offline, show saved data after a restart, and delete it on sign-out.
 kind: guide
 ---
 
-Pause requests while the device is offline, save cached query data across restarts, and wipe it on sign-out.
+Keep your app useful without a network, and keep its data after a restart.
 
-## Track device connectivity and pause offline requests
+## Pause requests while offline
 
-Wire NSH's reactive network state into the online manager so offline reads and writes pause instead of failing. In this standalone sample, `OfflineBanner` registers the effect itself; in a real app, register it once at your app root.
+The library does not watch the network by itself. Pass it NSH's network status once, near the top of your app. After that, requests wait while the device is offline and continue when it is back.
+
+Put `OfflineBanner` in `src/offline_banner.tsx` or `src/offline_banner.rs`. The `effect` at the top is the part you need. The two buttons only let you try it.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_offline.tsx | examples/docs-rust/src/guide_offline.rs -->
 ```tsx
@@ -53,8 +55,8 @@ export function OfflineBanner() {
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
 
@@ -68,8 +70,8 @@ pub fn OfflineBanner() -> impl IntoElement {
         "notes",
         QueryOptions::new().network_mode(NetworkMode::Online),
         |_ctx| async {
-            let res = fetch(HttpRequest::new("GET", "https://api.example.com/notes")).await?;
-            if !(200..300).contains(&res.status()) {
+            let res = fetch("https://api.example.com/notes").await?;
+            if !res.ok() {
                 return Err(format!("HTTP {}", res.status()));
             }
             serde_json::from_slice::<Vec<String>>(&res.body).map_err(|err| err.to_string())
@@ -96,129 +98,60 @@ pub fn OfflineBanner() -> impl IntoElement {
 }
 ```
 
-When online, the screen shows the note count. Pressing **Go offline** marks the manager offline and pauses any new online-mode fetch, showing `Paused while offline`. A query that already finished (with data or an error) keeps showing its result until a new fetch starts. Pressing **Go online** restores connectivity, refetches stale active queries, and resumes paused writes. This sample omits an error branch and shows `0 notes` until data loads.
+The screen shows the number of notes. **Go offline** starts a request that has to wait, so the screen shows `Paused while offline`. **Go online** lets it continue, and also sends changes that were waiting. This sample does not show errors.
 
-The online manager starts as `true`. `network().online` is `false` only when the platform reports no network connection.
+Each query and mutation has a network mode:
 
-| Mode | Behavior when offline |
+| Mode | What happens while offline |
 |---|---|
-| Online (default) | Does not start fetching or mutating. Marks the request paused until online. |
-| Offline-first | Runs the first attempt offline. Pauses remaining retries until online. |
-| Always | Never pauses. Runs initial attempts and retries regardless of connectivity. |
+| Online (default) | The request waits until the device is online. |
+| Offline first | The first try runs. Retries wait until the device is online. |
+| Always | The request and its retries run as usual. Use it for local data. |
+
+## Show saved data after a restart
+
+You can save query results on the device. After a restart, the app shows them at once, even without a network.
 
 :::tsx
-- Set `networkMode: "online" | "offlineFirst" | "always"`.
-- Calling `onlineManager.setOnline(true)` automatically resumes paused mutations while mounted.
-- `client.resumePausedMutations()` resolves immediately while still offline.
+Put this in `src/cache.tsx`. Then use `PersistedRoot` in `App.tsx` instead of `QueryClientProvider`:
 
-See the [TSX API](/query/latest/docs/api/tsx/) for full signatures.
-:::
-
-:::rust
-- Set `QueryOptions::new().network_mode(NetworkMode::Online | OfflineFirst | Always)`.
-- `query_client().resume_paused_mutations()` wakes paused mutations even while offline.
-- Paused queries wait for `online_manager().set_online(true)`.
-
-See the [Rust API](/query/latest/docs/api/rust/) for full signatures.
-:::
-
-## Save and restore the cache across restarts
-
-Save query data to NSH storage so screens render cached data immediately after a restart. Put `PersistedRoot` in `src/App.tsx` or `restore_cache` and `save_cache` in `src/data/cache.rs`.
-
-<!-- sample-pair: examples/docs-tsx/src/guide_persistence.tsx | examples/docs-rust/src/guide_persistence.rs -->
+<!-- sample: examples/docs-tsx/src/cache.tsx -->
 ```tsx
 import type { JSX } from "nsh";
-import {
-  createStoragePersister,
-  PersistQueryClientProvider,
-  QueryClient,
-} from "nsh-query";
+import { createStoragePersister, PersistQueryClientProvider, QueryClient } from "nsh-query";
 
-const client = new QueryClient({
-  defaultOptions: {
-    queries: {
-      gcTime: 1000 * 60 * 60 * 24,
-    },
-  },
+const ONE_DAY = 1000 * 60 * 60 * 24;
+
+export const client = new QueryClient({
+  defaultOptions: { queries: { gcTime: ONE_DAY } },
 });
 
-const persister = createStoragePersister({
-  key: "app-query-cache",
-  throttleTime: 1000,
-});
+export const persister = createStoragePersister({ key: "app-query-cache" });
 
 export function PersistedRoot(props: { children?: JSX.Element }) {
   return (
     <PersistQueryClientProvider
       client={client}
-      persistOptions={{
-        persister,
-        maxAge: 1000 * 60 * 60 * 24,
-        buster: "v1",
-      }}
+      persistOptions={{ persister, maxAge: ONE_DAY, buster: "v1" }}
     >
       {props.children}
     </PersistQueryClientProvider>
   );
 }
 ```
-```rust
-use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
-use nsh_core::prelude::fetch;
-use nsh_query::{
-    HydrateOptions, PersistOptions, Query, QueryConfig, QueryOptions, persist_to_storage_with,
-    query_client, restore_from_storage_with, use_query_config,
-};
+This saves every successful query and loads the results again when the app starts. Screens inside `PersistedRoot` need no changes.
 
-const CACHE_KEY: &str = "app-query-cache";
-const ONE_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+Keep `gcTime` at least as long as `maxAge`. Otherwise, saved data is removed from memory before you use it.
 
-pub fn todos_query() -> Query<Vec<String>, String> {
-    let config =
-        QueryConfig::<Vec<String>, String>::from(QueryOptions::new().gc_time(ONE_DAY)).persist();
-    use_query_config("todos", config, |_ctx| async {
-        let res = fetch(HttpRequest::new("GET", "https://api.example.com/todos")).await?;
-        if !(200..300).contains(&res.status()) {
-            return Err(format!("HTTP {}", res.status()));
-        }
-        serde_json::from_slice::<Vec<String>>(&res.body).map_err(|err| err.to_string())
-    })
-}
+Changes that waited for the network are saved too, but not the function that sends them. To send them after a restart, do two things:
 
-pub fn restore_cache() -> bool {
-    restore_from_storage_with(
-        &query_client(),
-        CACHE_KEY,
-        &PersistOptions::new().max_age(ONE_DAY).buster("v1"),
-        &HydrateOptions::new(),
-    )
-}
-
-pub fn save_cache() -> bool {
-    persist_to_storage_with(
-        &query_client(),
-        CACHE_KEY,
-        &PersistOptions::new().buster("v1"),
-    )
-    .is_ok()
-}
-```
-
-Saved queries render on launch without waiting for the network. On restore, the age check inspects the snapshot timestamp and drops the whole snapshot if it is too old or saved with a different `buster` (a version string you change when response shapes change). Keep in-memory retention at least as long as the maximum age.
-
-:::tsx
-Wrap your app root with `PersistedRoot` instead of `QueryClientProvider`. Keep `gcTime` at least as long as `maxAge`, and pass a `retry` handler such as `removeOldestQuery` so save errors past NSH `Storage`'s 5 MB limit are not dropped silently.
-
-See the [TSX API](/query/latest/docs/api/tsx/) for `createStoragePersister`, `useIsRestoring()`, and resuming paused mutations.
+1. Give the mutation a `mutationKey`, and register its function at startup with `client.setMutationDefaults`.
+2. Pass `onSuccess={() => client.resumePausedMutations()}` to `PersistQueryClientProvider`.
 :::
 
 :::rust
-Persistence is manual. Call `restore_cache()` at startup before building persisted queries, and call `save_cache()` on lifecycle pause or a cache subscription.
-
-Enable the `persist` Cargo feature and `serde` with `derive`:
+Turn on the `persist` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -226,29 +159,129 @@ nsh-query = { version = "0.5", features = ["persist"] }
 serde = { version = "1", features = ["derive"] }
 ```
 
-- Mark each query to save with `QueryConfig::persist()` (`T: Serialize + DeserializeOwned`). Restored data is dropped if a query for that key is created first without `.persist()`.
-- Infinite queries are never saved, and `use_is_restoring()` always returns `false` in Rust.
+Put this in `src/cache.rs`. Only queries with `.persist()` are saved, and their data type must implement `Serialize` and `Deserialize`:
 
-See the [Rust API](/query/latest/docs/api/rust/) for `persist_to_storage`, `restore_from_storage`, and snapshot options.
+<!-- sample: examples/docs-rust/src/cache.rs -->
+```rust
+use std::time::Duration;
 
-> [!WARNING]
-> Unsent paused mutations do **not** survive app restarts in Rust. Saving lists matching mutations, but restoring ignores them.
+use nsh_core::prelude::fetch;
+use nsh_query::{
+    HydrateOptions, PersistOptions, Query, QueryConfig, QueryOptions, persist_to_storage_with,
+    query_client, restore_from_storage_with, use_query_config,
+};
+
+pub const CACHE_KEY: &str = "app-query-cache";
+const ONE_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn persist_options() -> PersistOptions {
+    PersistOptions::new().max_age(ONE_DAY).buster("v1")
+}
+
+pub fn restore_cache() {
+    let defaults = HydrateOptions::new();
+    restore_from_storage_with(&query_client(), CACHE_KEY, &persist_options(), &defaults);
+}
+
+pub fn save_cache() {
+    if let Err(err) = persist_to_storage_with(&query_client(), CACHE_KEY, &persist_options()) {
+        eprintln!("The cache was not saved: {err}");
+    }
+}
+
+pub fn use_saved_todos() -> Query<Vec<String>, String> {
+    let options = QueryOptions::new().gc_time(ONE_DAY);
+    let config = QueryConfig::<Vec<String>, String>::from(options).persist();
+    use_query_config("saved-todos", config, |_ctx| async {
+        let res = fetch("https://api.example.com/todos").await?;
+        if !res.ok() {
+            return Err(format!("HTTP {}", res.status()));
+        }
+        serde_json::from_slice(&res.body).map_err(|err| err.to_string())
+    })
+}
+```
+
+You decide when to load and save. Do both in your root component, for example in `src/cached_app.rs`:
+
+<!-- sample: examples/docs-rust/src/cached_app.rs -->
+```rust
+use nsh_core::platform::Lifecycle;
+use nsh_core::prelude::*;
+use nsh_query::{QueryCacheCallbacks, QueryClientConfig, query_client};
+
+use crate::cache::{restore_cache, save_cache, use_saved_todos};
+
+#[component]
+pub fn CachedApp() -> impl IntoElement {
+    restore_cache();
+    let callbacks = QueryCacheCallbacks::new().on_success(|_query| save_cache());
+    query_client().set_config(QueryClientConfig::new().query_cache(callbacks));
+    effect(|| {
+        if lifecycle() == Lifecycle::Background {
+            untracked(save_cache);
+        }
+    });
+
+    let todos = use_saved_todos();
+    text(move || match todos.data() {
+        Some(list) => list.join(", "),
+        None => todos.error().unwrap_or_else(|| "Loading...".to_owned()),
+    })
+}
+```
+
+It loads the saved data before it creates the first query. It saves after each successful load, and again when the app moves to the background. The second save keeps changes you wrote into the cache yourself. The system can stop a background app within seconds, so do not rely on that save alone.
+
+The Rust version does not save infinite queries or changes that waited for the network. Those changes are lost when the app closes.
 :::
 
-## Clear caches on sign-out
+Saved data is ignored if it is older than the maximum age. It is also ignored if `buster` has changed. Change that text when the shape of your data changes, so a new version of the app does not read old data.
 
-Cancel running requests first so late responses cannot refill the cache. Then clear the in-memory cache and delete the saved storage key so the next user sees no stale data.
+NSH storage holds up to 5 MB. If the cache grows larger, the save fails and the last saved copy stays.
 
-:::tsx
-Call `void client.cancelQueries()`, `client.clear()`, and `await persister.removeClient()` (or `Storage.removeItem("app-query-cache")`).
-:::
+## Delete saved data on sign-out
+
+The next user must not see the last user's data. Stop running requests, empty the cache, and delete the saved copy, in that order.
+
+Put this in `src/sign_out.tsx` or `src/sign_out.rs`:
+
+<!-- sample-pair: examples/docs-tsx/src/sign_out.tsx | examples/docs-rust/src/sign_out.rs -->
+```tsx
+import { client, persister } from "./cache";
+
+export async function signOut(): Promise<void> {
+  await client.cancelQueries();
+  client.clear();
+  await persister.removeClient();
+}
+```
+
+```rust
+use nsh_core::storage::Storage;
+use nsh_query::{QueryFilters, query_client};
+
+use crate::cache::CACHE_KEY;
+
+pub fn sign_out() {
+    let client = query_client();
+    client.cancel_queries(QueryFilters::default());
+    client.clear();
+    Storage::remove_item(CACHE_KEY);
+}
+```
+
+Then leave the signed-in screens. A screen that stays open keeps showing its last data, because emptying the cache does not redraw it.
 
 :::rust
-Call `client.cancel_queries(QueryFilters::default())`, `client.clear()`, and delete your saved cache key from NSH `Storage`. `client.clear()` does not clear `HttpCache` (see [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/)), which keeps response bodies in memory keyed only by URL.
+If you use `HttpCache`, it keeps its own copies of responses in memory. Empty it too, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
+
+See the [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) for every storage option.
 
 ## Next steps
 
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
 - [Retry failed requests](/query/latest/docs/guides/errors/)
 - [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/)
 - [Troubleshooting](/query/latest/docs/guides/troubleshooting/)

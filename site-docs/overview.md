@@ -35,6 +35,7 @@ export function TodosScreen() {
   );
 }
 ```
+
 ```rust
 use std::time::Duration;
 
@@ -54,7 +55,7 @@ pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
 `nsh-query` ships no native module. It runs on macOS, iOS, Android, Windows, Linux, and Web.
 
 :::tsx
-It is TanStack Query, made to work in NSH with signals, app focus events, and device storage (`Storage`). Add it from your app directory:
+It is [TanStack Query](https://tanstack.com/query), a popular data-fetching library for the web, made to work in NSH. It uses NSH signals, app focus events, and device storage (`Storage`). Add it from your app directory:
 
 ```bash
 nsh add github:SuperNSH/query
@@ -62,7 +63,7 @@ nsh add github:SuperNSH/query
 :::
 
 :::rust
-It uses TanStack Query's caching model in `snake_case` with NSH signals, tasks, and timers. Add the crate:
+It follows the caching model of [TanStack Query](https://tanstack.com/query), a popular data-fetching library for the web. Names use `snake_case`, and it runs on NSH signals, tasks, and timers. Add the crate:
 
 ```bash
 cargo add nsh-query
@@ -83,7 +84,7 @@ cargo add nsh-query
 
 ## Limits
 
-`nsh-query` does not include React Suspense, a DevTools overlay, server rendering, or automatic connectivity detection. See [Troubleshooting](/query/latest/docs/guides/troubleshooting/) for limits, defaults, and common fixes.
+`nsh-query` has no Suspense, no DevTools overlay, and no server rendering. It does not watch the network by itself. You connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Next steps
 

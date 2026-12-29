@@ -1,63 +1,53 @@
 ---
 title: Load related data
-summary: Chain dependent queries, run parallel requests, prefetch upcoming screens, and read only the field you need.
+summary: Load data that depends on other data, load several things at once, and load the next screen early.
 kind: guide
 ---
 
-## Chain dependent and parallel queries
+Some requests need an answer from another request. Others can run side by side. This guide shows both, and how to load a screen before the user opens it.
 
-Wait for required data before starting follow-up requests. Fetch independent sections at the same time.
+## Wait for another request
 
-Place `UserProjects` in `src/screens/user-projects.tsx` or `src/screens/user_projects.rs`.
+The summary in this sample needs the user's ID, so it must wait until the user has loaded. The `enabled` option holds a query back until it returns `true`.
 
-<!-- sample-pair: examples/docs-tsx/src/guide_dependent_parallel.tsx | examples/docs-rust/src/guide_dependent_parallel.rs -->
+Put this sample in `src/user_summary.tsx` or `src/user_summary.rs`.
+
+<!-- sample-pair: examples/docs-tsx/src/guide_dependent.tsx | examples/docs-rust/src/guide_dependent.rs -->
 ```tsx
-import { Text, View } from "nsh";
-import { createQueries, createQuery, skipToken } from "nsh-query";
+import { Text } from "nsh";
+import { createQuery } from "nsh-query";
 
-interface User {
-  id: string;
-  name: string;
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const res = await fetch(`https://api.example.com/${path}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<T>;
 }
 
-export function UserProjects(props: { userId: string | null }) {
-  const user = createQuery<User>(() => ({
-    queryKey: ["user", props.userId],
-    queryFn: props.userId
-      ? ({ signal }) =>
-          fetch(`https://api.example.com/users/${props.userId}`, { signal }).then((r) => {
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            return r.json() as Promise<User>;
-          })
-      : skipToken,
+export function UserSummary(props: { id: string }) {
+  const user = createQuery<{ id: string; name: string }>(() => ({
+    queryKey: ["user", props.id],
+    queryFn: ({ signal }) => getJson(`users/${props.id}`, signal),
   }));
 
-  const details = createQueries(() => ({
-    queries: ["summary", "settings"].map((section) => ({
-      queryKey: ["user", user.data?.id, section],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        fetch(`https://api.example.com/users/${user.data?.id}/${section}`, { signal }).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.json() as Promise<{ label: string }>;
-        }),
-      select: (data: { label: string }) => data.label,
-      enabled: Boolean(user.data?.id),
-    })),
+  const summary = createQuery<{ label: string }>(() => ({
+    queryKey: ["user-summary", user.data?.id],
+    queryFn: ({ signal }) => getJson(`users/${user.data?.id}/summary`, signal),
+    enabled: user.data !== undefined,
   }));
 
   return (
-    <View>
-      <Text>{user.data?.name ?? "No user"}</Text>
-      <Text>{details[0]?.data ?? "..."}</Text>
-      <Text>{details[1]?.data ?? "..."}</Text>
-    </View>
+    <Text>
+      {user.data
+        ? `${user.data.name}: ${summary.data?.label ?? "loading summary..."}`
+        : "Loading user..."}
+    </Text>
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{QueryKey, QueryOptions, use_query_by};
+use nsh_query::{QueryKey, QueryOptions, use_query, use_query_by};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -67,251 +57,255 @@ struct User {
     name: String,
 }
 
-#[derive(Deserialize)]
-struct Section {
+#[derive(Clone, Deserialize)]
+struct Summary {
     label: String,
 }
 
-async fn fetch_json<T: DeserializeOwned>(url: String) -> Result<T, String> {
-    let res = fetch(HttpRequest::new("GET", &url)).await?;
-    if !(200..300).contains(&res.status()) {
+async fn get_json<T: DeserializeOwned>(url: String) -> Result<T, String> {
+    let res = fetch(url).await?;
+    if !res.ok() {
         return Err(format!("HTTP {}", res.status()));
     }
-    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
 }
 
-pub fn user_projects(user_id: Signal<Option<String>>) -> impl IntoElement {
-    let user = use_query_by::<User, String, _, _, _>(
-        move || QueryKey::new(["user".to_owned(), user_id.get().unwrap_or_default()]),
-        QueryOptions::new().enabled(move || user_id.get().is_some()),
-        |ctx| async move {
-            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
-            if id.is_empty() {
-                return Err("missing user id".to_owned());
-            }
-            fetch_json(format!("https://api.example.com/users/{id}")).await
+pub fn user_summary(id: String) -> impl IntoElement {
+    let url = format!("https://api.example.com/users/{id}");
+    let user =
+        use_query::<User, String, _, _>(["user", id.as_str()], move |_ctx| get_json(url.clone()));
+
+    let summary = use_query_by::<Summary, String, _, _, _>(
+        move || {
+            let id = user.data().map(|user| user.id).unwrap_or_default();
+            QueryKey::new(["user-summary".to_owned(), id])
+        },
+        QueryOptions::new().enabled(move || user.data().is_some()),
+        |ctx| {
+            let id = &ctx.key.parts()[1];
+            get_json(format!("https://api.example.com/users/{id}/summary"))
         },
     );
 
-    let summary = use_query_by::<String, String, _, _, _>(
-        move || {
-            let id = user.data().map_or_else(String::new, |u| u.id);
-            QueryKey::new(["user".to_owned(), id, "summary".to_owned()])
-        },
-        QueryOptions::new().enabled(move || user.data().is_some()),
-        |ctx| async move {
-            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
-            if id.is_empty() {
-                return Err("missing user id".to_owned());
-            }
-            let section: Section =
-                fetch_json(format!("https://api.example.com/users/{id}/summary")).await?;
-            Ok(section.label)
-        },
-    );
+    text(move || match (user.data(), summary.data()) {
+        (Some(user), Some(summary)) => format!("{}: {}", user.name, summary.label),
+        (Some(user), None) => format!("{}: loading summary...", user.name),
+        _ => "Loading user...".to_owned(),
+    })
+}
+```
 
-    let settings = use_query_by::<String, String, _, _, _>(
-        move || {
-            let id = user.data().map_or_else(String::new, |u| u.id);
-            QueryKey::new(["user".to_owned(), id, "settings".to_owned()])
-        },
-        QueryOptions::new().enabled(move || user.data().is_some()),
-        |ctx| async move {
-            let id = ctx.key.parts().get(1).map_or("", |p| p.as_ref());
-            if id.is_empty() {
-                return Err("missing user id".to_owned());
-            }
-            let section: Section =
-                fetch_json(format!("https://api.example.com/users/{id}/settings")).await?;
-            Ok(section.label)
-        },
-    );
+The screen shows `Loading user...`, then `Ada: loading summary...`, then `Ada: Admin`. The second request starts when the first one ends. To keep the sample short, it does not show errors. See [Fetch data](/query/latest/docs/guides/fetching-data/) for that part.
+
+`enabled` only stops automatic requests. A direct call to `refetch` still runs, so do not offer a reload button while the ID is missing.
+
+:::tsx
+You can also pass `skipToken` as `queryFn` while the ID is missing. It works like `enabled: false`, and TypeScript then knows that the ID exists inside your fetcher.
+:::
+
+:::rust
+`use_query_by` takes a function for the key. When a signal inside that function changes, the query switches to the new key.
+:::
+
+## Load several things at once
+
+Two queries in one component start together. You do not need to do anything special.
+
+Put `Dashboard` in `src/dashboard.tsx` or `src/dashboard.rs`.
+
+<!-- sample-pair: examples/docs-tsx/src/guide_parallel.tsx | examples/docs-rust/src/guide_parallel.rs -->
+```tsx
+import { Text, View } from "nsh";
+import { createQuery } from "nsh-query";
+
+async function getCount(path: string, signal: AbortSignal): Promise<number> {
+  const res = await fetch(`https://api.example.com/${path}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const items = (await res.json()) as string[];
+  return items.length;
+}
+
+export function Dashboard() {
+  const messages = createQuery<number>(() => ({
+    queryKey: ["messages"],
+    queryFn: ({ signal }) => getCount("messages", signal),
+  }));
+  const alerts = createQuery<number>(() => ({
+    queryKey: ["alerts"],
+    queryFn: ({ signal }) => getCount("alerts", signal),
+  }));
+
+  return (
+    <View>
+      <Text>{messages.isSuccess ? `${messages.data} messages` : "..."}</Text>
+      <Text>{alerts.isSuccess ? `${alerts.data} alerts` : "..."}</Text>
+    </View>
+  );
+}
+```
+
+```rust
+use nsh_core::prelude::*;
+use nsh_query::use_query;
+
+async fn get_count(url: &'static str) -> Result<usize, String> {
+    let res = fetch(url).await?;
+    if !res.ok() {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    let items: Vec<String> = serde_json::from_slice(&res.body).map_err(|err| err.to_string())?;
+    Ok(items.len())
+}
+
+#[component]
+pub fn Dashboard() -> impl IntoElement {
+    let messages = use_query::<usize, String, _, _>("messages", |_ctx| {
+        get_count("https://api.example.com/messages")
+    });
+    let alerts = use_query::<usize, String, _, _>("alerts", |_ctx| {
+        get_count("https://api.example.com/alerts")
+    });
 
     view()
         .child(text(move || {
-            user.data().map_or_else(|| "No user".to_owned(), |u| u.name)
+            messages
+                .data()
+                .map_or_else(|| "...".to_owned(), |count| format!("{count} messages"))
         }))
         .child(text(move || {
-            summary.data().unwrap_or_else(|| "...".to_owned())
-        }))
-        .child(text(move || {
-            settings.data().unwrap_or_else(|| "...".to_owned())
+            alerts
+                .data()
+                .map_or_else(|| "...".to_owned(), |count| format!("{count} alerts"))
         }))
 }
 ```
 
-You see `No user` and `...` while the user ID is missing. Once the user loads, `summary` and `settings` fetch in parallel and update each line independently. This sample omits error states.
+Each line shows `...` until its own request ends. A slow request does not hold back the other one.
 
 :::tsx
-Wrap your app root in `QueryClientProvider` before calling query hooks.
-
-- Skip dependent requests with `enabled: Boolean(id)`, or pass `skipToken` as `queryFn` to tell the query not to run.
-- Use `createQueries` to run multiple entries in parallel with separate options.
-
-See the [TSX API](/query/latest/docs/api/tsx/) for `useQueries`, `combine`, and full signatures.
+If the number of queries can change, such as one per selected user, pass a list to `createQueries`. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-- Pass `.enabled(move || user_id.get().is_some())` to start the query when the signal turns `true`.
-- Guard your fetcher against empty IDs (as shown in the sample) in case you call `refetch()` manually.
-
-See the [Rust API](/query/latest/docs/api/rust/) for `use_queries`, `use_queries_combined`, `subscribed(false)`, and full signatures.
+If the number of queries can change, such as one per selected user, pass a list to `use_queries`. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
-## Prefetch before navigation
+## Load the next screen early
 
-Start loading data when a list row renders or the user presses it so the next screen opens with cached data ready.
+You can start a request before the user opens a screen. This is called **prefetching**. The next screen then shows its data at once.
 
-Place `ArticleListItem` in `src/screens/article-list-item.tsx` or `src/screens/article_list_item.rs`.
+Put this sample in `src/article.tsx` or `src/article.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_prefetch.tsx | examples/docs-rust/src/guide_prefetch.rs -->
 ```tsx
 import { Text } from "nsh";
-import { createQuery, usePrefetchQuery, useQueryClient } from "nsh-query";
+import { createQuery, useQueryClient } from "nsh-query";
 
 interface Article {
-  id: string;
   title: string;
 }
 
-export function ArticleListItem(props: { id: string }) {
+async function fetchArticle(id: string, signal: AbortSignal): Promise<Article> {
+  const res = await fetch(`https://api.example.com/articles/${id}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<Article>;
+}
+
+function articleOptions(id: string) {
+  return {
+    queryKey: ["article", id],
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchArticle(id, signal),
+    staleTime: 60_000,
+  };
+}
+
+export function ArticleRow(props: { id: string }) {
   const client = useQueryClient();
-
-  const article = createQuery<Article>(() => ({
-    queryKey: ["article", props.id],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`https://api.example.com/articles/${props.id}`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Article>;
-    },
-    staleTime: 60_000,
-  }));
-
-  usePrefetchQuery(() => ({
-    queryKey: ["article-detail", props.id],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`https://api.example.com/articles/${props.id}/detail`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<Article>;
-    },
-    staleTime: 60_000,
-  }));
-
+  const prefetch = () => void client.query(articleOptions(props.id)).catch(() => {});
   return (
-    <Text
-      role="button"
-      onPress={() =>
-        void client
-          .query({
-            queryKey: ["article-comments", props.id],
-            queryFn: async ({ signal }) => {
-              const res = await fetch(`https://api.example.com/articles/${props.id}/comments`, {
-                signal,
-              });
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              return res.json();
-            },
-          })
-          .catch(() => {})
-      }
-    >
-      {article.data?.title ?? "Loading..."}
+    <Text role="button" onPress={prefetch}>
+      Read the article
     </Text>
   );
 }
+
+export function ArticleScreen(props: { id: string }) {
+  const article = createQuery<Article>(() => articleOptions(props.id));
+  return <Text>{article.data?.title ?? "Loading..."}</Text>;
+}
 ```
+
 ```rust
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{QueryKey, QueryOptions, query_client, use_prefetch_query, use_query_with};
+use nsh_query::{QueryKey, QueryOptions, query_client, use_query_with};
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 
 #[derive(Clone, Deserialize)]
 struct Article {
-    #[allow(dead_code)]
-    id: String,
     title: String,
 }
 
-async fn fetch_json<T: DeserializeOwned>(url: String) -> Result<T, String> {
-    let res = fetch(HttpRequest::new("GET", &url)).await?;
-    if !(200..300).contains(&res.status()) {
+async fn fetch_article(id: String) -> Result<Article, String> {
+    let res = fetch(format!("https://api.example.com/articles/{id}")).await?;
+    if !res.ok() {
         return Err(format!("HTTP {}", res.status()));
     }
-    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
 }
 
-pub fn article_list_item(id: String) -> impl IntoElement {
-    let key = QueryKey::new(["article".to_owned(), id.clone()]);
-    let detail_key = QueryKey::new(["article-detail".to_owned(), id.clone()]);
-    let comments_key = QueryKey::new(["article-comments".to_owned(), id.clone()]);
-    let article_id = id.clone();
-    let detail_id = id.clone();
+fn article_options() -> QueryOptions {
+    QueryOptions::new().stale_time(Duration::from_secs(60))
+}
 
-    let article = use_query_with::<Article, String, _, _>(
-        key,
-        QueryOptions::new().stale_time(Duration::from_secs(60)),
-        move |_ctx| {
-            let id = article_id.clone();
-            async move { fetch_json(format!("https://api.example.com/articles/{id}")).await }
-        },
-    );
+pub fn article_row(id: String) -> impl IntoElement {
+    text("Read the article").on_press(move || {
+        let key = QueryKey::from(["article", id.as_str()]);
+        let id = id.clone();
+        query_client().prefetch(key, article_options(), move |_ctx| {
+            fetch_article(id.clone())
+        });
+    })
+}
 
-    use_prefetch_query(
-        detail_key,
-        QueryOptions::new().stale_time(Duration::from_secs(60)),
-        move |_ctx| {
-            let id = detail_id.clone();
-            async move {
-                fetch_json::<Article>(format!("https://api.example.com/articles/{id}/detail")).await
-            }
-        },
-    );
+pub fn article_screen(id: String) -> impl IntoElement {
+    let key = QueryKey::from(["article", id.as_str()]);
+    let article = use_query_with(key, article_options(), move |_ctx| {
+        fetch_article(id.clone())
+    });
 
     text(move || {
         article
             .data()
-            .map_or_else(|| "Loading...".to_owned(), |a| a.title)
-    })
-    .on_press(move || {
-        let id = id.clone();
-        query_client().prefetch(comments_key.clone(), QueryOptions::new(), move |_ctx| {
-            let id = id.clone();
-            async move {
-                fetch_json::<Vec<String>>(format!("https://api.example.com/articles/{id}/comments"))
-                    .await
-            }
-        });
+            .map_or_else(|| "Loading...".to_owned(), |article| article.title)
     })
 }
 ```
 
-You see `Loading...` until the article resolves, then its title. Pressing the row loads comments in the background. This sample omits an error branch, so a failed initial load stays on `Loading...`.
+Pressing the row starts the request. The article screen shows `Loading...` only if that request has not finished yet.
 
-Prefetching pays off when you preload a *different* screen or detail key before the user opens it. Prefetched entries start their cleanup timer immediately (5 minutes by default) because no mounted screen reads them yet. Opening the target screen before that timer expires reuses the cached data and cancels removal.
+The two parts must use the same key. If the keys differ, the screen does not find the early result and sends its own request. Sharing one options function keeps them the same.
+
+Set a stale time too. Without one, or with a very short one, the screen can load the same data twice. An early result that no screen uses is removed after 5 minutes.
 
 :::tsx
-- `usePrefetchQuery` re-runs when the options accessor changes.
-- In press handlers, use `client.query(options)` with `.catch(() => {})`.
+`client.query` returns a promise that fails if the request fails. The empty `catch` ignores that, because the article screen will try again.
 
-See the [TSX API](/query/latest/docs/api/tsx/) for `usePrefetchInfiniteQuery`, `staleTime: "static"`, and full signatures.
+To prefetch when a component appears, instead of on a press, call `usePrefetchQuery` with the same options.
 :::
 
 :::rust
-- `use_prefetch_query` runs once when the component builds.
-- `client.prefetch` ignores errors in press handlers.
+`prefetch` ignores errors, because the article screen will try again.
 
-See the [Rust API](/query/latest/docs/api/rust/) for `use_prefetch_infinite_query`, `ensure_query_data`, and full signatures.
+To prefetch when a component is built, instead of on a press, call `use_prefetch_query` with the same arguments.
 :::
 
-## Read only the field you need
+## Read only the part you need
 
-Transform cached responses into smaller values so text updates only when the displayed field changes.
+A text that shows one field should not change when another field does. Pick the field with `select`.
 
-Place `ProfileNameOnly` in `src/screens/profile-name.tsx` or `src/screens/profile_name.rs`.
+Put this sample in `src/profile_name.tsx` or `src/profile_name.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_select_fine.tsx | examples/docs-rust/src/guide_select_fine.rs -->
 ```tsx
@@ -343,51 +337,39 @@ export function ProfileNameOnly(props: { id: string }) {
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, use_query_select, use_query_with};
+use nsh_query::use_query;
 use serde::Deserialize;
 
-#[derive(Clone, PartialEq, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Profile {
-    pub id: String,
     pub name: String,
     pub bio: String,
 }
 
-async fn fetch_profile(id: String) -> Result<Profile, String> {
-    let url = format!("https://api.example.com/users/{id}");
-    let res = fetch(HttpRequest::new("GET", &url)).await?;
-    if !(200..300).contains(&res.status()) {
+async fn fetch_profile(url: String) -> Result<Profile, String> {
+    let res = fetch(url).await?;
+    if !res.ok() {
         return Err(format!("HTTP {}", res.status()));
     }
-    serde_json::from_slice(&res.body).map_err(|e| e.to_string())
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
 }
 
-pub fn profile_name_only(id: String) -> impl IntoElement {
-    let select_id = id.clone();
-    let status_id = id.clone();
-
-    let name = use_query_select::<Profile, String, String, _, _>(
-        ["profile", id.as_str()],
-        QueryOptions::new(),
-        move |_ctx| fetch_profile(select_id.clone()),
-        |profile| profile.name.clone(),
-    );
-
-    let status = use_query_with::<Profile, String, _, _>(
-        ["profile", id.as_str()],
-        QueryOptions::new(),
-        move |_ctx| fetch_profile(status_id.clone()),
-    );
+pub fn profile_name(id: String) -> impl IntoElement {
+    let url = format!("https://api.example.com/users/{id}");
+    let profile = use_query(["profile", id.as_str()], move |_ctx| {
+        fetch_profile(url.clone())
+    });
+    let name = profile.select(|profile| profile.name.clone());
 
     view()
         .child(text(move || {
             name.get().unwrap_or_else(|| "Loading...".to_owned())
         }))
         .child(text(move || {
-            if status.is_fetching() {
+            if profile.is_fetching() {
                 "Syncing..."
             } else {
                 "Idle"
@@ -396,24 +378,14 @@ pub fn profile_name_only(id: String) -> impl IntoElement {
 }
 ```
 
-You see `Ada` (or `Loading...`) and `Syncing...` or `Idle`. A background refetch updates the status text without re-rendering the name when the name stays the same. This sample omits an error branch, so a failed initial load stays on `Loading...`.
-
-The full response stays in the cache while each text element tracks only the value it reads.
-
-:::tsx
-Each result field is a reactive getter. Do not destructure `const { data } = createQuery(...)` or return early on `query.isPending` at the top of a component. Components run once, so both read a snapshot and stop updating.
-
-Branch inside JSX instead, and call status accessors such as `useIsFetching()` with `()`. See the [TSX API](/query/latest/docs/api/tsx/).
-:::
+The screen shows the name and `Syncing...` or `Idle`. When the profile loads again with the same name, only the second line changes. The full profile stays in the cache for other screens.
 
 :::rust
-- `query.select` and `use_query_select` return a derived reactive value (`Memo<Option<U>>`) requiring `U: PartialEq`.
-- `query.with` and `client.with_query_data` borrow cached data without cloning `T`.
-
-See the [Rust API](/query/latest/docs/api/rust/) for `query_selected`, `structural_sharing`, and full signatures.
+`select` returns a signal, so call `name.get()` to read it. The picked value must implement `PartialEq`. That is how the library knows if it changed.
 :::
 
 ## Next steps
 
-- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) to tune stale windows and placeholder data.
-- [Load paginated lists](/query/latest/docs/guides/lists/) to fetch feeds page by page.
+- [Load paginated lists](/query/latest/docs/guides/lists/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
+- [Create, update, and delete data](/query/latest/docs/guides/mutations/)

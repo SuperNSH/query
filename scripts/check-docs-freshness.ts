@@ -6,7 +6,7 @@ const manifestPath = join(root, "site-docs/.doc-hashes.json");
 
 const docSources: Record<string, string[]> = {
   "site-docs/overview.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json"],
-  "site-docs/get-started/quick-start.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json", "examples/docs-tsx/src/quick_start.tsx", "examples/docs-rust/src/quick_start.rs", "examples/docs-tsx/src/quick_start_fetch.tsx"],
+  "site-docs/get-started/quick-start.md": ["Cargo.toml", "nsh.json", "tsx/nsh.json", "examples/docs-tsx/quick_start_app.tsx", "examples/docs-tsx/src/todos.tsx", "examples/docs-tsx/src/todos_fetch.tsx", "examples/docs-rust/Cargo.toml", "examples/docs-rust/src/main.rs", "examples/docs-rust/src/todos.rs", "examples/docs-rust/src/todos_fetch.rs"],
   "site-docs/guides/fetching-data.md": ["src/query.rs", "src/client.rs", "src/status.rs", "tsx/useBaseQuery.ts", "tsx/useQuery.ts", "tsx/nsh.ts"],
   "site-docs/guides/errors.md": ["src/options.rs", "src/query.rs", "tsx/QueryErrorResetBoundary.ts", "tsx/errors.ts", "tsx/useBaseQuery.ts"],
   "site-docs/guides/keep-data-fresh.md": ["src/options.rs", "src/query.rs", "src/managers.rs", "tsx/focus.ts", "tsx/useBaseQuery.ts"],

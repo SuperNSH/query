@@ -1,16 +1,16 @@
 ---
-title: Fetching data
-summary: Load remote data, show every fetch state, cancel slow requests, and share cached results with keys.
+title: Fetch data
+summary: Load data from a server, show each state, cancel a request, and share results between screens.
 kind: guide
 ---
 
-Every data-fetching screen renders each state, supports cancellation, and keys data for sharing.
+Load data from a server, show each state, and share the result between screens.
 
 ## Show loading, error, and data states
 
-Start with a query that handles every state: first load, offline pause, empty list, error, and background refresh.
+A query is always in one of a few states: loading, failed, or holding data. Show each one so the screen is never blank.
 
-Put `StatusScreen` in `src/screens/status.tsx` or `src/screens/status.rs`.
+Put `StatusScreen` in `src/status_screen.tsx` or `src/status_screen.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_status.tsx | examples/docs-rust/src/guide_status.rs -->
 ```tsx
@@ -45,16 +45,16 @@ export function StatusScreen() {
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{Status, use_query};
 
 #[component]
 pub fn StatusScreen() -> impl IntoElement {
     let items = use_query::<Vec<String>, String, _, _>("items", |_ctx| async {
-        let response = fetch(HttpRequest::new("GET", "https://api.example.com/items")).await?;
-        if !(200..300).contains(&response.status()) {
+        let response = fetch("https://api.example.com/items").await?;
+        if !response.ok() {
             return Err(format!("HTTP {}", response.status()));
         }
         serde_json::from_slice(&response.body).map_err(|err| err.to_string())
@@ -90,28 +90,28 @@ pub fn StatusScreen() -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...` at first, or `Waiting for network...` when paused offline. It shows an error on failure, or `No items yet.` when empty. During background reloads, existing data stays visible while `Refreshing...` appears below it.
+The screen shows `Loading...` first, then the number of items, `No items yet.`, or the error. If the device is offline, it shows `Waiting for network...`. When the query loads again later, the old data stays visible and `Refreshing...` appears below it.
 
 > [!NOTE]
-> Components run once on Native Shell. Branch inside the returned view instead of returning early, or the screen stays stuck on the first state.
+> Components run once in Native Shell. Check the state inside the returned view. If you return early, the screen stays on the first state.
 
-Network status starts as online. Follow [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to wire connectivity changes so the paused state triggers offline.
+The offline state needs one extra step: [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) shows how to connect the network status.
 
 :::tsx
-Wrap your app root in `QueryClientProvider` before calling any hook, or it throws `ERR_NSH_QUERY_NO_CLIENT`.
+Put a `QueryClientProvider` above every component that uses a query. Without one, the component throws `ERR_NSH_QUERY_NO_CLIENT`.
 
-Read `isPending`, `isError`, `isPaused`, and `isRefetching` on the query object inside your view. Destructuring them at the top reads them once and stops updates. Do not pass `suspense: true`; Native Shell has no Suspense boundary. See the [TSX API](/query/latest/docs/api/tsx/).
+Read fields from the query object, such as `items.isPending`. Do not write `const { isPending } = createQuery(...)`. That reads the value once, and the screen stops updating.
 :::
 
 :::rust
-Call `status_v5()` for `Status::Pending`, `Status::Error`, or `Status::Success`. Use it instead of the older `status()` enum so it matches `is_pending()`, `is_error()`, `is_loading()`, and `is_refetching()`. See the [Rust API](/query/latest/docs/api/rust/).
+Use `status_v5()`, which returns `Status::Pending`, `Status::Error`, or `Status::Success`. The older `status()` method returns a different enum with more states.
 :::
 
-## Pass parameters and cancel requests
+## Load one item and cancel the request
 
-Include request parameters in the key so each item caches separately. Check the abort signal so cancelled work never overwrites newer data.
+Put the item's ID in the query **key**. The key is the name of a saved result, so each ID gets its own.
 
-Put `UserProfile` or `user_profile` in `src/screens/user_profile.tsx` or `src/screens/user_profile.rs`.
+Put this sample in `src/user_profile.tsx` or `src/user_profile.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_query_fn.tsx | examples/docs-rust/src/guide_query_fn.rs -->
 ```tsx
@@ -149,8 +149,8 @@ export function UserProfile(props: { id: string }) {
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryContext, QueryKey, QueryOptions, query_client, use_query_by};
 use serde::Deserialize;
@@ -161,16 +161,13 @@ struct User {
 }
 
 async fn fetch_user(ctx: QueryContext) -> Result<User, String> {
-    if ctx.signal.is_cancelled() {
-        return Err("cancelled".to_owned());
-    }
     let id = ctx.key.parts().get(1).map_or("0", |part| part.as_ref());
     let url = format!("https://api.example.com/users/{id}");
-    let response = fetch(HttpRequest::new("GET", url)).await?;
+    let response = fetch(url).await?;
     if ctx.signal.is_cancelled() {
         return Err("cancelled".to_owned());
     }
-    if !(200..300).contains(&response.status()) {
+    if !response.ok() {
         return Err(format!("HTTP {}", response.status()));
     }
     serde_json::from_slice(&response.body).map_err(|err| err.to_string())
@@ -196,26 +193,32 @@ pub fn user_profile(id: String) -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...`, then switches to the user name or error text. Pressing `Cancel` stops the active request, keeps any cached data, and drops late responses. If you cancel the first load before data arrives, `Loading...` stays on screen until you press `Retry`.
+The screen shows `Loading...`, then the user's name or the error. **Cancel** stops the request and keeps any data you already have. If you cancel the first load, the screen stays on `Loading...` until you press **Retry**.
+
+A cancelled request never changes the saved result, even if the server answers later. You pass the signal on only to stop work that nobody needs.
 
 > [!WARNING]
-> `fetch` does not fail on 4xx or 5xx responses. Check the status code and throw or return an error so failed requests enter the error state.
+> `fetch` does not fail on a `404` or `500` response. Check the status and report an error, or the error text is saved as if it were data.
 
 :::tsx
-Failed requests retry 3 times by default (about 7 seconds total) before showing an error. Check `isCancelledError(error)` when awaiting `client.query(options)`. See the [TSX API](/query/latest/docs/api/tsx/) for `QueryFunctionContext` and `meta`.
+Pass `signal` to `fetch`, and the request itself stops. This also happens when the last screen that uses the key closes.
+
+A failed query tries again three times, about seven seconds in total, before it shows the error.
 :::
 
 :::rust
-`QueryOptions::request` controls overlapping calls. `RequestPolicy::IgnoreWhileLoading` (default) drops duplicate refetches, while `RequestPolicy::LatestWins` cancels the older request. Changing a reactive key does not cancel the previous key automatically.
+In a long fetcher, check `ctx.signal.is_cancelled()` between steps and return early. Closing a screen does not cancel its request, so the result is ready if the user comes back.
 
-`ctx.signal` is cooperative: check `ctx.signal.is_cancelled()` before and after awaiting `fetch` to drop late responses. Pass a `Signal<String>` into `use_query_by` to reload when the ID changes; the sample above passes a fixed `String`. See the [Rust API](/query/latest/docs/api/rust/).
+If you call `refetch()` while a request is running, the second call is ignored. Set `QueryOptions::request(RequestPolicy::LatestWins)` to cancel the first request instead.
+
+To load a different user when an ID changes, pass a `Signal<String>` and read it inside the key closure of `use_query_by`.
 :::
 
-## Share cached data with keys
+## Share saved results with keys
 
-A query key identifies cached data so screens can reuse, reload, or remove the same entry.
+Two screens that use the same key share one request and one result. You also use keys to say which data to load again.
 
-Put `OpenTodoCount` in `src/screens/todos.tsx` or `src/screens/todos.rs`.
+Put `OpenTodoCount` in `src/open_todo_count.tsx` or `src/open_todo_count.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_query_keys.tsx | examples/docs-rust/src/guide_query_keys.rs -->
 ```tsx
@@ -248,8 +251,8 @@ export function OpenTodoCount() {
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryKey, QueryOptions, Status, query_client, use_query_with};
 
@@ -265,8 +268,8 @@ pub fn OpenTodoCount() -> impl IntoElement {
         QueryOptions::new(),
         |_ctx| async {
             let url = "https://api.example.com/todos?filter=open";
-            let response = fetch(HttpRequest::new("GET", url)).await?;
-            if !(200..300).contains(&response.status()) {
+            let response = fetch(url).await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())
@@ -285,24 +288,29 @@ pub fn OpenTodoCount() -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...`, switches to the error message on failure, or renders the open count when data arrives. Pressing the count marks every key starting with `todos` out of date and reloads it.
+The screen shows the number of open todos. Pressing it marks every key that starts with `todos` as out of date and loads the visible ones again. This is called **invalidating** a key.
 
-Invalidation and cancellation match keys by prefix by default, so `["todos"]` matches both `["todos"]` and `["todos", { filter: "open" }]`. Turn on exact matching to target one key only.
+Keys match from the start. So `["todos"]` matches the list of all todos and also the list of open todos.
 
 :::tsx
-Keys are readonly arrays of JSON values, and object key order does not matter. Pass `exact: true` to match one key only.
+A key is an array of plain values, such as strings, numbers, and objects. Pass `exact: true` with `queryKey` to match one key only.
 
-Wrap options in `() => ({ ... })` when a key depends on a signal or prop. Use `queryOptions` to share typed keys and fetchers across screens. See the [TSX API](/query/latest/docs/api/tsx/).
+Keep the options inside `() => ({ ... })`. The query then follows any prop or signal you read there.
 :::
 
 :::rust
-`QueryKey` stores ordered string parts built from `&str`, `String`, `[&str; N]`, `Vec`, or `QueryKey::new`. The cache separates entries by result and error type, so two queries with the same key and different types never share data.
+A key is a list of strings. Build it from `"todos"`, from `["todos", "open"]`, or with `QueryKey::new`.
 
-Pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` to `client.invalidate_queries` for an exact match. Use `use_query_by` for reactive keys and `hash_key` for logging. See the [Rust API](/query/latest/docs/api/rust/).
+Two queries with the same key but different data or error types do not share a result. Use the same types everywhere for one key.
+
+To match one key only, pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` to `invalidate_queries`.
 :::
+
+See the [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) for every query option.
 
 ## Next steps
 
-- Handle retries, backoff, and error boundaries in [Retry failed requests](/query/latest/docs/guides/errors/).
-- Control freshness, retention, and polling in [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/).
-- Fix common runtime issues in [Troubleshooting](/query/latest/docs/guides/troubleshooting/).
+- [Retry failed requests](/query/latest/docs/guides/errors/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
+- [Load related data](/query/latest/docs/guides/related-data/)
+- [Troubleshooting](/query/latest/docs/guides/troubleshooting/)

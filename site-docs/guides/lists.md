@@ -1,16 +1,18 @@
 ---
 title: Load paginated lists
-summary: Fetch infinite feeds page by page, cap memory usage, handle page errors, and keep prior results visible.
+summary: Load a long list page by page, limit how much stays in memory, and recover from a failed page.
 kind: guide
 ---
 
-## Fetch an infinite list
+Load a long list one page at a time, and add each new page below the last one.
 
-Append pages from a cursor API (an endpoint that returns one page and a token for the next page) with one button to request more.
+## Load more items
 
-Place `PagedFeed` in `src/screens/paged-feed.tsx` or `src/screens/paged_feed.rs`.
+Many servers send a long list in pages. Each page comes with a **cursor**, a value you send back to get the next page. An infinite query stores the pages together and remembers the next cursor.
 
-<!-- sample-pair: examples/docs-tsx/src/guide_infinite.tsx | examples/docs-rust/src/guide_infinite.rs -->
+Put this sample in `src/paged_feed.tsx` or `src/paged_feed.rs`.
+
+<!-- sample-pair: examples/docs-tsx/src/paged_feed.tsx | examples/docs-rust/src/paged_feed.rs -->
 ```tsx
 import { Text, View } from "nsh";
 import { createInfiniteQuery, type InfiniteData } from "nsh-query";
@@ -20,74 +22,72 @@ interface FeedPage {
   nextCursor: number | null;
 }
 
-export function PagedFeed() {
-  const feed = createInfiniteQuery<FeedPage, Error, InfiniteData<FeedPage, number>, readonly string[], number>(() => ({
+export function createFeed() {
+  return createInfiniteQuery<FeedPage, Error, InfiniteData<FeedPage, number>, readonly string[], number>(() => ({
     queryKey: ["feed"],
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) =>
-      fetch(`https://api.example.com/feed?page=${pageParam}`, { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<FeedPage>;
-      }),
+    queryFn: async ({ pageParam, signal }) => {
+      const res = await fetch(`https://api.example.com/feed?page=${pageParam}`, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json() as Promise<FeedPage>;
+    },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     maxPages: 5,
   }));
+}
 
+export function PagedFeed() {
+  const feed = createFeed();
+  const loadMore = () => {
+    if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+  };
   return (
     <View class="gap-2">
       {feed.data?.pages.flatMap((page) => page.items).map((item) => (
         <Text>{item}</Text>
       ))}
-      <Text
-        role="button"
-        onPress={() => {
-          if (feed.hasNextPage && !feed.isFetchingNextPage) {
-            void feed.fetchNextPage();
-          }
-        }}
-      >
+      <Text role="button" onPress={loadMore}>
         {feed.isFetchingNextPage ? "Loading more..." : feed.hasNextPage ? "Load more" : "End"}
       </Text>
     </View>
   );
 }
 ```
+
 ```rust
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
-use nsh_query::{InfiniteQueryOptions, use_infinite_query};
+use nsh_query::{InfiniteQuery, InfiniteQueryOptions, use_infinite_query};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FeedPage {
     pub items: Vec<String>,
-    #[serde(rename = "nextCursor")]
     pub next_cursor: Option<u32>,
+}
+
+pub fn use_feed() -> InfiniteQuery<u32, FeedPage, String> {
+    use_infinite_query(
+        "feed",
+        InfiniteQueryOptions::new(1_u32, |page: &FeedPage| page.next_cursor).max_pages(5),
+        |page, _ctx| async move {
+            let res = fetch(format!("https://api.example.com/feed?page={page}")).await?;
+            if !res.ok() {
+                return Err(format!("HTTP {}", res.status()));
+            }
+            serde_json::from_slice(&res.body).map_err(|err| err.to_string())
+        },
+    )
 }
 
 #[component]
 pub fn PagedFeed() -> impl IntoElement {
-    let feed = use_infinite_query::<u32, FeedPage, String, _, _>(
-        "feed",
-        InfiniteQueryOptions::new(1_u32, |page: &FeedPage| page.next_cursor).max_pages(5),
-        |page, _ctx| async move {
-            let url = format!("https://api.example.com/feed?page={page}");
-            let res = fetch(HttpRequest::new("GET", &url)).await?;
-            if !(200..300).contains(&res.status()) {
-                return Err(format!("HTTP {}", res.status()));
-            }
-            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
-        },
-    );
-
+    let feed = use_feed();
     view()
-        .gap_2()
         .child(text(move || {
-            feed.pages()
-                .iter()
-                .flat_map(|page| page.items.clone())
-                .collect::<Vec<_>>()
-                .join(", ")
+            let pages = feed.pages();
+            let items: Vec<_> = pages.iter().flat_map(|page| page.items.clone()).collect();
+            items.join(", ")
         }))
         .child(
             text(move || {
@@ -99,108 +99,114 @@ pub fn PagedFeed() -> impl IntoElement {
                     "End"
                 }
             })
-            .on_press(move || {
-                if feed.has_next_page() && !feed.is_fetching_next_page() {
-                    feed.fetch_next_page();
-                }
-            }),
+            .on_press(move || feed.fetch_next_page()),
         )
 }
 ```
 
-Loaded items appear above a **Load more** button. While loading another page, the label changes to `Loading more...`, then `End` when no cursor remains. This sample omits first-load and error states.
+The items appear above a **Load more** button. The button says `Loading more...` while a page loads, and `End` when the server sends no next cursor. To keep the sample short, it does not show the first load or its errors.
+
+The sample keeps at most five pages in memory. When page six arrives, page one is dropped. Without this option there is no limit.
 
 :::tsx
-Wrap your app root in `QueryClientProvider` before calling `createInfiniteQuery`.
+Check `hasNextPage` and `isFetchingNextPage` before you call `fetchNextPage()`, as the sample does. A second call while a page is loading cancels the first request and starts it again.
 
-Pass `queryKey`, `initialPageParam`, `queryFn`, and `getNextPageParam`. Add `getPreviousPageParam` to scroll backward. See the [TSX API](/query/latest/docs/api/tsx/) for exported names and signatures.
+To load earlier pages as well, add `getPreviousPageParam` and call `fetchPreviousPage()`. If you set `maxPages`, you need this to bring back dropped pages.
 :::
 
 :::rust
-Pass `InfiniteQueryOptions::new(initial_param, |page: &T| Option<P>)` and a fetcher taking `(page_param, context)`. Add `.get_previous(|page: &T| Option<P>)` to scroll backward. See the [Rust API](/query/latest/docs/api/rust/) for all options.
+You can call `fetch_next_page()` at any time. The call does nothing while a page is loading or when there are no more pages.
+
+To load earlier pages as well, add `.get_previous(...)` and call `fetch_previous_page()`. If you set `max_pages`, you need this to bring back dropped pages.
 :::
 
-## Guard next-page loads
+## Reload, start over, or retry a page
 
-Check two flags before loading the next page: confirm another page exists and no next-page request is already running.
+If one page fails, the pages you already have stay on screen. Offer a button that asks for the failed page again.
 
-:::tsx
-Without this guard, `fetchNextPage()` cancels and restarts the running request (`cancelRefetch` defaults to `true`). Calling it when no cursor remains resolves immediately without a network request.
-:::
+Put `FeedActions` in `src/feed_actions.tsx` or `src/feed_actions.rs`. It uses the same key as the list, so both share the same pages.
 
-:::rust
-Without this guard, `fetch_next_page()` ignores the call while a page is already loading (the default `RequestPolicy::IgnoreWhileLoading` policy). Calling it when no cursor remains returns immediately.
-:::
+<!-- sample-pair: examples/docs-tsx/src/feed_actions.tsx | examples/docs-rust/src/feed_actions.rs -->
+```tsx
+import { Text, View } from "nsh";
+import { useQueryClient } from "nsh-query";
+import { createFeed } from "./paged_feed";
 
-## Cap memory with a page limit
+export function FeedActions() {
+  const client = useQueryClient();
+  const feed = createFeed();
+  return (
+    <View class="gap-2">
+      <Text role="button" onPress={() => void feed.refetch()}>
+        Reload
+      </Text>
+      <Text role="button" onPress={() => void client.resetQueries({ queryKey: ["feed"] })}>
+        Start over
+      </Text>
+      {feed.isFetchNextPageError ? (
+        <Text role="button" onPress={() => void feed.fetchNextPage()}>
+          Page failed. Try again
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+```
 
-Loaded pages grow without bound by default. Set a page limit on long feeds to cap memory. Adding a page past the cap drops a page from the opposite end.
+```rust
+use nsh_core::prelude::*;
 
-:::tsx
-Set `maxPages` in your query options. Leave it unset for unbounded growth. See the [TSX API](/query/latest/docs/api/tsx/).
-:::
+use crate::paged_feed::use_feed;
 
-:::rust
-Call `.max_pages(n)` on `InfiniteQueryOptions`. The default is unbounded. Call `.unbounded_pages()` to remove an earlier cap. See the [Rust API](/query/latest/docs/api/rust/).
-:::
+#[component]
+pub fn FeedActions() -> impl IntoElement {
+    let feed = use_feed();
+    view()
+        .child(text("Reload").on_press(move || feed.refetch()))
+        .child(text("Start over").on_press(move || feed.reset()))
+        .child(when(
+            move || feed.is_fetch_next_page_error(),
+            move || text("Page failed. Try again").on_press(move || feed.fetch_next_page()),
+        ))
+}
+```
 
-## Reload vs reset a feed
-
-Refetching reloads loaded pages while keeping them visible until new data arrives. Resetting drops all loaded pages and restarts from the first parameter.
-
-:::tsx
-Refetching keeps only the first page parameter and computes the rest with `getNextPageParam`.
-:::
-
-:::rust
-Refetching reloads every page in memory in order using each stored parameter.
-:::
+- **Reload** asks for every loaded page again. The old items stay on screen until the new ones arrive.
+- **Start over** removes all pages and loads the first one.
+- **Page failed. Try again** appears only after a page fails. It asks for the same page again.
 
 > [!NOTE]
-> Once a page limit drops page 1, refetching will not bring back the newest items. Reset the feed to start from the top.
+> If the page limit has dropped page one, **Reload** does not bring it back. Use **Start over** to see the newest items.
 
-## Handle page errors without blocking the list
-
-If loading the next or previous page fails, already loaded pages stay on screen. Check the dedicated error flags to show an inline retry button.
+A failed page is retried three times before the error shows, like any other query. See [Retry failed requests](/query/latest/docs/guides/errors/).
 
 :::tsx
-Check `isFetchNextPageError` and `isFetchPreviousPageError` to show a retry action for the failed page. See the [TSX API](/query/latest/docs/api/tsx/).
+**Reload** keeps the first cursor and reads the next ones from the new pages. The list stays correct if items were added or removed.
+
+Infinite queries accept the same options as other queries. They are also saved to storage in the same way.
 :::
 
 :::rust
-Check `is_fetch_next_page_error()` and `is_fetch_previous_page_error()` to show a retry action for the failed page. See the [Rust API](/query/latest/docs/api/rust/).
+**Reload** uses the cursors it already has, one page after another.
+
+Infinite queries differ from other queries in a few ways:
+
+- The key cannot change while the screen is open. Build the list again to use a new key.
+- Unused pages stay in memory for 5 minutes, and you cannot change this time.
+- Defaults that you set on the client do not apply.
+- Pages are never saved to storage.
 :::
 
-## Keep previous page visible in paginated queries
+## Choose between a growing list and single pages
 
-For page-numbered queries instead of infinite feeds, keep the previous page visible while the next loads. See [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) for the full example.
+An infinite query fits a feed that grows as the user scrolls. For numbered pages, where the user sees one page at a time, use a normal query. Put the page number in its key.
 
-:::tsx
-Pass `placeholderData: keepPreviousData`.
-:::
+[Keep data fresh](/query/latest/docs/guides/keep-data-fresh/) shows how to keep the old page visible while the next one loads.
 
-:::rust
-Call `.keep_previous_data()` on `QueryOptions`, or use `QueryConfig::placeholder_data(|prev| ...)`.
-:::
-
-## What infinite queries support
-
-:::tsx
-- Infinite queries support all standard query options, including `staleTime`, `gcTime`, and `enabled`.
-- They save and restore with the same persistence APIs as regular queries.
-
-See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) to keep feeds across restarts.
-:::
-
-:::rust
-- Pages use a 60-second default `stale_time` and pause while offline.
-- `use_infinite_query` has no reactive-key variant, ignores client defaults, and uses a fixed 300-second cache retention.
-- `persist_to_storage` never saves infinite queries.
-
-See the [Rust API](/query/latest/docs/api/rust/) for omitted `InfiniteQueryOptions` fields and `QueryClient` infinite query helpers.
-:::
+See the [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) for every option of an infinite query.
 
 ## Next steps
 
-- [Load related data](/query/latest/docs/guides/related-data/) to chain dependent queries and prefetch upcoming items.
-- [Retry failed requests](/query/latest/docs/guides/errors/) to configure retry policies and handle failures.
+- [Load related data](/query/latest/docs/guides/related-data/)
+- [Retry failed requests](/query/latest/docs/guides/errors/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)

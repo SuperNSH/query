@@ -8,9 +8,13 @@
     "Cargo.toml": "35d774cf72b7ec595e31e966ce33c5a48f87c289732df34b2aa20a7e17d8ed5c",
     "nsh.json": "5a75547560d8f3eed805fb6183a3c388a5a3b258175317ca53c8e627cd441b16",
     "tsx/nsh.json": "00a6e153a08a06bb2942358921b41b48271c98b9b5419def1b626c534020d4e7",
-    "examples/docs-tsx/src/quick_start.tsx": "39340f13d6c8caf523a91f7c9a9809df0f123c96375cc285c58cf5b35f34445a",
-    "examples/docs-rust/src/quick_start.rs": "88667215c6ba8baab86a9c5db96a74bd37c10f6d37029d2c9f969f300f17ecdd",
-    "examples/docs-tsx/src/quick_start_fetch.tsx": "637b0bbc16e30cb411af0e4a97837fe71cfdb26492eb7c2c24eb6ecd3306db07"
+    "examples/docs-tsx/quick_start_app.tsx": "3762e804b5c3f05a741f249bf309f1bc3ebb76c604f5e24a39809a53f6feb9ca",
+    "examples/docs-tsx/src/todos.tsx": "2b830726723b1eff3a91094d94211e6f2d0c5f8fa5eedcd2d40c35ae3d8a04ac",
+    "examples/docs-tsx/src/todos_fetch.tsx": "50d42d11f9ae4f9063569bb72f5706d244691c427f59b2e1297fb47843097ccf",
+    "examples/docs-rust/Cargo.toml": "e779a2d8437a5a3fa51719aaddb2c0fddb7077f71da037035b5e28e2b4670e4e",
+    "examples/docs-rust/src/main.rs": "d2e00327cbcadd6a5785ab85189ff15577c41d7d603e4f0a8c8b99ba10ff1464",
+    "examples/docs-rust/src/todos.rs": "88667215c6ba8baab86a9c5db96a74bd37c10f6d37029d2c9f969f300f17ecdd",
+    "examples/docs-rust/src/todos_fetch.rs": "6a3787cb8bf5ad62eec00f50fd30ad9fb6a32185529ee2032abc178c910de8b4"
   },
   "site-docs/guides/fetching-data.md": {
     "src/query.rs": "39c9e73c02b4a1503e4dd68f36e391c991071779bdb2e676cd16aaffca69d2f3",
@@ -67,7 +71,7 @@
     "tsx/useSuspense.ts": "e0d1211d25a88b5971c86466ecfb8fceb60ee84ceaa386a14583e7a1b4f92ff8"
   },
   "site-docs/examples/basic.md": {
-    "examples/docs-tsx/src/todo_app.tsx": "4186eea0d133784d7fb03336431e291f0f9f5682f14de52523a02355347286e2",
-    "examples/docs-rust/src/todo_app.rs": "7f491246818d20ae062112835e539058ff6a0f11fbe905c0b56124b28a03487e"
+    "examples/docs-tsx/src/todo_app.tsx": "b3b6aa02d335995baa272d3cdc8565e9769584b040e8743a492617e6e40641d6",
+    "examples/docs-rust/src/todo_app.rs": "6951eb6b32a6fc45755fa9379c81ce21518a66c225437c82f73f41eceb388161"
   }
 }

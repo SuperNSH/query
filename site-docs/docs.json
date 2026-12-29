@@ -51,7 +51,7 @@
       "label": "Guides",
       "tab": "guides",
       "items": [
-        { "slug": "guides/fetching-data", "file": "guides/fetching-data.md", "title": "Fetching data", "lang": "both" },
+        { "slug": "guides/fetching-data", "file": "guides/fetching-data.md", "title": "Fetch data", "lang": "both" },
         { "slug": "guides/errors", "file": "guides/errors.md", "title": "Retry failed requests", "lang": "both" },
         { "slug": "guides/keep-data-fresh", "file": "guides/keep-data-fresh.md", "title": "Keep data fresh", "lang": "both" },
         { "slug": "guides/related-data", "file": "guides/related-data.md", "title": "Load related data", "lang": "both" },

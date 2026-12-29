@@ -1,78 +1,65 @@
 ---
 title: Quick start
-summary: Install nsh-query, render a cached query with local data, and connect it to fetch.
+summary: Install nsh-query, show a cached list, and load it from a server.
 kind: quick-start
 ---
 
 ## Install
 
-Requires NSH `>=0.11.1`.
+You need NSH `0.11.1` or later.
 
 :::tsx
-Create a project with `nsh init` if you do not have one yet, then add the package:
+Create a project with `nsh init my-app --template ts` if you do not have one. Then add the package from the project directory:
 
 ```bash
 nsh add github:SuperNSH/query
 ```
 
-Import from `"nsh-query"`. Do not install `@tanstack/query-core` separately. You do not need a `node_modules` directory.
+Import everything from `"nsh-query"`. You do not install `@tanstack/query-core`, and you do not need a `node_modules` directory.
 
-If your `nsh.json` defines `capabilities`, list each API host under `capabilities.network.hosts` (for example, `["api.example.com"]`).
-
-Verify from your app directory:
-
-```bash
-nsh check
-nsh build
-```
+If your `nsh.json` has a `capabilities` block, list your API host in `capabilities.network.hosts`, for example `["api.example.com"]`.
 :::
 
 :::rust
-Requires Rust `1.88` or later. Create a project with `cargo new`, then add `nsh-core` and `nsh-query`:
+You need Rust `1.97` or later. Create a project with `cargo new my-app`. Then add the crates from the project directory:
 
 ```bash
 cargo add nsh-core nsh-query serde_json
+cargo add serde --features derive
 ```
 
-Add the desktop platform crates in `Cargo.toml`:
+Add the crate that opens a window on each desktop system. Your `Cargo.toml` now looks like this:
 
 ```toml
 [dependencies]
 nsh-core = "0.11.1"
 nsh-query = "0.5"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.11.1", default-features = false }
+nsh-platform-linux = { version = "0.11.1", default-features = false, features = ["net"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "0.11.1", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.11.1", default-features = false }
+nsh-platform-windows = { version = "0.11.1", default-features = false, features = ["net"] }
 ```
 
-Verify from your project directory:
-
-```bash
-cargo check
-```
-
-To save cached data to disk, run `cargo add nsh-query --features persist`. To cache HTTP response headers, run `cargo add nsh-query --features http-cache`. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/) and [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
+The `net` feature lets `fetch` reach the network on Linux and Windows.
 :::
 
-## Run a local app
+## Show a list
 
-Start with a query that returns inline data. You do not need a backend yet.
+Start with a query that returns local data, so you do not need a server yet. Save this as `src/todos.tsx` or `src/todos.rs`:
 
-<!-- sample-pair: examples/docs-tsx/src/quick_start.tsx | examples/docs-rust/src/quick_start.rs -->
+<!-- sample-pair: examples/docs-tsx/src/todos.tsx | examples/docs-rust/src/todos.rs -->
 ```tsx
 import { Text, View } from "nsh";
-import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+import { createQuery } from "nsh-query";
 
-const client = new QueryClient();
-
-function TodoList() {
+export function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
     queryFn: async () => ["Ship docs", "Verify samples"],
@@ -88,15 +75,8 @@ function TodoList() {
     </View>
   );
 }
-
-export function QuickStartApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
 ```
+
 ```rust
 use std::time::Duration;
 
@@ -123,35 +103,66 @@ pub fn TodoList() -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...` while the query runs, the error message on failure, or `Ship docs` and `Verify samples` when done.
+The name `"todos"` is the query's **key**. Every screen that uses the same key shares one request and one saved result.
+
+Components run once. Check the pending and error states inside the returned view, as this sample does. If you return early instead, the screen stays on `Loading...`.
+
+## Run the app
 
 :::tsx
-Import `mount` from `"nsh"` and call `mount(QuickStartApp)` from your entry file in `nsh.json`. Wrap the root in `QueryClientProvider`; without it, query hooks throw `ERR_NSH_QUERY_NO_CLIENT`.
+Replace `App.tsx` with this file. Every query needs a `QueryClientProvider` above it:
+
+<!-- sample: examples/docs-tsx/quick_start_app.tsx -->
+```tsx
+import { mount } from "nsh";
+import { QueryClient, QueryClientProvider } from "nsh-query";
+import { TodoList } from "./src/todos";
+
+const client = new QueryClient();
+
+mount(() => (
+  <QueryClientProvider client={client}>
+    <TodoList />
+  </QueryClientProvider>
+));
+```
+
+Start the app on your computer:
+
+```bash
+nsh run
+```
 :::
 
 :::rust
-Items render comma-separated in this sample.
+Replace `src/main.rs` with this file. NSH creates the query client for you, so you do not need a provider:
 
-Define a root `App` component in your crate root with `#[component] pub fn App() -> impl IntoElement { window().id("main").content(TodoList) }` (importing `window` from `nsh_core::element::desktop::window` and `nsh_core::prelude::*`).
-
-Then launch it from `src/main.rs`, replacing `rust_app` with your crate name (or drop the prefix if `App` lives in `src/main.rs`):
-
-<!-- sample: examples/rust-app/src/main.rs -->
+<!-- sample: examples/docs-rust/src/main.rs -->
 ```rust
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod todos;
+
+use nsh_core::element::desktop::window;
+use nsh_core::prelude::*;
 #[cfg(target_os = "linux")]
 use nsh_platform_linux as platform;
 #[cfg(target_os = "macos")]
 use nsh_platform_macos as platform;
 #[cfg(target_os = "windows")]
 use nsh_platform_windows as platform;
+use todos::todo_list;
+
+#[component]
+fn App() -> impl IntoElement {
+    window().id("main").content(todo_list)
+}
 
 fn main() -> impl std::process::Termination {
     platform::run_app(
-        platform::AppSource::Rust(platform::Root::of::<rust_app::App>()),
+        platform::AppSource::Rust(platform::Root::of::<App>()),
         platform::AppOptions {
-            title: "nsh-query".to_owned(),
+            title: "Todos".to_owned(),
             size: (480, 320),
             ..Default::default()
         },
@@ -159,21 +170,25 @@ fn main() -> impl std::process::Termination {
 }
 ```
 
-NSH creates a default `query_client()` per app, so you do not need a provider.
+Start the app on your computer:
+
+```bash
+cargo run
+```
 :::
 
-## Connect real data
+A window opens. It shows `Loading...` for a moment, then `Ship docs` and `Verify samples`.
 
-Replace inline data with a network call. Return an error for non-OK HTTP statuses so the cache records the failure instead of storing an error body.
+## Load the list from a server
 
-<!-- sample-pair: examples/docs-tsx/src/quick_start_fetch.tsx | examples/docs-rust/src/quick_start_fetch.rs -->
+Replace the contents of `src/todos.tsx` or `src/todos.rs` with this version:
+
+<!-- sample-pair: examples/docs-tsx/src/todos_fetch.tsx | examples/docs-rust/src/todos_fetch.rs -->
 ```tsx
 import { Text, View } from "nsh";
-import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+import { createQuery } from "nsh-query";
 
-const client = new QueryClient();
-
-function TodoList() {
+export function TodoList() {
   const todos = createQuery<string[]>(() => ({
     queryKey: ["todos"],
     queryFn: ({ signal }) =>
@@ -193,19 +208,11 @@ function TodoList() {
     </View>
   );
 }
-
-export function QuickStartFetchApp() {
-  return (
-    <QueryClientProvider client={client}>
-      <TodoList />
-    </QueryClientProvider>
-  );
-}
 ```
+
 ```rust
 use std::time::Duration;
 
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{QueryOptions, use_query_with};
 
@@ -214,12 +221,9 @@ pub fn TodoList() -> impl IntoElement {
     let todos = use_query_with::<Vec<String>, String, _, _>(
         "todos",
         QueryOptions::new().stale_time(Duration::from_secs(30)),
-        |ctx| async move {
-            if ctx.signal.is_cancelled() {
-                return Err("cancelled".to_owned());
-            }
-            let response = fetch(HttpRequest::new("GET", "https://api.example.com/todos")).await?;
-            if !(200..300).contains(&response.status()) {
+        |_ctx| async {
+            let response = fetch("https://api.example.com/todos").await?;
+            if !response.ok() {
                 return Err(format!("HTTP {}", response.status()));
             }
             serde_json::from_slice(&response.body).map_err(|err| err.to_string())
@@ -238,33 +242,14 @@ pub fn TodoList() -> impl IntoElement {
 }
 ```
 
-Replace `https://api.example.com/todos` with an endpoint that returns a JSON array of strings.
+Change `https://api.example.com/todos` to an address that returns a JSON array of strings.
 
-:::rust
-To honor HTTP cache headers such as `ETag` and `If-None-Match`, enable `--features http-cache`. See [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
-:::
-
-## How it works
-
-1. **Key:** Names the cache entry. Two screens reading the same key share one request.
-2. **Stale window:** Data stays fresh for 30 seconds, so reopening the screen skips refetching.
-3. **Reactive reads:** Components run once. Read pending, error, and data inside view bindings so updates repaint.
-4. **No early returns:** Check pending and error inside the returned tree. Returning early freezes the first render.
-5. **Cancellation:** Each query receives a signal to stop slow work early.
-
-:::tsx
-Passing `signal` to `fetch` cancels the request when the last screen using that key closes, or when you call `client.cancelQueries()`.
-:::
-
-:::rust
-This sample checks `ctx.signal.is_cancelled()` before starting `fetch`, so it does not abort an already in-flight request. `ctx.signal` (`QuerySignal`) cancels when you call `query_client().cancel(...)` or `query_client().cancel_queries(...)`. Leaving a screen starts the 5-minute cleanup timer instead of aborting the request.
-:::
+`fetch` does not fail on a `404` or `500` response. The sample checks the status and reports the error, so the screen can show it. A failed query tries again three times, which takes about seven seconds, before the error appears.
 
 ## Next steps
 
-- [Fetching data](/query/latest/docs/guides/fetching-data/)
-- [Retry failed requests](/query/latest/docs/guides/errors/)
+- [Fetch data](/query/latest/docs/guides/fetching-data/)
+- [Keep data fresh](/query/latest/docs/guides/keep-data-fresh/)
 - [Create, update, and delete data](/query/latest/docs/guides/mutations/)
+- [Handle offline mode and persistence](/query/latest/docs/guides/persistence/)
 - [Todo app with optimistic updates](/query/latest/docs/examples/basic/)
-- [TSX API](/query/latest/docs/api/tsx/)
-- [Rust API](/query/latest/docs/api/rust/)
