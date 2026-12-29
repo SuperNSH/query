@@ -1204,13 +1204,13 @@
       {
         "name": "environmentManager",
         "package": "queryCore",
-        "summary": "Says whether the code runs on a server. nsh-query sets it to `false` for you.",
+        "summary": "Says whether the code runs on a server. nsh-query makes `isServer()` return `false` for you.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager"
       },
       {
         "name": "isServer",
         "package": "queryCore",
-        "summary": "Returns `false` in a Native Shell app.",
+        "summary": "Do not use it: it is `true` in a Native Shell app, because there is no `window`. Call `environmentManager.isServer()` instead.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager"
       },
       {

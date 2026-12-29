@@ -1030,7 +1030,7 @@ function renderRustApi(allowlist: ApiAllowlist): string {
 }
 
 const DTS_FILES: Record<UpstreamPackage, string[]> = {
-  queryCore: readdirSync(join(root, "tsx/vendor/query-core")).filter((file) => file.endsWith(".d.ts")).map((file) => `tsx/vendor/query-core/${file}`),
+  queryCore: readdirSync(join(root, "tsx/vendor/query-core")).sort().filter((file) => file.endsWith(".d.ts")).map((file) => `tsx/vendor/query-core/${file}`),
   persistCore: ["persist", "retryStrategies", "createPersister"].map((file) => `tsx/vendor/query-persist-client-core/${file}.d.ts`),
   asyncStoragePersister: ["tsx/vendor/query-async-storage-persister/index.d.ts"],
 };
@@ -1052,8 +1052,17 @@ function dtsText(path: string): string {
   return text;
 }
 
+function publicSource(name: string): string | undefined {
+  for (const match of dtsText("tsx/vendor/query-core/index.d.ts").matchAll(/^import \{([^}]*)\} from "\.\/([^"]+)\.js";/gm)) {
+    const names = match[1].split(",").map((raw) => raw.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop());
+    if (names.includes(name)) return `tsx/vendor/query-core/${match[2]}.d.ts`;
+  }
+  return undefined;
+}
+
 function dtsDeclaration(name: string, pkg?: UpstreamPackage): { src: string; kind: string; start: number; afterName: number } | null {
-  const paths = pkg ? DTS_FILES[pkg] : Object.values(DTS_FILES).flat();
+  const exported = pkg && pkg !== "queryCore" ? undefined : publicSource(name);
+  const paths = [...(exported ? [exported] : []), ...(pkg ? DTS_FILES[pkg] : Object.values(DTS_FILES).flat())];
   const re = new RegExp(`^(?:export )?(?:declare )?(class|interface|type|function|const) ${escapeRegExp(name)}(?![\\w$])`, "m");
   for (const path of paths) {
     const src = dtsText(path);

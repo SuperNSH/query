@@ -1232,7 +1232,7 @@ Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/r
 
 ### `environmentManager`
 
-Says whether the code runs on a server. nsh-query sets it to `false` for you.
+Says whether the code runs on a server. nsh-query makes `isServer()` return `false` for you.
 
 **Signature:** `const environmentManager: { isServer: () => boolean; setIsServer(isServerValue: IsServerValue): void }`
 
@@ -1240,9 +1240,9 @@ Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/r
 
 ### `isServer`
 
-Returns `false` in a Native Shell app.
+Do not use it: it is `true` in a Native Shell app, because there is no `window`. Call `environmentManager.isServer()` instead.
 
-**Signature:** `const isServer: () => boolean`
+**Signature:** `const isServer: boolean`
 
 Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager).
 
