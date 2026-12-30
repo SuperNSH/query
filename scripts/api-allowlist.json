@@ -447,7 +447,7 @@
             "summary": "`true` after the first load ended, with data or with an error."
           },
           "isFetchedAfterMount": {
-            "summary": "`true` after a load ended since this component opened."
+            "summary": "`true` when a load has ended since this component opened."
           },
           "isEnabled": {
             "summary": "`true` when the query is allowed to load by itself."
@@ -736,10 +736,10 @@
             "title": "Load data outside a component",
             "members": {
               "query": {
-                "summary": "Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default."
+                "summary": "Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default. From `UseQueryOptions`, it takes `queryKey`, `queryFn`, `staleTime`, `gcTime`, `retry`, `retryDelay`, `networkMode`, `select`, `initialData`, `initialDataUpdatedAt`, `structuralSharing`, `meta`, `persister`, and `queryKeyHashFn`."
               },
               "infiniteQuery": {
-                "summary": "The same as `query`, for an infinite query."
+                "summary": "The same as `query`, for an infinite query. It also needs `initialPageParam`. To load several pages at once, set `pages` and `getNextPageParam`."
               },
               "fetchQuery": {
                 "summary": "The older name of `query`. TanStack marks it as deprecated."
@@ -834,7 +834,7 @@
             "default": "`\"all\"`"
           },
           "stale": {
-            "summary": "Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data or you invalidated it.",
+            "summary": "Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data, you invalidated it, or its last load failed.",
             "default": "both"
           },
           "fetchStatus": {
@@ -989,7 +989,7 @@
             "summary": "The error of the last failed attempt."
           },
           "isInvalidated": {
-            "summary": "Whether `invalidateQueries` marked it as out of date."
+            "summary": "Whether `invalidateQueries` or a failed load marked it as out of date."
           }
         }
       },
@@ -1500,7 +1500,7 @@
         "kind": "struct",
         "signature": "pub struct QueryKey",
         "summary": "The name of a query in the cache: a list of text parts. A plain `\"todos\"` also works wherever a key is needed.",
-        "details": "You can also build a key with `from` or `into` from a `&str`, a `String`, an array, or a `Vec`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
+        "details": "You can also build a key with `from` or `into` from a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
         "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QueryKey.html",
         "panics": "`QueryKey::new` panics when the list is empty. So do `from` and `into` with an empty array or `Vec`.",
         "methods": [
@@ -1980,7 +1980,7 @@
       {
         "name": "StorageFull",
         "path": "nsh_core::storage::StorageFull",
-        "summary": "The error when a save fails because the device storage is full."
+        "summary": "The error when a save would take the app's storage past 5 MB, or the device or browser refuses it."
       },
       {
         "name": "Value",

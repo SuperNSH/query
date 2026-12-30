@@ -217,7 +217,7 @@ pub fn hydrate(client: &QueryClient, state: DehydratedState) {
 ///
 /// # Errors
 ///
-/// `StorageFull` when the device storage has no room for the data.
+/// `StorageFull` when the app's storage would grow past 5 MB, or when the device or browser refuses the save. The last saved copy stays.
 pub fn persist_to_storage_with(
     client: &QueryClient,
     storage_key: &str,
@@ -253,7 +253,7 @@ pub fn persist_to_storage_with(
 ///
 /// # Errors
 ///
-/// `StorageFull` when the device storage has no room for the data.
+/// `StorageFull` when the app's storage would grow past 5 MB, or when the device or browser refuses the save. The last saved copy stays.
 pub fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull> {
     persist_to_storage_with(client, storage_key, &PersistOptions::default())
 }

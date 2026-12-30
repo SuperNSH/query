@@ -30,7 +30,7 @@ export type DefinedInitialDataOptions<
   initialData: NonUndefinedGuard<TQueryFnData> | (() => NonUndefinedGuard<TQueryFnData>);
 };
 
-/** Query options without a sure `initialData`, so `data` can be `undefined`. */
+/** Query options where `initialData` may be missing, so `data` can be `undefined`. */
 export type UndefinedInitialDataOptions<
   TQueryFnData = unknown,
   TError = DefaultError,

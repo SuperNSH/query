@@ -15,7 +15,7 @@ export interface QueryDiagnosticEntry {
   fetchStatus: string;
   /** How many mounted hooks use this query. */
   observers: number;
-  /** `true` when the data is missing or out of date. Without a mounted hook, only `invalidateQueries` makes data out of date. */
+  /** `true` when the data is missing or out of date. Without a mounted hook, only `invalidateQueries` or a failed load makes data out of date. */
   stale: boolean;
   /** When the data last changed, in Unix milliseconds. It is `0` before the first load. */
   dataUpdatedAt: number;
