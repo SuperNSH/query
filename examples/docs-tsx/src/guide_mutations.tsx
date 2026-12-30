@@ -21,9 +21,6 @@ export function RenameUser(props: { id: string }) {
         {rename.isPending ? "Saving..." : "Rename"}
       </Text>
       <Text>{rename.isError ? rename.error.message : (rename.data?.name ?? "")}</Text>
-      <Text role="button" onPress={() => rename.reset()}>
-        Reset
-      </Text>
     </View>
   );
 }

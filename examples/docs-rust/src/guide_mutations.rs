@@ -49,5 +49,4 @@ pub fn rename_user(id: String) -> impl IntoElement {
             Some(err) => err,
             None => rename.data().unwrap_or_default(),
         }))
-        .child(text("Reset").on_press(move || rename.reset()))
 }

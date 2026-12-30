@@ -8,7 +8,7 @@ use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_query::{
     InfiniteQueryOptions, MutationStatus, QueryOptions, online_manager, query_client,
-    use_diagnostics, use_infinite_query, use_query, use_query_with,
+    use_diagnostics, use_infinite_query, use_queries, use_query, use_query_with,
 };
 use nsh_testing::{
     Headless, MemoryStorage, StubHandler, StubNetwork, StubReply, StubResponse, StubRoute,
@@ -158,6 +158,42 @@ fn only_old_initial_data_loads_again() {
     app.wait_for("text:Caching guide").unwrap();
     assert!(app.shows("From the list 1"));
     assert_eq!(network.requests().len(), 1);
+}
+
+#[component]
+pub fn SelectedUsersRoot() -> impl IntoElement {
+    let selected = signal(vec!["ada"]);
+    view()
+        .child(text("select bob").on_press(move || selected.update(|ids| ids.push("bob"))))
+        .child(dynamic(move || {
+            let ids = selected.get();
+            untracked(|| {
+                let queries = ids
+                    .into_iter()
+                    .map(|id| (["user", id], QueryOptions::new()));
+                let users = use_queries::<String, String, _, _, _>(queries.collect(), |ctx| {
+                    let url = format!("https://api.example.com/users/{}", ctx.key.parts()[1]);
+                    async move { Ok(fetch(url).await?.text()) }
+                });
+                text(move || {
+                    let names: Vec<_> = users.iter().filter_map(|user| user.data()).collect();
+                    names.join(" and ")
+                })
+            })
+        }))
+}
+
+#[test]
+fn queries_follow_a_changing_list_inside_dynamic() {
+    let routes = vec![
+        get("users/ada", json_response(200, "Ada")),
+        get("users/bob", json_response(200, "Bob")),
+    ];
+    let (mut app, network) = start_with_requests(Root::of::<SelectedUsersRoot>(), routes);
+    app.wait_for("text:Ada").unwrap();
+    app.press("text:select bob").unwrap();
+    app.wait_for("text:Ada and Bob").unwrap();
+    assert_eq!(network.requests().len(), 2);
 }
 
 #[test]
@@ -446,11 +482,10 @@ pub fn FeedRoot() -> impl IntoElement {
 
 #[test]
 fn paged_feed_loads_all_pages() {
+    let mut first_page = json_response(200, r#"{"items":["Item 1"],"nextCursor":2}"#);
+    first_page.delay = Duration::from_secs(1);
     let routes = vec![
-        get(
-            "feed?page=1",
-            json_response(200, r#"{"items":["Item 1"],"nextCursor":2}"#),
-        ),
+        get("feed?page=1", first_page),
         get(
             "feed?page=2",
             json_response(200, r#"{"items":["Item 2"],"nextCursor":3}"#),
@@ -461,6 +496,8 @@ fn paged_feed_loads_all_pages() {
         ),
     ];
     let mut app = start_with_network(Root::of::<docs_rust::paged_feed::PagedFeed>(), routes);
+    app.wait_for("text:Loading more...").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
     app.wait_for("text:Item 1").unwrap();
     app.press("text:Load more").unwrap();
     app.wait_for("text:Item 1, Item 2").unwrap();

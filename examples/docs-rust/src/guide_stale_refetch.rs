@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, RefetchTrigger, Status, use_query_with};
+use nsh_query::{QueryOptions, Status, use_query_with};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -17,10 +17,7 @@ pub fn LiveMetrics() -> impl IntoElement {
         QueryOptions::new()
             .stale_time(Duration::from_secs(30))
             .gc_time(Duration::from_secs(300))
-            .refetch_on_window_focus(RefetchTrigger::IfStale)
-            .refetch_on_reconnect(RefetchTrigger::IfStale)
-            .refetch_interval(Duration::from_secs(15))
-            .refetch_interval_in_background(false),
+            .refetch_interval(Duration::from_secs(15)),
         |_ctx| async {
             let response = fetch("https://api.example.com/metrics").await?;
             if !response.ok() {
