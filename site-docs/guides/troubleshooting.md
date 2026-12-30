@@ -102,9 +102,9 @@ Find your symptom below.
 - **Fix:** Check `environmentManager.isServer()` instead. It returns `false`.
 :::
 
-## Inspect live state with a diagnostics panel
+## See what the cache is doing with a debug panel
 
-Add a debug panel to watch active fetches, mutations, and cache totals on screen.
+Add a debug panel to see running requests, running mutations, and cache totals on screen.
 
 Put `QueryDebugPanel` in `src/query_debug_panel.tsx` or `src/query_debug_panel.rs`.
 
@@ -164,7 +164,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load, even if that load failed. Writing its data with `query_client()` also restarts the time. It is `None` after you invalidate the query. Infinite queries differ: only a successful load restarts the time, and invalidating keeps it. The field updates when the cache changes.
+`use_diagnostics()` also lists each query in `queries`, with its key, status, and the age of its data. The [Rust API](/query/latest/docs/api/rust/) explains each field.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

@@ -456,7 +456,7 @@ The delete mutation lives in `TodoApp`, not in the row. The row disappears at on
 
 ## Use a real server
 
-Replace the function that reads the list and the three functions whose names start with `save`. Each one becomes a `fetch` call that returns an error when the request fails. The rest of the app stays the same. See [Create, update, and delete data](/query/latest/docs/guides/mutations/) for such calls.
+Replace the function that reads the list and the three functions whose names start with `save`. Each one becomes a `fetch` call that returns an error when the request fails. Keep the arguments and return type of each function. The rest of the app stays the same. See [Create, update, and delete data](/query/latest/docs/guides/mutations/) for such calls. The IDs in this app are numbers. If your server uses text IDs, change the ID type everywhere the app uses it.
 
 :::rust
 The `save` functions are already `async`, so they can wait for `fetch(...).await`. To read todos from JSON, add `serde::Deserialize` to the `derive` line of `Todo`.

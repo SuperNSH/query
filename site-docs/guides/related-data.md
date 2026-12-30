@@ -287,7 +287,7 @@ pub fn article_screen(id: String) -> impl IntoElement {
 }
 ```
 
-Pressing the row starts the request. The article screen shows `Loading...` only if that request has not finished yet. To keep the sample short, it does not show errors.
+Pressing the row starts the request. The sample does not open the article screen. Do that in the same press handler, with your app's own navigation. The article screen shows `Loading...` only if that request has not finished yet. To keep the sample short, it does not show errors.
 
 The two parts must use the same key. If the keys differ, the screen does not find the early result and sends its own request. Sharing one options function keeps them the same.
 

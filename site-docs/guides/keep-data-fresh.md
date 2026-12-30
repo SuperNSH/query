@@ -101,7 +101,7 @@ To change the default for every query, use `new QueryClient({ defaultOptions: { 
 :::rust
 `stale_time` is 60 seconds by default. Use `Duration::ZERO` to load again each time you open a screen. `gc_time` sets the retention time. The sample uses the default.
 
-To change the defaults for every query, pass your options to `query_client().set_default_options(...)`. They do not apply to infinite queries, which [load a list page by page](/query/latest/docs/guides/lists/). An option that you set on a query itself wins over these defaults.
+To change the defaults for every query, pass your options to `query_client().set_default_options(...)`. Call it at the top of your root component, before the first query. They do not apply to infinite queries, which [load a list page by page](/query/latest/docs/guides/lists/). An option that you set on a query itself wins over these defaults.
 
 Your server can also decide, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
@@ -113,12 +113,16 @@ Old data loads again at three moments: when a screen opens, when the app returns
 The library does not watch the network by itself. Connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/). Until you do, nothing loads when the network comes back.
 
 :::tsx
+Set these in the query's options, next to `staleTime`:
+
 - `refetchOnWindowFocus`, `refetchOnReconnect`, and `refetchOnMount` accept `true` (only old data), `false` (off), or `"always"`.
 - `refetchInterval` accepts milliseconds, or a function that returns `false` to stop.
 - `refetchIntervalInBackground: true` keeps the interval running in the background.
 :::
 
 :::rust
+Call these on `QueryOptions`, next to `stale_time`:
+
 - `refetch_on_window_focus`, `refetch_on_reconnect`, and `refetch_on_mount` accept `RefetchTrigger::IfStale` (only old data), `Never`, or `Always`.
 - `refetch_interval_fn` accepts a function. Return `None` to stop for good.
 - `refetch_interval_in_background(true)` keeps the interval running in the background.
@@ -223,14 +227,14 @@ pub fn article_initial_data_view(id: String, title: String, seeded_at_ms: u64) -
 
 The screen shows the title you pass in right away. If that data is less than 60 seconds old, it also shows `Fresh`, and no request starts. If it is older, the screen shows `Stale` and a new copy loads.
 
-Initial data goes into the cache like any other result. Use it only for real data, such as a title that your server sent with a list. Never pass a made-up value.
+Initial data goes into the cache like any other result. Use it only for real data, such as a title that your server sent with a list. Never pass a made-up value. If you do not pass the time you got the data, it counts as brand new.
 
 :::tsx
-`seededAt` is the time you got the data, in milliseconds, such as `Date.now()`. Pass it as `initialDataUpdatedAt`. Without it, the data counts as brand new.
+`seededAt` is the time you got the data, in milliseconds, such as `Date.now()`. Pass it as `initialDataUpdatedAt`.
 :::
 
 :::rust
-`seeded_at_ms` is the time you got the data, in milliseconds since 1970. Pass it to `initial_data_updated_at`. Without it, the data counts as brand new.
+`seeded_at_ms` is the time you got the data, in milliseconds since 1970. Pass it to `initial_data_updated_at`.
 
 `is_stale()` is worked out when data changes or is invalidated. It does not change by itself when the stale time passes, so do not use it as a timer.
 :::

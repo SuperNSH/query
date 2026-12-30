@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryConfig, QueryOptions, RetryPolicy, use_query_config};
+use nsh_query::{QueryConfig, use_query_config};
 use serde::Deserialize;
 
 #[derive(Clone, PartialEq, Deserialize)]
@@ -10,13 +10,12 @@ struct Profile {
 }
 
 pub fn resilient_profile(id: String) -> impl IntoElement {
-    let config =
-        QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::new(3)))
-            .retry_if(|failure_count, error: &String| error != "HTTP 404" && failure_count < 3)
-            .retry_delay(|attempt, _error: &String| {
-                let ms = (1_000_u64.saturating_mul(1_u64 << attempt.min(4))).min(10_000);
-                Duration::from_millis(ms)
-            });
+    let config = QueryConfig::<Profile, String>::new()
+        .retry_if(|failure_count, error: &String| error != "HTTP 404" && failure_count < 3)
+        .retry_delay(|attempt, _error: &String| {
+            let ms = (1_000_u64.saturating_mul(1_u64 << attempt.min(4))).min(10_000);
+            Duration::from_millis(ms)
+        });
 
     let url = format!("https://api.example.com/users/{id}");
     let profile =

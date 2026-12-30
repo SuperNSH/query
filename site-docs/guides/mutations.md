@@ -103,16 +103,16 @@ A failed change does not try again by itself, because sending it twice could do 
 
 If you start a second change before the first ends, the mutation shows only the second one. The sample gives both changes the same **scope**, so they run one after the other. Without a scope, they run at the same time.
 
+Call `rename.reset()` to clear the result.
+
 :::tsx
 `mutate` never throws. Read `rename.error` to see what went wrong. To wait for the result, use `await rename.mutateAsync("Ada")`, which throws on failure.
-
-Call `rename.reset()` to clear the result.
 :::
 
 :::rust
 The first three types of `use_mutation_with` are the input, the result, and the error. To wait for the result, call `rename.mutate_async(...).await` inside `spawn(async move { ... })`. It returns `Some(Ok(data))` or `Some(Err(error))`.
 
-Call `rename.reset()` to clear the result. It does not stop a request that is already running. It only sets the cancel signal, the second argument of your function, so your code can stop between steps.
+`rename.reset()` does not stop a request that is already running. It only sets the cancel signal, the second argument of your function, so your code can stop between steps.
 :::
 
 You can also pass callbacks to a single call, for example to close a form:
@@ -374,14 +374,14 @@ Pressing the text switches between `Open` and `Done` at once. If the request fai
 3. If the request fails, put the copy back.
 4. In both cases, load the list again to match the server.
 
-If the list has not loaded yet, steps 2 and 3 change nothing. The request is still sent.
+If the list has not loaded yet, steps 2 and 3 change nothing. The request is still sent. Each call has its own copy, so two quick presses do not mix.
 
 :::tsx
-The value that `onMutate` returns is passed to `onError` as `onMutateResult`. Each call has its own copy, so two quick presses do not mix.
+The value that `onMutate` returns is passed to `onError` as `onMutateResult`.
 :::
 
 :::rust
-The value that `on_mutate` returns is passed to `on_error_ctx`. Each call has its own copy, so two quick presses do not mix. Call `on_mutate` before `on_error_ctx`, because it sets the type of that value.
+The value that `on_mutate` returns is passed to `on_error_ctx`. Call `on_mutate` before `on_error_ctx`, because it sets the type of that value.
 
 > [!WARNING]
 > Do not use `todos.rollback()` for this. It keeps only one old value per query, and any newer write or load replaces it.

@@ -51,7 +51,7 @@ export function ResilientProfile(props: { id: string }) {
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryConfig, QueryOptions, RetryPolicy, use_query_config};
+use nsh_query::{QueryConfig, use_query_config};
 use serde::Deserialize;
 
 #[derive(Clone, PartialEq, Deserialize)]
@@ -60,13 +60,12 @@ struct Profile {
 }
 
 pub fn resilient_profile(id: String) -> impl IntoElement {
-    let config =
-        QueryConfig::<Profile, String>::from(QueryOptions::new().retry(RetryPolicy::new(3)))
-            .retry_if(|failure_count, error: &String| error != "HTTP 404" && failure_count < 3)
-            .retry_delay(|attempt, _error: &String| {
-                let ms = (1_000_u64.saturating_mul(1_u64 << attempt.min(4))).min(10_000);
-                Duration::from_millis(ms)
-            });
+    let config = QueryConfig::<Profile, String>::new()
+        .retry_if(|failure_count, error: &String| error != "HTTP 404" && failure_count < 3)
+        .retry_delay(|attempt, _error: &String| {
+            let ms = (1_000_u64.saturating_mul(1_u64 << attempt.min(4))).min(10_000);
+            Duration::from_millis(ms)
+        });
 
     let url = format!("https://api.example.com/users/{id}");
     let profile =
@@ -95,7 +94,7 @@ The screen shows `Attempt 1`, `Attempt 2`, and so on. The waits are 1, 2, and 4 
 
 The query stays in the loading state while it retries. Two functions in the sample decide whether to retry and how long to wait. Each one gets the number of earlier failures. After the first failure, that number is `0`.
 
-Without these options, a query retries three times. It waits 1, 2, and 4 seconds. Writes made with a mutation do not retry. `client.query`, which loads data outside a component, does not retry either.
+Without these options, a query retries three times. It waits 1, 2, and 4 seconds. A [mutation](/query/latest/docs/guides/mutations/), which sends a change to your server, does not retry by default. `client.query`, which loads data outside a component, does not retry either.
 
 :::tsx
 Set `retry` to `false`, to a number, or to a function that returns `true` or `false`. Set `retryDelay` to change the wait.
@@ -105,7 +104,7 @@ Set `retry` to `false`, to a number, or to a function that returns `true` or `fa
 For a simple limit, use `QueryOptions::new().retry(RetryPolicy::new(5))`. It waits one second between tries. Add `.with_exponential_backoff()` to wait longer each time, or use `RetryPolicy::no_retries()` to turn retries off.
 
 > [!WARNING]
-> `retry_if` replaces the limit in `RetryPolicy::new(3)`. Always check `failure_count` inside `retry_if`, or the query retries forever.
+> `retry_if` replaces the retry limit. Always check `failure_count` inside it, or the query retries forever.
 :::
 
 ## Show errors in one shared place
