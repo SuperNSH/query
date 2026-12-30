@@ -979,7 +979,7 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
         self.entry.fields.has_previous.get()
     }
 
-    /// Returns `true` while the next page loads.
+    /// Returns `true` while the first page or the next page loads.
     pub fn is_fetching_next_page(&self) -> bool {
         self.entry.fields.fetching_next.get()
     }

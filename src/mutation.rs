@@ -728,7 +728,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.fields.paused.get()
     }
 
-    /// Returns the result of the latest run, if it succeeded.
+    /// Returns the result of the last successful run. It stays while a new run is pending, and is `None` after a failure or `reset`.
     pub fn data(&self) -> Option<T>
     where
         T: Clone,
@@ -799,7 +799,7 @@ impl<V: Clone + 'static, T: 'static, E: 'static, C: 'static> Mutation<V, T, E, C
         self.resource.with_untracked(|r| r.variables().cloned())
     }
 
-    /// Clears the result, the error, and the input. It also signals running calls to cancel.
+    /// Clears the result, the error, and the input. It also sets the cancel signal of running calls, but it does not stop them.
     pub fn reset(&self) {
         let signals = self.shared.with(|s| {
             s.generation += 1;

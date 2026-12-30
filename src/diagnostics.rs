@@ -13,7 +13,7 @@ pub struct QueryDiagnostic {
     pub status: QueryStatus,
     /// How long its data stays fresh, as readable text.
     pub cache_policy: String,
-    /// How old the data is, in milliseconds. `None` when there is no data.
+    /// Milliseconds since the last load ended, even if it failed, or since you last wrote data with the client. `None` before that, and after `invalidate` or a reset. For an infinite query, only a successful load restarts it, and `invalidate` does not clear it.
     pub cache_age_ms: Option<u64>,
     /// How often a load found cached data it could use.
     pub cache_hits: u64,
@@ -29,7 +29,7 @@ pub struct MutationDiagnostic {
     pub key: Option<String>,
     /// The state of the mutation.
     pub status: MutationStatus,
-    /// How many retries the current or last run made.
+    /// How many retries the current or last run made. After a failed run, it is one higher, because it also counts the last attempt.
     pub retry_count: u32,
 }
 
