@@ -551,10 +551,10 @@
         ],
         "members": {
           "fetchNextPage": {
-            "summary": "Loads the next page."
+            "summary": "Loads the next page. A call while a page is loading cancels that request and starts again."
           },
           "fetchPreviousPage": {
-            "summary": "Loads the previous page."
+            "summary": "Loads the previous page. A call while a page is loading cancels that request and starts again."
           },
           "hasNextPage": {
             "summary": "`true` when there is a next page."
@@ -1502,7 +1502,7 @@
         "summary": "The name of a query in the cache: a list of text parts. A plain `\"todos\"` also works wherever a key is needed.",
         "details": "You can also build a key with `from` or `into` from a `&str`, a `String`, an array, or a `Vec`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
         "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QueryKey.html",
-        "panics": "`QueryKey::new` panics when the list is empty.",
+        "panics": "`QueryKey::new` panics when the list is empty. So do `from` and `into` with an empty array or `Vec`.",
         "methods": [
           {
             "signature": "fn new(parts: impl IntoIterator<Item: AsRef<str>>) -> Self",
@@ -1680,7 +1680,8 @@
             "signature": "fn is_fresh(self, age_ms: u64) -> bool",
             "summary": "Returns `true` when data of this age is fresh."
           }
-        ]
+        ],
+        "panics": "In debug builds, `total_valid_ms` panics when `ttl_ms` or `stale_ms` is `0`."
       },
       {
         "name": "RetryPolicy",
@@ -1961,7 +1962,8 @@
             "summary": "Returns the body and how long it stays fresh. When the server answers `304`, it returns the body from before."
           }
         ],
-        "errors": "`fetch` returns `HttpError::Backend` when your HTTP client fails. It returns `NotModifiedWithoutCachedBody` when the server answers `304` but nothing is cached. It returns `Poisoned` when another thread panicked while it used the cache."
+        "errors": "`fetch` returns `HttpError::Backend` when your HTTP client fails. It returns `NotModifiedWithoutCachedBody` when the server answers `304` but nothing is cached. It returns `Poisoned` when another thread panicked while it used the cache.",
+        "panics": "`fetch` panics in web builds, because it reads the system clock."
       }
     ],
     "foreign": [

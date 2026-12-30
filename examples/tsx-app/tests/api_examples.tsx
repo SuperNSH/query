@@ -76,7 +76,12 @@ export function Feed() {
     getNextPageParam: (lastPage) => lastPage.next,
   });
   return (
-    <Text role="button" onPress={() => void feed.fetchNextPage()}>
+    <Text
+      role="button"
+      onPress={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+      }}
+    >
       {feed.hasNextPage ? "Load more" : "End"}
     </Text>
   );
