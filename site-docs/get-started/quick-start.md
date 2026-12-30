@@ -45,7 +45,7 @@ The `nsh-platform` crates open a window on each desktop system. The `net` featur
 
 ## Show a list
 
-Start with a query that returns local data, so you do not need a server yet. Save this as `src/todos.tsx` or `src/todos.rs`:
+A **query** loads data and keeps the result for your screens. Start with one that returns local data, so you do not need a server yet. Save this as `src/todos.tsx` or `src/todos.rs`:
 
 <!-- sample-pair: examples/docs-tsx/src/todos.tsx | examples/docs-rust/src/todos.rs -->
 ```tsx

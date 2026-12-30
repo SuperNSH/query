@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-summary: Fix common errors, stuck loading states, unexpected caching defaults, and inspect live query state.
+summary: Fix common errors, screens stuck on loading, and data that does not reload, and see what the cache is doing.
 kind: troubleshooting
 ---
 
@@ -38,9 +38,9 @@ Find your symptom below.
 
 ### Screen stays stuck on `"Loading..."`
 
-- **Symptom:** The screen shows `Loading...` after data arrives or after pressing `Cancel`.
-- **Cause:** The component returned early while the query was loading. Components run once, so the screen never changes. It can also happen if you cancel the first load.
-- **Fix:** Check the state inside the returned view. After you cancel a first load, call `refetch` to start again.
+- **Symptom:** The screen keeps showing `Loading...`.
+- **Cause:** The component returned early while the query was loading. Components run once, so the screen never changes. It can also happen if you cancel the first load. The query may also be waiting for the network, or turned off with `enabled`.
+- **Fix:** Check the state inside the returned view. After you cancel a first load, call `refetch` to start again. Check the paused state, as shown in [Fetch data](/query/latest/docs/guides/fetching-data/).
 
 :::tsx
 ### Component never updates when data arrives
@@ -82,7 +82,7 @@ Find your symptom below.
 
 - **Symptom:** Requests still start while the device is offline.
 - **Cause:** The library starts as online and does not watch the network by itself.
-- **Fix:** Pass NSH's network status to the online manager at your app root. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- **Fix:** Pass NSH's network status to the online manager at your app root. On Linux, NSH `0.11.1` does not report the network status, so this has no effect there. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Saved data and server checks
 
@@ -164,7 +164,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load or write, even if that load failed. It is `None` after you invalidate the query. Infinite queries differ: only a successful load restarts the time, and invalidating keeps it. The field updates when the cache changes.
+`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load, even if that load failed. Writing its data with `query_client()` also restarts the time. It is `None` after you invalidate the query. Infinite queries differ: only a successful load restarts the time, and invalidating keeps it. The field updates when the cache changes.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

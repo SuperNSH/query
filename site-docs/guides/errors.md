@@ -231,7 +231,7 @@ Mutations accept `throwOnError` too. They do not need `boundary.reset()`. The `r
 :::
 
 :::rust
-`throw_on_error()` sends the query's error to `catch_error`. The error type must implement `Debug`.
+`throw_on_error()` sends the query's error to `catch_error`. The error type must implement `Debug`. The boundary shows that `Debug` text, so a `String` error appears in quote marks.
 
 While the query holds an error, `data()` and `error()` panic, and `catch_error` catches the panic. Do not call them outside the boundary.
 

@@ -208,7 +208,7 @@ pub async fn send_toggle(id: String) -> Result<(), String> {
 }
 ```
 
-Then put `AddAndPatchTodo` in `src/add_todo.tsx` or `src/add_todo.rs`. It works with a list that loads `Todo` items under the key `todos`, with `fetchTodos` or `fetch_todos`:
+Then put `AddAndPatchTodo` in `src/add_todo.tsx` or `src/add_todo.rs`. It works with a list under the key `todos` that gets its `Todo` items from `todo_api`:
 
 <!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
 ```tsx
@@ -262,7 +262,7 @@ pub fn AddAndPatchTodo() -> impl IntoElement {
 }
 ```
 
-**Add** sends `Write docs`. When the server answers, the new item appears first in that list, and the list loads again.
+**Add** sends `Write docs`. When the server answers, the new item appears first in that list, and the list loads again. To keep the sample short, it does not show errors. Read them from the mutation, as in the first sample.
 
 If the list has not loaded yet, the sample adds nothing to it. A list with only one item would look complete when it is not.
 

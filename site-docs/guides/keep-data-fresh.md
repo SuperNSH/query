@@ -101,12 +101,14 @@ To change the default for every query, use `new QueryClient({ defaultOptions: { 
 :::rust
 `stale_time` is 60 seconds by default. Use `Duration::ZERO` to load again each time you open a screen. `gc_time` sets the retention time. The sample uses the default.
 
-To change the defaults for every query except infinite ones, pass your options to `query_client().set_default_options(...)`. An option that you set on a query itself wins over these defaults.
+To change the defaults for every query, pass your options to `query_client().set_default_options(...)`. They do not apply to infinite queries, which [load a list page by page](/query/latest/docs/guides/lists/). An option that you set on a query itself wins over these defaults.
 
 Your server can also decide, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
-Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. You can also set an **interval**. It repeats the request on a schedule, even while the data is still new. The interval stops while the app is in the background.
+## Choose when data loads again
+
+Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. You can also set an **interval**. It repeats the request on a schedule, even while the data is still new. The `LiveMetrics` sample above uses 15 seconds. The interval stops while the app is in the background.
 
 The library does not watch the network by itself. Connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/). Until you do, nothing loads when the network comes back.
 

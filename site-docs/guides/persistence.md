@@ -10,6 +10,17 @@ Keep your app useful without a network, and keep its data after a restart.
 
 The library does not watch the network by itself. Pass it NSH's network status once, near the top of your app. After that, requests wait while the device is offline and continue when it is back.
 
+> [!WARNING]
+> On Linux, NSH `0.11.1` does not report the network status, so the app always counts as online. Requests then fail instead of waiting.
+
+:::tsx
+If your Linux app can detect the network another way, pass that result to `onlineManager.setOnline(...)` instead of `network().online`.
+:::
+
+:::rust
+If your Linux app can detect the network another way, pass that result to `online_manager().set_online(...)` instead of `network().online()`.
+:::
+
 Put `OfflineBanner` in `src/offline_banner.tsx` or `src/offline_banner.rs`. The `effect` at the top is the part you need. The two buttons only let you try it.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_offline.tsx | examples/docs-rust/src/guide_offline.rs -->
@@ -200,6 +211,7 @@ Turn on the `persist` feature in `Cargo.toml`:
 [dependencies]
 nsh-query = { version = "0.5", features = ["persist"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 ```
 
 Put this in `src/cache.rs`. Only queries with `.persist()` are saved, and their data type must implement `Serialize` and `Deserialize`:

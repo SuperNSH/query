@@ -180,7 +180,7 @@ pub fn Dashboard() -> impl IntoElement {
 }
 ```
 
-Each line shows `...` until its own request ends. A slow request does not hold back the other one.
+Each line shows `...` until its own data arrives. A slow request does not hold back the other one. To keep the sample short, it does not show errors.
 
 :::tsx
 If the number of queries can change, such as one per selected user, use `createQueries`. Pass it a function that returns `{ queries: [...] }`, with one entry for each query. The queries follow the list when it changes. See the [TSX API](/query/latest/docs/api/tsx/).
