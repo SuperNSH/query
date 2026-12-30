@@ -6,7 +6,7 @@ kind: api
 
 Import every item with its own heading from `nsh_query`. Some signatures also use [types from other crates](#types-from-other-crates). For TSX, see the [TSX API](/query/latest/docs/api/tsx/).
 
-The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.
+The examples leave out imports. In them, `fetch_todos`, `fetch_todo`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.
 
 A hook is *mounted* while the component that called it is on screen.
 
@@ -134,12 +134,12 @@ Runs a list of queries that share one fetcher and returns them in the same order
 
 <!-- sample: tests/api_examples.rs#use-queries -->
 ```rust
-fn two_lists() -> Vec<Query<Vec<String>, String>> {
-    let keys = vec![
-        ("list-a", QueryOptions::new()),
-        ("list-b", QueryOptions::new()),
+fn todos_by_id() -> Vec<Query<String, String>> {
+    let queries = vec![
+        (["todo", "1"], QueryOptions::new()),
+        (["todo", "2"], QueryOptions::new()),
     ];
-    use_queries(keys, |_ctx| fetch_todos())
+    use_queries(queries, |ctx| fetch_todo(ctx.key.parts()[1].to_string()))
 }
 ```
 
@@ -231,7 +231,7 @@ What your fetcher receives on every call.
 
 The name of a query in the cache: a list of text parts. A plain `"todos"` also works wherever a key is needed.
 
-You can also build a key with `from` or `into` from a `&str`, a `String`, an array, or a `Vec`. For example: `QueryKey::from(["todos", "42"])`.
+You can also build a key with `from` or `into` from a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from(["todos", "42"])`.
 
 **Signature:** `pub struct QueryKey`
 
@@ -545,7 +545,7 @@ What `use_infinite_query` returns. Its methods read the loaded pages and load mo
 | `page_params` | `fn page_params(&self) -> Vec<P>` | Returns the parameter that loaded each page, in the same order as `pages`. |
 | `has_next_page` | `fn has_next_page(&self) -> bool` | Returns `true` when there is a later page to load. |
 | `has_previous_page` | `fn has_previous_page(&self) -> bool` | Returns `true` when there is an earlier page to load. |
-| `is_fetching_next_page` | `fn is_fetching_next_page(&self) -> bool` | Returns `true` while the next page loads. |
+| `is_fetching_next_page` | `fn is_fetching_next_page(&self) -> bool` | Returns `true` while the first page or the next page loads. |
 | `is_fetching_previous_page` | `fn is_fetching_previous_page(&self) -> bool` | Returns `true` while the previous page loads. |
 | `is_fetch_next_page_error` | `fn is_fetch_next_page_error(&self) -> bool` | Returns `true` when the last error came from loading the next page. |
 | `is_fetch_previous_page_error` | `fn is_fetch_previous_page_error(&self) -> bool` | Returns `true` when the last error came from loading the previous page. |
@@ -669,14 +669,14 @@ fn add_and_report() -> impl IntoElement {
 | `is_success` | `fn is_success(&self) -> bool` | Returns `true` when the latest run succeeded. |
 | `is_failure` | `fn is_failure(&self) -> bool` | Returns `true` when the latest run failed. |
 | `is_paused` | `fn is_paused(&self) -> bool` | Returns `true` while it waits for a connection or for another mutation in its scope. |
-| `data` | `fn data(&self) -> Option<T> where T: Clone` | Returns the result of the latest run, if it succeeded. |
+| `data` | `fn data(&self) -> Option<T> where T: Clone` | Returns the result of the last successful run. It stays while a new run is pending, and is `None` after a failure or `reset`. |
 | `error` | `fn error(&self) -> Option<E> where E: Clone` | Returns the error of the latest run, if it failed. |
 | `failure_count` | `fn failure_count(&self) -> u32` | Returns how many attempts of the latest run failed. |
 | `failure_reason` | `fn failure_reason(&self) -> Option<E> where E: Clone` | Returns the error of the last failed attempt, also while a retry runs. |
 | `submitted_at` | `fn submitted_at(&self) -> u64` | Returns when the latest run started, in Unix milliseconds. |
 | `context` | `fn context(&self) -> Option<C> where C: Clone` | Returns the value that `on_mutate` made for the latest run. |
 | `variables` | `fn variables(&self) -> Option<V> where V: Clone` | Returns the input of the latest run. |
-| `reset` | `fn reset(&self)` | Clears the result, the error, and the input. It also signals running calls to cancel. |
+| `reset` | `fn reset(&self)` | Clears the result, the error, and the input. It also sets the cancel signal of running calls, but it does not stop them. |
 
 **Panics** (`error`): When `throw_on_error` is on and the latest run failed.
 
@@ -1080,7 +1080,7 @@ One query in the debug report.
 | `key` | `String` | The key as one string, with parts joined by `::`. |
 | `status` | `QueryStatus` | The detailed state of the query. |
 | `cache_policy` | `String` | How long its data stays fresh, as readable text. |
-| `cache_age_ms` | `Option<u64>` | How old the data is, in milliseconds. `None` when there is no data. |
+| `cache_age_ms` | `Option<u64>` | Milliseconds since the last load ended, even if it failed, or since you last wrote data with the client. `None` before that, and after `invalidate` or a reset. For an infinite query, only a successful load restarts it, and `invalidate` does not clear it. |
 | `cache_hits` | `u64` | How often a load found cached data it could use. |
 | `retry_count` | `u32` | How many retries the current or last load made. |
 
@@ -1094,7 +1094,7 @@ One mutation in the debug report.
 |---|---|---|
 | `key` | `Option<String>` | The mutation key as one string, if you set one. |
 | `status` | `MutationStatus` | The state of the mutation. |
-| `retry_count` | `u32` | How many retries the current or last run made. |
+| `retry_count` | `u32` | How many retries the current or last run made. After a failed run, it is one higher, because it also counts the last attempt. |
 
 ## React to every query and mutation
 
@@ -1262,7 +1262,7 @@ Saves every cached query that uses `QueryConfig::persist` in the app storage und
 
 **Signature:** `pub fn persist_to_storage(client: &QueryClient, storage_key: &str) -> Result<(), StorageFull>`
 
-**Errors:** `StorageFull` when the device storage has no room for the data.
+**Errors:** `StorageFull` when the app's storage would grow past 5 MB, or when the device or browser refuses the save. The last saved copy stays.
 
 **Example**
 
@@ -1288,7 +1288,7 @@ The same as `persist_to_storage`, with your own `PersistOptions`.
 
 **Signature:** `pub fn persist_to_storage_with(client: &QueryClient, storage_key: &str, options: &PersistOptions) -> Result<(), StorageFull>`
 
-**Errors:** `StorageFull` when the device storage has no room for the data.
+**Errors:** `StorageFull` when the app's storage would grow past 5 MB, or when the device or browser refuses the save. The last saved copy stays.
 
 ### `restore_from_storage`
 
@@ -1459,7 +1459,7 @@ Signatures also use the types below. Import them from the path shown. All other 
 |---|---|---|
 | `JsonValue` | `nsh_core::JsonValue` | Any JSON value. It is `serde_json::Value` under another name. |
 | `Memo` | `nsh_core::prelude::Memo` | A value that your view follows. Read it with `get()`. |
-| `StorageFull` | `nsh_core::storage::StorageFull` | The error when a save fails because the device storage is full. |
+| `StorageFull` | `nsh_core::storage::StorageFull` | The error when a save would take the app's storage past 5 MB, or the device or browser refuses it. |
 | `Value` | `serde_json::Value` | Any JSON value. |
 | `Serialize` | `serde::Serialize` | Lets your type be turned into JSON. Add it with `derive`. |
 | `DeserializeOwned` | `serde::de::DeserializeOwned` | Lets your type be read from JSON. Derive `serde::Deserialize` to get it. |

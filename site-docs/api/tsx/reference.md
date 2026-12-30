@@ -120,7 +120,7 @@ What `useQuery` returns.
 | `isLoadingError` | `boolean` | `true` when the first load failed. |
 | `isRefetchError` | `boolean` | `true` when a reload failed and older data is still there. |
 | `isFetched` | `boolean` | `true` after the first load ended, with data or with an error. |
-| `isFetchedAfterMount` | `boolean` | `true` after a load ended since this component opened. |
+| `isFetchedAfterMount` | `boolean` | `true` when a load has ended since this component opened. |
 | `isEnabled` | `boolean` | `true` when the query is allowed to load by itself. |
 | `isInitialLoading` | `boolean` | The old name of `isLoading`. |
 | `dataUpdatedAt` | `number` | When the data last loaded, in Unix milliseconds. `0` before the first load. |
@@ -235,7 +235,7 @@ Other types in this section:
 | `FetchStatus` | `type FetchStatus = "fetching" \| "paused" \| "idle"` | The type of `fetchStatus` on a query. [Read more](https://tanstack.com/query/latest/docs/framework/react/reference/functions/useQuery). |
 | `QueriesResults` | `type QueriesResults<T extends readonly unknown[]> = { [K in keyof T]: QueryResultFor<T[K]> }` | The list of result types for all queries in `useQueries`, in the same order. |
 | `DefinedInitialDataOptions` | `type DefinedInitialDataOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey> = UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> & { initialData: NonUndefinedGuard<TQueryFnData> \| (() => NonUndefinedGuard<TQueryFnData>) }` | Query options with `initialData` set, so `data` is never `undefined`. |
-| `UndefinedInitialDataOptions` | `type UndefinedInitialDataOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey> = UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> & { initialData?: undefined \| InitialDataFunction<NonUndefinedGuard<TQueryFnData>> \| NonUndefinedGuard<TQueryFnData> }` | Query options without a sure `initialData`, so `data` can be `undefined`. |
+| `UndefinedInitialDataOptions` | `type UndefinedInitialDataOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey> = UseQueryOptions<TQueryFnData, TError, TData, TQueryKey> & { initialData?: undefined \| InitialDataFunction<NonUndefinedGuard<TQueryFnData>> \| NonUndefinedGuard<TQueryFnData> }` | Query options where `initialData` may be missing, so `data` can be `undefined`. |
 
 ## Load lists page by page
 
@@ -576,8 +576,8 @@ export async function renameTodo(client: QueryClient, id: number, title: string)
 
 | Method | Signature | Summary |
 |---|---|---|
-| `query` | `query<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = never>(options: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>): Promise<TData>` | Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default. |
-| `infiniteQuery` | `infiniteQuery<TQueryFnData, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: InfiniteQueryExecuteOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<Array<TData> extends Array<InfiniteData<TQueryFnData>> ? InfiniteData<TQueryFnData, TPageParam>: TData>` | The same as `query`, for an infinite query. |
+| `query` | `query<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = never>(options: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>): Promise<TData>` | Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default. From `UseQueryOptions`, it takes `queryKey`, `queryFn`, `staleTime`, `gcTime`, `retry`, `retryDelay`, `networkMode`, `select`, `initialData`, `initialDataUpdatedAt`, `structuralSharing`, `meta`, `persister`, and `queryKeyHashFn`. |
+| `infiniteQuery` | `infiniteQuery<TQueryFnData, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: InfiniteQueryExecuteOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<Array<TData> extends Array<InfiniteData<TQueryFnData>> ? InfiniteData<TQueryFnData, TPageParam>: TData>` | The same as `query`, for an infinite query. It also needs `initialPageParam`. To load several pages at once, set `pages` and `getNextPageParam`. |
 | `fetchQuery` | `fetchQuery<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = never>(options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<TData>` | The older name of `query`. TanStack marks it as deprecated. |
 | `prefetchQuery` | `prefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<void>` | Loads data into the cache and ignores errors. It does not retry by default. Deprecated: call `query` instead. |
 | `ensureQueryData` | `ensureQueryData<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: EnsureQueryDataOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<TData>` | Returns cached data even when it is stale. It does not retry by default. Deprecated: call `query` with `staleTime: "static"` instead. |
@@ -621,7 +621,7 @@ Picks queries for methods such as `invalidateQueries`. A query must match every 
 | `queryKey?` | `TQueryKey` | any key | Matches keys that start with this key. |
 | `exact?` | `boolean` | `false` | Set it to `true` to match only the exact key. |
 | `type?` | `"all" \| "active" \| "inactive"` | `"all"` | `"active"` matches queries that a mounted hook uses. `"inactive"` matches the others. |
-| `stale?` | `boolean` | both | Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data or you invalidated it. |
+| `stale?` | `boolean` | both | Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data, you invalidated it, or its last load failed. |
 | `fetchStatus?` | `"fetching" \| "paused" \| "idle"` | any | Matches `"fetching"`, `"paused"`, or `"idle"` queries. |
 | `predicate?` | `(query: Query) => boolean` | none | Your own check. Return `true` to match. |
 
@@ -710,7 +710,7 @@ What `getQueryState` returns.
 | `errorUpdateCount` | `number` | How many loads failed. |
 | `fetchFailureCount` | `number` | How many attempts of the current load failed. |
 | `fetchFailureReason` | `TError \| null` | The error of the last failed attempt. |
-| `isInvalidated` | `boolean` | Whether `invalidateQueries` marked it as out of date. |
+| `isInvalidated` | `boolean` | Whether `invalidateQueries` or a failed load marked it as out of date. |
 
 Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient).
 
@@ -900,7 +900,7 @@ One query in the debug report.
 | `status` | `string` | `"pending"`, `"error"`, or `"success"`. |
 | `fetchStatus` | `string` | `"fetching"`, `"paused"`, or `"idle"`. |
 | `observers` | `number` | How many mounted hooks use this query. |
-| `stale` | `boolean` | `true` when the data is missing or out of date. Without a mounted hook, only `invalidateQueries` makes data out of date. |
+| `stale` | `boolean` | `true` when the data is missing or out of date. Without a mounted hook, only `invalidateQueries` or a failed load makes data out of date. |
 | `dataUpdatedAt` | `number` | When the data last changed, in Unix milliseconds. It is `0` before the first load. |
 | `failureCount` | `number` | How many attempts of the latest load failed. |
 

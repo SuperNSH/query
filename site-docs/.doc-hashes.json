@@ -45,16 +45,16 @@
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/lists.md": {
-    "src/infinite.rs": "23becd709660715737f577f8929ff1f7dc87be246fcab99bb705d6ea59f4cd22",
+    "src/infinite.rs": "ef9afdf6ec77abe904042fa4a59dc2f3317275a5adc4ad2b6c1449440b1ab706",
     "tsx/useInfiniteQuery.ts": "dc22ea574990ee792a86f2653dc27d6e55ba31895d71d17d270786a3cf49052c"
   },
   "site-docs/guides/mutations.md": {
-    "src/mutation.rs": "f73cca191d73b584aba76e9d47c6c0e4644216307ab009ef3f31b3eafabd200d",
+    "src/mutation.rs": "7d8838f3585f988291e017821dd23fdf38d9626aacda0000b31fec33b54f2428",
     "src/client.rs": "94721ed0e2fee6fd160ddad6ade54bf79e3dba9bb55e651856ac3f53fb343b1d",
     "tsx/useMutation.ts": "da938f130cb1c955568c3246c9d3af2a1f824cec51530813682af5fecd0619d1"
   },
   "site-docs/guides/persistence.md": {
-    "src/persist.rs": "c4918aa6ca029e15603e9352c8edc8454a6c910109507ec64a879d84483a4bfd",
+    "src/persist.rs": "d0270bbcb30ad704d8a43006830f41fb66dc4b7b64f1567542fade2d90711788",
     "src/managers.rs": "121c95c16f3c7835beda6af6677ba406fd9834efc924b9e867567445ada61227",
     "tsx/persist.ts": "9d7649507dbd1b665e6ab62a6103f2e967153840a1a7b0e7fed78ae3c910d232"
   },
@@ -64,10 +64,10 @@
     "Cargo.toml": "35d774cf72b7ec595e31e966ce33c5a48f87c289732df34b2aa20a7e17d8ed5c"
   },
   "site-docs/guides/troubleshooting.md": {
-    "src/diagnostics.rs": "d7de15f7da295ce8f22d18744c4d5f3374b8d03635f1d3e79369ca620b74ca1d",
+    "src/diagnostics.rs": "4640f4ff303d982d894560917555e303819c6ccc1f7ac2514c91b4a311deb040",
     "src/status.rs": "fb7183daf29a467578f002918c7252922b0be29e8e7b68156304067bf19bedcb",
     "tsx/errors.ts": "d97b15852a85c5ca1c05eb643cdaa1019c6dd8fbc811c1c64f9f819a7f3e4052",
-    "tsx/useQueryDiagnostics.ts": "de071f3938039f46a1474e26c2d8c32531a270ad323d6fd07912e56781d3392f",
+    "tsx/useQueryDiagnostics.ts": "5f6bf9da32ede9505f4eb720d2a6b3d85fe475f67c24cf71655f1081f3d3cc22",
     "tsx/useSuspense.ts": "e0d1211d25a88b5971c86466ecfb8fceb60ee84ceaa386a14583e7a1b4f92ff8"
   },
   "site-docs/examples/basic.md": {
