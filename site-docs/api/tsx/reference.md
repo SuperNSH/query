@@ -6,7 +6,9 @@ kind: api
 
 Import every item on this page from `nsh-query`. For Rust, see the [Rust API](/query/latest/docs/api/rust/).
 
-The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions.
+The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions. `Todo` is your own type with the fields `id` and `title`. `TodoPage` is your own type with the fields `items` and `next`.
+
+A hook is *mounted* while the component that called it is on screen.
 
 The guides use the names `createQuery`, `createQueries`, `createInfiniteQuery`, and `createMutation`. They are the same functions as the `use` names here.
 
@@ -263,7 +265,12 @@ export function Feed() {
     getNextPageParam: (lastPage) => lastPage.next,
   });
   return (
-    <Text role="button" onPress={() => void feed.fetchNextPage()}>
+    <Text
+      role="button"
+      onPress={() => {
+        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+      }}
+    >
       {feed.hasNextPage ? "Load more" : "End"}
     </Text>
   );
@@ -297,8 +304,8 @@ What `useInfiniteQuery` returns. It also has every field of `QueryObserverResult
 
 | Name | Type | Summary |
 |---|---|---|
-| `fetchNextPage` | `(options?: FetchNextPageOptions) => Promise<InfiniteQueryObserverResult<TData, TError>>` | Loads the next page. |
-| `fetchPreviousPage` | `(options?: FetchPreviousPageOptions) => Promise<InfiniteQueryObserverResult<TData, TError>>` | Loads the previous page. |
+| `fetchNextPage` | `(options?: FetchNextPageOptions) => Promise<InfiniteQueryObserverResult<TData, TError>>` | Loads the next page. A call while a page is loading cancels that request and starts again. |
+| `fetchPreviousPage` | `(options?: FetchPreviousPageOptions) => Promise<InfiniteQueryObserverResult<TData, TError>>` | Loads the previous page. A call while a page is loading cancels that request and starts again. |
 | `hasNextPage` | `boolean` | `true` when there is a next page. |
 | `hasPreviousPage` | `boolean` | `true` when there is a previous page. |
 | `isFetchingNextPage` | `boolean` | `true` while the next page loads. |

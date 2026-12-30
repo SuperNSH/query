@@ -6,7 +6,11 @@ kind: api
 
 Import every item with its own heading from `nsh_query`. Some signatures also use [types from other crates](#types-from-other-crates). For TSX, see the [TSX API](/query/latest/docs/api/tsx/).
 
-The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions.
+The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.
+
+A hook is *mounted* while the component that called it is on screen.
+
+Call hooks, the client, and the managers only from components, event handlers, and `spawn` tasks. On another thread, they panic. A value from a hook, such as `Query`, can also panic after its component is gone.
 
 In signatures, `T` is your data type and `E` is your error type. Method tables leave out the word `pub`.
 
@@ -122,7 +126,7 @@ Loads a query and returns only the part you select. The view updates only when t
 
 ### `use_queries`
 
-Runs a list of queries that share one fetcher and returns them in the same order.
+Runs a list of queries that share one fetcher and returns them in the same order. The list cannot change after the call.
 
 **Signature:** `pub fn use_queries<T, E, K, F, Fut>(queries: Vec<(K, QueryOptions)>, fetcher: F) -> Vec<Query<T, E>> where K: Into<QueryKey>, T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static`
 
@@ -141,7 +145,7 @@ fn two_lists() -> Vec<Query<Vec<String>, String>> {
 
 ### `use_queries_combined`
 
-Runs a list of queries and turns all results into one value, such as a total.
+Runs a list of queries and turns all results into one value, such as a total. The list cannot change after the call.
 
 **Signature:** `pub fn use_queries_combined<T, E, K, F, Fut, R>(queries: Vec<(K, QueryOptions)>, fetcher: F, combine: impl Fn(&[Query<T, E>]) -> R + 'static) -> Memo<R> where K: Into<QueryKey>, T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static, R: PartialEq + 'static`
 
@@ -161,7 +165,9 @@ What the `use_query` hooks return. Call its methods inside your view, so the vie
 | `error` | `fn error(&self) -> Option<E> where E: Clone` | Returns the error of the last load, if it failed. |
 | `key` | `fn key(&self) -> QueryKey` | Returns the current key. |
 
-**Panics** (`data`, `with`, `select`, `error`): When `throw_on_error` is on and the last load failed.
+**Panics** (`data`, `error`): When `throw_on_error` is on and the last load failed.
+
+**Panics** (`with`, `select`): When `throw_on_error` is on and the last load failed, or when your function reads or changes the data of the same query.
 
 **Check the state**
 
@@ -229,7 +235,7 @@ You can also build a key with `from` or `into` from a `&str`, a `String`, an arr
 
 **Signature:** `pub struct QueryKey`
 
-**Panics:** `QueryKey::new` panics when the list is empty.
+**Panics:** `QueryKey::new` panics when the list is empty. So do `from` and `into` with an empty array or `Vec`.
 
 | Method | Signature | Summary |
 |---|---|---|
@@ -384,7 +390,7 @@ Settings for one query, such as how long data stays fresh and when it reloads.
 | `initial_data` | `fn initial_data(self, initial: impl Fn() -> T + 'static) -> Self` | none | Puts a value in the cache when the query is created, so the first screen has data. |
 | `placeholder_data` | `fn placeholder_data(self, placeholder: impl Fn(Option<&T>) -> Option<T> + 'static) -> Self` | none | Shows a value while the first load runs, without caching it. Your function gets the data of the last key, if any. |
 | `structural_sharing` | `fn structural_sharing(self, equal: impl Fn(&T, &T) -> bool + 'static) -> Self` | every load updates the screen | Skips screen updates when your function says the old and new data are equal. |
-| `throw_on_error` | `fn throw_on_error(self) -> Self where E: std::fmt::Debug` | off | Makes `Query::data`, `Query::with`, `Query::select`, and `Query::error` panic with the error after a failed load. Catch it with `catch_error`. |
+| `throw_on_error` | `fn throw_on_error(self) -> Self where E: std::fmt::Debug` | off | Makes `Query::data`, `Query::with`, `Query::select`, and `Query::error` panic with the error after a failed load. Catch it with `catch_error`. Web builds and builds with `panic = "abort"` cannot catch it, so the app stops. |
 | `persist` | `fn persist(self) -> Self where T: serde::Serialize + serde::de::DeserializeOwned` | off, so the query is not saved | Lets the persistence functions save this query. Your data type must support `serde`. Needs the `persist` feature. |
 
 ### `CachePolicy`
@@ -392,6 +398,8 @@ Settings for one query, such as how long data stays fresh and when it reloads.
 Says how long data stays fresh. The default is `Ttl { ttl_ms: 60_000 }`, which is 60 seconds.
 
 **Signature:** `pub enum CachePolicy`
+
+**Panics:** In debug builds, `total_valid_ms` panics when `ttl_ms` or `stale_ms` is `0`.
 
 | Variant | Shape | Summary |
 |---|---|---|
@@ -505,7 +513,7 @@ fn feed() -> impl IntoElement {
 
 ### `InfiniteQueryOptions`
 
-Settings for a list that loads page by page.
+Settings for a list that loads page by page. Client defaults do not apply here. Unused pages stay in memory for 5 minutes, and you cannot change this.
 
 **Signature:** `pub struct InfiniteQueryOptions<P: 'static, T: 'static>`
 
@@ -608,7 +616,7 @@ Settings for a mutation, such as retries and what to do after it succeeds.
 | `new` | `fn new() -> Self` |  | Creates options with every default listed here. |
 | `on_mutate` | `fn on_mutate<C: 'static>(self, f: impl Fn(&V) -> C + 'static) -> MutationOptions<V, T, E, C>` | none | Runs `f` with the input before the request. Its result goes to the `_ctx` callbacks. |
 | `retry` | `fn retry(self, policy: RetryPolicy) -> Self` | `RetryPolicy::no_retries()` | Sets how often a failed call is tried again. |
-| `throw_on_error` | `fn throw_on_error(self) -> Self where E: std::fmt::Debug` | off | Makes `Mutation::error` panic with the error after a failure. Catch it with `catch_error`. |
+| `throw_on_error` | `fn throw_on_error(self) -> Self where E: std::fmt::Debug` | off | Makes `Mutation::error` panic with the error after a failure. Catch it with `catch_error`. Web builds and builds with `panic = "abort"` cannot catch it, so the app stops. |
 | `retry_delay` | `fn retry_delay(self, delay: impl Fn(u32, &E) -> Duration + 'static) -> Self` | not set, so `retry` decides | Sets the wait before each retry from the number of earlier failures and the error. |
 | `network_mode` | `fn network_mode(self, mode: NetworkMode) -> Self` | `NetworkMode::Online`, which waits for a connection | Sets what the mutation does while the device is offline. |
 | `gc_time` | `fn gc_time(self, after: Duration) -> Self` | 5 minutes | Sets how long a finished mutation stays listed after its screen closes. |
@@ -777,6 +785,8 @@ Reads and changes the cache of the whole app. Get it from `query_client`.
 | `mutation_states` | `fn mutation_states(&self, filters: &MutationFilters) -> Vec<MutationState>` | Returns the state of every matching mutation, oldest first. |
 | `all_infinite_queries` | `fn all_infinite_queries<P: Clone + 'static, T: 'static, E: 'static>(&self) -> Vec<QueryState>` | Returns the state of every cached infinite query with these page parameter, page, and error types. |
 
+**Panics** (`with_query_data`, `update_query_data`, `set_queries_data`): When your function reads or changes the data of the same query.
+
 **Reload and remove data**
 
 | Method | Signature | Summary |
@@ -814,9 +824,9 @@ Reads and changes the cache of the whole app. Get it from `query_client`.
 
 | Method | Signature | Summary |
 |---|---|---|
-| `set_default_options` | `fn set_default_options(&self, options: QueryOptions)` | Sets the options that every query starts from. |
+| `set_default_options` | `fn set_default_options(&self, options: QueryOptions)` | Sets the options that every query starts from. An option that a query sets itself wins. Infinite queries do not use them. |
 | `get_default_options` | `fn get_default_options(&self) -> QueryOptions` | Returns the options that every query starts from. |
-| `set_query_defaults` | `fn set_query_defaults(&self, prefix: impl Into<QueryKey>, options: QueryOptions)` | Sets default options for every query whose key starts with `prefix`. |
+| `set_query_defaults` | `fn set_query_defaults(&self, prefix: impl Into<QueryKey>, options: QueryOptions)` | Sets default options for every query whose key starts with `prefix`. Infinite queries do not use them. |
 | `get_query_defaults` | `fn get_query_defaults(&self, prefix: impl Into<QueryKey>) -> Option<QueryOptions>` | Returns the defaults you set for exactly this prefix. |
 | `set_mutation_defaults` | `fn set_mutation_defaults(&self, prefix: impl Into<QueryKey>, defaults: MutationDefaults)` | Sets defaults for every mutation whose key starts with `prefix`. |
 | `get_mutation_defaults` | `fn get_mutation_defaults(&self, prefix: impl Into<QueryKey>) -> Option<MutationDefaults>` | Returns the defaults you set for exactly this prefix. |
@@ -1416,6 +1426,8 @@ Fetches a URL and follows the cache headers of the server. It keeps each answer 
 **Signature:** `pub struct HttpCache<B: HttpBackend>`
 
 **Errors:** `fetch` returns `HttpError::Backend` when your HTTP client fails. It returns `NotModifiedWithoutCachedBody` when the server answers `304` but nothing is cached. It returns `Poisoned` when another thread panicked while it used the cache.
+
+**Panics:** `fetch` panics in web builds, because it reads the system clock.
 
 | Method | Signature | Summary |
 |---|---|---|
