@@ -164,7 +164,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load or write, even if that load failed. It is `None` after you invalidate the query. It updates when the cache changes.
+`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load or write, even if that load failed. It is `None` after you invalidate the query. Infinite queries differ: only a successful load restarts the time, and invalidating keeps it. The field updates when the cache changes.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

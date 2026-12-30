@@ -211,7 +211,7 @@ What the `use_query` hooks return. Call its methods inside your view, so the vie
 | `error_update_count` | `fn error_update_count(&self) -> u32` | Returns how many loads failed after all retries. |
 | `failure_count` | `fn failure_count(&self) -> u32` | Returns how many attempts of the current or last load failed. |
 | `failure_reason` | `fn failure_reason(&self) -> Option<E> where E: Clone` | Returns the error of the last failed attempt, also while a retry runs. |
-| `retry_count` | `fn retry_count(&self) -> u32` | Returns how many retries the current or last load made. |
+| `retry_count` | `fn retry_count(&self) -> u32` | Returns how many retries ran since the last successful load. A success sets it back to `0`. |
 
 ### `QueryContext`
 
@@ -1082,7 +1082,7 @@ One query in the debug report.
 | `cache_policy` | `String` | How long its data stays fresh, as readable text. |
 | `cache_age_ms` | `Option<u64>` | Milliseconds since the last load ended, even if it failed, or since you last wrote data with the client. `None` before that, and after `invalidate` or a reset. For an infinite query, only a successful load restarts it, and `invalidate` does not clear it. |
 | `cache_hits` | `u64` | How often a load found cached data it could use. |
-| `retry_count` | `u32` | How many retries the current or last load made. |
+| `retry_count` | `u32` | How many retries ran since the last successful load. A success sets it back to `0`. |
 
 ### `MutationDiagnostic`
 

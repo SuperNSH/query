@@ -1197,7 +1197,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.status_v5() == Status::Error
     }
 
-    /// Returns how many retries the current or last load made.
+    /// Returns how many retries ran since the last successful load. A success sets it back to `0`.
     pub fn retry_count(&self) -> u32 {
         self.entry().fields.retries.get()
     }

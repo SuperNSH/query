@@ -17,7 +17,7 @@ pub struct QueryDiagnostic {
     pub cache_age_ms: Option<u64>,
     /// How often a load found cached data it could use.
     pub cache_hits: u64,
-    /// How many retries the current or last load made.
+    /// How many retries ran since the last successful load. A success sets it back to `0`.
     pub retry_count: u32,
 }
 
