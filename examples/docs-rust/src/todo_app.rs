@@ -31,7 +31,7 @@ fn check_title(todos: &[Todo], id: u32, title: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn save_new(title: String) -> Result<(), String> {
+async fn save_new(title: String) -> Result<(), String> {
     SAVED.with_borrow_mut(|todos| {
         check_title(todos, 0, &title)?;
         let id = todos.iter().map(|todo| todo.id).max().unwrap_or(0) + 1;
@@ -41,7 +41,7 @@ fn save_new(title: String) -> Result<(), String> {
     })
 }
 
-fn save_change(changed: Todo) -> Result<(), String> {
+async fn save_change(changed: Todo) -> Result<(), String> {
     SAVED.with_borrow_mut(|todos| {
         check_title(todos, changed.id, &changed.title)?;
         replace_todo(todos, &changed);
@@ -49,9 +49,14 @@ fn save_change(changed: Todo) -> Result<(), String> {
     })
 }
 
-fn save_removal(id: u32) -> Result<(), String> {
-    SAVED.with_borrow_mut(|todos| todos.retain(|todo| todo.id != id));
-    Ok(())
+async fn save_removal(id: u32) -> Result<(), String> {
+    SAVED.with_borrow_mut(|todos| {
+        if let Some(open) = todos.iter().find(|todo| todo.id == id && !todo.done) {
+            return Err(format!("Finish {} before you delete it", open.title));
+        }
+        todos.retain(|todo| todo.id != id);
+        Ok(())
+    })
 }
 
 fn replace_todo(todos: &mut [Todo], changed: &Todo) {
@@ -62,10 +67,14 @@ fn replace_todo(todos: &mut [Todo], changed: &Todo) {
 
 type Snapshot = Option<Vec<Todo>>;
 
-fn use_todo_mutation<V: Clone + 'static>(
-    save: fn(V) -> Result<(), String>,
+fn use_todo_mutation<V, Fut>(
+    save: fn(V) -> Fut,
     apply: fn(&mut Vec<Todo>, &V),
-) -> Mutation<V, (), String, Snapshot> {
+) -> Mutation<V, (), String, Snapshot>
+where
+    V: Clone + 'static,
+    Fut: Future<Output = Result<(), String>> + 'static,
+{
     use_mutation_with_context::<V, (), String, Snapshot, _, _>(
         MutationOptions::new()
             .on_mutate(move |value: &V| {
@@ -85,16 +94,16 @@ fn use_todo_mutation<V: Clone + 'static>(
                 }
             })
             .on_settled(|_value| query_client().invalidate("todos")),
-        move |value, _signal| async move { save(value) },
+        move |value, _signal| save(value),
     )
 }
 
-fn todo_row(todo: ReadSignal<Todo>) -> impl IntoElement {
+fn todo_row(
+    todo: ReadSignal<Todo>,
+    remove: Mutation<u32, (), String, Snapshot>,
+) -> impl IntoElement {
     let id = todo.get_untracked().id;
     let change = use_todo_mutation(save_change, |todos, changed| replace_todo(todos, changed));
-    let remove = use_todo_mutation(save_removal, |todos, id| {
-        todos.retain(|todo| todo.id != *id);
-    });
     let editing = signal(false);
     let draft = signal(String::new());
 
@@ -160,6 +169,9 @@ pub fn TodoApp() -> impl IntoElement {
         let (id, done) = (0, false);
         todos.insert(0, Todo { id, title, done });
     });
+    let remove = use_todo_mutation(save_removal, |todos, id| {
+        todos.retain(|todo| todo.id != *id);
+    });
     let draft = signal(String::new());
     let submit = move || {
         let title = draft.get_untracked().trim().to_owned();
@@ -186,7 +198,13 @@ pub fn TodoApp() -> impl IntoElement {
                 )
                 .child(text("Add").on_press(submit)),
         )
-        .child(text(move || add.error().unwrap_or_default()))
+        .child(text(move || {
+            let problems: Vec<_> = [add.error(), remove.error()]
+                .into_iter()
+                .flatten()
+                .collect();
+            problems.join(". ")
+        }))
         .child(text(move || match (todos.error(), todos.data()) {
             (Some(err), _) => format!("Failed: {err}"),
             (None, None) => "Loading todos...".to_owned(),
@@ -195,6 +213,6 @@ pub fn TodoApp() -> impl IntoElement {
         .child(each(
             move || todos.data().unwrap_or_default(),
             |todo| todo.id,
-            |todo, _index| todo_row(todo),
+            move |todo, _index| todo_row(todo, remove),
         ))
 }

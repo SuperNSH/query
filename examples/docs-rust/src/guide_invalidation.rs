@@ -1,13 +1,7 @@
-use nsh_core::platform::HttpRequest;
 use nsh_core::prelude::*;
 use nsh_query::{MutationOptions, query_client, use_mutation_with};
-use serde::Deserialize;
 
-#[derive(Clone, Deserialize)]
-pub struct Todo {
-    pub id: String,
-    pub title: String,
-}
+use crate::todo_api::{Todo, send_new};
 
 #[component]
 pub fn AddAndPatchTodo() -> impl IntoElement {
@@ -23,18 +17,7 @@ pub fn AddAndPatchTodo() -> impl IntoElement {
                 });
             })
             .invalidates("todos"),
-        |title, _signal| async move {
-            let body = serde_json::json!({ "title": title }).to_string();
-            let res = fetch(
-                HttpRequest::post("https://api.example.com/todos", body)
-                    .header("content-type", "application/json"),
-            )
-            .await?;
-            if !res.ok() {
-                return Err(format!("HTTP {}", res.status()));
-            }
-            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
-        },
+        |title, _signal| send_new(title),
     );
 
     text("Add").on_press(move || add.mutate("Write docs".to_owned()))

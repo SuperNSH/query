@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
+use nsh_query::{QueryConfig, QueryOptions, use_query_config};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -9,28 +9,28 @@ struct Article {
     title: String,
 }
 
-pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl IntoElement {
+async fn fetch_article(url: String) -> Result<Article, String> {
+    let response = fetch(url).await?;
+    if !response.ok() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    serde_json::from_slice(&response.body).map_err(|err| err.to_string())
+}
+
+pub fn article_initial_data_view(id: String, title: String, seeded_at_ms: u64) -> impl IntoElement {
     let config = QueryConfig::<Article, String>::from(
         QueryOptions::new()
             .stale_time(Duration::from_secs(60))
             .initial_data_updated_at(seeded_at_ms),
     )
-    .initial_data(|| Article {
-        title: "Draft title".to_owned(),
+    .initial_data(move || Article {
+        title: title.clone(),
     });
 
-    let article = use_query_by_config::<Article, String, _, _, _>(
-        move || QueryKey::new(["article".to_owned(), id.get()]),
-        config,
-        |ctx| async move {
-            let url = format!("https://api.example.com/articles/{}", ctx.key.parts()[1]);
-            let response = fetch(url).await?;
-            if !response.ok() {
-                return Err(format!("HTTP {}", response.status()));
-            }
-            serde_json::from_slice(&response.body).map_err(|err| err.to_string())
-        },
-    );
+    let url = format!("https://api.example.com/articles/{id}");
+    let article = use_query_config(["article", id.as_str()], config, move |_ctx| {
+        fetch_article(url.clone())
+    });
 
     view()
         .child(text(move || {

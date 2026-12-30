@@ -7,8 +7,8 @@ use nsh_core::platform::{Lifecycle, NetworkKind};
 use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_query::{
-    MutationStatus, QueryOptions, online_manager, query_client, use_diagnostics, use_query,
-    use_query_with,
+    InfiniteQueryOptions, MutationStatus, QueryOptions, online_manager, query_client,
+    use_diagnostics, use_infinite_query, use_query, use_query_with,
 };
 use nsh_testing::{
     Headless, MemoryStorage, StubHandler, StubNetwork, StubReply, StubResponse, StubRoute,
@@ -88,6 +88,7 @@ pub fn OfflineRoot() -> impl IntoElement {
     view()
         .child(text(|| format!("online {}", online_manager().is_online())))
         .child(docs_rust::guide_offline::offline_banner())
+        .child(docs_rust::guide_mutations::rename_user("1".to_owned()))
 }
 
 #[test]
@@ -104,6 +105,114 @@ fn offline_banner_follows_the_platform_network() {
     app.set_environment("wifi", |e| e.network.kind = NetworkKind::Wifi)
         .unwrap();
     app.wait_for("text:online true").unwrap();
+}
+
+#[test]
+fn a_change_made_offline_is_sent_when_the_network_is_back() {
+    let routes = vec![
+        get("notes", json_response(200, r#"["Saved note"]"#)),
+        (
+            "PATCH https://api.example.com/users/1".to_owned(),
+            StubRoute::Response(json_response(200, r#"{"name":"Ada"}"#)),
+        ),
+    ];
+    let (mut app, network) = start_with_requests(Root::of::<OfflineRoot>(), routes);
+    app.wait_for("text:1 notes").unwrap();
+    app.set_environment("offline", |e| e.network.kind = NetworkKind::None)
+        .unwrap();
+    app.wait_for("text:online false").unwrap();
+    app.press("text:Rename").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    assert!(app.shows("Saving..."));
+    assert_eq!(network.requests().len(), 1);
+    app.set_environment("wifi", |e| e.network.kind = NetworkKind::Wifi)
+        .unwrap();
+    app.wait_for("text:Ada").unwrap();
+}
+
+#[component]
+pub fn InitialDataRoot() -> impl IntoElement {
+    let from_list = |id: &str, seeded_at_ms| {
+        docs_rust::guide_initial_data::article_initial_data_view(
+            id.to_owned(),
+            format!("From the list {id}"),
+            seeded_at_ms,
+        )
+    };
+    view()
+        .child(from_list("1", 1_767_258_000_000))
+        .child(from_list("2", 1_767_257_939_000))
+}
+
+#[test]
+fn only_old_initial_data_loads_again() {
+    let mut article = json_response(200, r#"{"title":"Caching guide"}"#);
+    article.delay = Duration::from_secs(1);
+    let routes = vec![get("articles/2", article)];
+    let (mut app, network) = start_with_requests(Root::of::<InitialDataRoot>(), routes);
+    app.wait_for("text:From the list 1").unwrap();
+    app.wait_for("text:From the list 2").unwrap();
+    app.wait_for("text:Fresh").unwrap();
+    app.wait_for("text:Stale").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.wait_for("text:Caching guide").unwrap();
+    assert!(app.shows("From the list 1"));
+    assert_eq!(network.requests().len(), 1);
+}
+
+#[test]
+fn the_filtered_feed_loads_the_new_topic() {
+    let routes = vec![
+        get(
+            "feed?topic=news&page=1",
+            json_response(200, r#"{"items":["Election"],"nextCursor":null}"#),
+        ),
+        get(
+            "feed?topic=sports&page=1",
+            json_response(200, r#"{"items":["Final score"],"nextCursor":null}"#),
+        ),
+    ];
+    let (mut app, network) =
+        start_with_requests(Root::of::<docs_rust::filtered_feed::FilteredFeed>(), routes);
+    app.wait_for("text:Election").unwrap();
+    app.press("text:Show sports").unwrap();
+    app.wait_for("text:Final score").unwrap();
+    assert!(!app.shows("Election"));
+    assert_eq!(network.requests().len(), 2);
+}
+
+#[component]
+pub fn DroppedPagesRoot() -> impl IntoElement {
+    let feed = use_infinite_query::<u32, u32, String, _, _>(
+        "dropped-pages",
+        InfiniteQueryOptions::new(1_u32, |page: &u32| Some(page + 1))
+            .get_previous(|page: &u32| page.checked_sub(1).filter(|page| *page > 0))
+            .max_pages(2),
+        |page, _ctx| async move { Ok(page) },
+    );
+    view()
+        .child(text(move || {
+            let pages = feed.pages();
+            let pages: Vec<_> = pages.iter().map(ToString::to_string).collect();
+            format!("pages {}", pages.join(" "))
+        }))
+        .child(text("next").on_press(move || feed.fetch_next_page()))
+        .child(text("previous").on_press(move || feed.fetch_previous_page()))
+        .child(text("refetch").on_press(move || feed.refetch()))
+}
+
+#[test]
+fn a_dropped_page_comes_back_after_a_refetch() {
+    let mut app = start(Root::of::<DroppedPagesRoot>());
+    app.wait_for("text:pages 1").unwrap();
+    app.press("text:next").unwrap();
+    app.wait_for("text:pages 1 2").unwrap();
+    app.press("text:next").unwrap();
+    app.wait_for("text:pages 2 3").unwrap();
+    app.press("text:refetch").unwrap();
+    app.run_for(Duration::from_secs(1)).unwrap();
+    app.press("text:previous").unwrap();
+    app.wait_for("text:pages 1 2").unwrap();
 }
 
 #[test]
@@ -232,6 +341,24 @@ fn a_fresh_headline_is_reused_without_a_request() {
     app.press("text:empty").unwrap();
     app.press("text:Reload").unwrap();
     run_until(&mut app, "a new download", || network.requests().len() == 2);
+}
+
+#[test]
+fn a_no_cache_headline_is_downloaded_in_full_each_time() {
+    let (mut app, network) =
+        start_with_requests(Root::of::<HeadlineRoot>(), headline_routes("no-cache"));
+    app.wait_for("text:Big news").unwrap();
+    app.press("text:Reload").unwrap();
+    run_until(&mut app, "the second download", || {
+        network.requests().len() == 2
+    });
+    let second = network.requests().remove(1);
+    assert!(
+        !second
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("if-none-match"))
+    );
 }
 
 #[test]
@@ -594,11 +721,11 @@ fn resilient_profile_retries_then_succeeds() {
 #[component]
 pub fn AddAndPatchTodoRoot() -> impl IntoElement {
     let client = query_client();
-    let todos = use_query::<Vec<docs_rust::guide_invalidation::Todo>, String, _, _>(
+    let todos = use_query::<Vec<docs_rust::todo_api::Todo>, String, _, _>(
         "todos",
         move |_ctx| async move {
             Ok(client
-                .data::<Vec<docs_rust::guide_invalidation::Todo>, String>("todos")
+                .data::<Vec<docs_rust::todo_api::Todo>, String>("todos")
                 .unwrap_or_default())
         },
     );
@@ -618,7 +745,10 @@ pub fn AddAndPatchTodoRoot() -> impl IntoElement {
 fn add_and_patch_todo_mounts_and_adds() {
     let routes = vec![(
         "POST https://api.example.com/todos".to_owned(),
-        StubRoute::Response(json_response(200, r#"{"id":"1","title":"Write docs"}"#)),
+        StubRoute::Response(json_response(
+            200,
+            r#"{"id":"1","title":"Write docs","done":false}"#,
+        )),
     )];
     let mut app = start_with_network(Root::of::<AddAndPatchTodoRoot>(), routes);
     app.wait_for("text:Add").unwrap();

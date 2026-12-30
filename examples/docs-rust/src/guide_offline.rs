@@ -1,5 +1,5 @@
 use nsh_core::prelude::*;
-use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
+use nsh_query::{NetworkMode, QueryOptions, online_manager, use_query_with};
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
@@ -32,8 +32,5 @@ pub fn OfflineBanner() -> impl IntoElement {
             online_manager().set_online(false);
             notes.refetch();
         }))
-        .child(text("Go online").on_press(|| {
-            online_manager().set_online(true);
-            query_client().resume_paused_mutations();
-        }))
+        .child(text("Go online").on_press(|| online_manager().set_online(true)))
 }

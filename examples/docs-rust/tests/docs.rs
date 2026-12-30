@@ -59,11 +59,21 @@ fn todo_app_adds_toggles_renames_and_deletes() {
     app.type_text("id:title-1", "Read the guide").unwrap();
     app.press("text:Save").unwrap();
     app.wait_for("text:Read the guide").unwrap();
-    app.wait_for("id:delete-2").unwrap();
-    app.press("id:delete-2").unwrap();
+    app.press("id:delete-1").unwrap();
     app.wait_for("text:Todos: 1").unwrap();
-    assert!(!app.shows("Write examples"));
-    assert!(app.shows("Read the guide"));
+    assert!(!app.shows("Read the guide"));
+    assert!(app.shows("Write examples"));
+}
+
+#[test]
+fn todo_app_puts_back_an_open_todo_it_cannot_delete() {
+    let mut app = start(Root::of::<docs_rust::todo_app::TodoApp>());
+    app.wait_for("text:Todos: 1").unwrap();
+    app.press("id:delete-1").unwrap();
+    app.wait_for("text:Finish Read the docs before you delete it")
+        .unwrap();
+    app.wait_for("text:Todos: 1").unwrap();
+    assert!(app.shows("Read the docs"));
 }
 
 #[test]

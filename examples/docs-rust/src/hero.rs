@@ -5,7 +5,7 @@ use nsh_query::{QueryOptions, use_query_with};
 pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
     use_query_with(
         "todos",
-        QueryOptions::default().stale_time(Duration::from_secs(30)),
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
         |_ctx| async { Ok(vec!["Buy milk".to_owned()]) },
     )
 }

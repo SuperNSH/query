@@ -1,6 +1,7 @@
 pub mod cache;
 pub mod cached_app;
 pub mod feed_actions;
+pub mod filtered_feed;
 pub mod guide_dependent;
 pub mod guide_diagnostics;
 pub mod guide_error_boundary;
