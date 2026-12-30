@@ -9,7 +9,7 @@ use crate::mutation::MutationState;
 use crate::options::{QueryContext, QueryOptions};
 use crate::query::{Query, use_query_with};
 
-/// Runs a list of queries that share one fetcher and returns them in the same order.
+/// Runs a list of queries that share one fetcher and returns them in the same order. The list cannot change after the call.
 pub fn use_queries<T, E, K, F, Fut>(queries: Vec<(K, QueryOptions)>, fetcher: F) -> Vec<Query<T, E>>
 where
     K: Into<QueryKey>,
@@ -28,7 +28,7 @@ where
         .collect()
 }
 
-/// Runs a list of queries and turns all results into one value, such as a total.
+/// Runs a list of queries and turns all results into one value, such as a total. The list cannot change after the call.
 pub fn use_queries_combined<T, E, K, F, Fut, R>(
     queries: Vec<(K, QueryOptions)>,
     fetcher: F,

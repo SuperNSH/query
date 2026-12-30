@@ -31,7 +31,7 @@ type NextParam<P, T> = Rc<dyn Fn(&T) -> Option<P>>;
 
 static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 
-/// Settings for a list that loads page by page.
+/// Settings for a list that loads page by page. Client defaults do not apply here. Unused pages stay in memory for 5 minutes, and you cannot change this.
 pub struct InfiniteQueryOptions<P: 'static, T: 'static> {
     meta: Option<JsonValue>,
     initial: P,
