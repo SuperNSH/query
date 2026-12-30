@@ -1049,12 +1049,12 @@ impl<P: Clone + 'static, T: 'static, E: 'static> InfiniteQuery<P, T, E> {
             .or_else(|| self.entry.resource.with_untracked(|r| r.error().cloned()))
     }
 
-    /// Loads the next page. Does nothing when there is none.
+    /// Loads the next page. Does nothing when there is none, or while the next page or a reload is running. It cancels a running load of the previous page.
     pub fn fetch_next_page(&self) {
         self.entry.fetch_next();
     }
 
-    /// Loads the previous page. Does nothing when there is none.
+    /// Loads the previous page. Does nothing when there is none, or while the previous page is loading. It cancels any other running load of this list.
     pub fn fetch_previous_page(&self) {
         self.entry.fetch_previous();
     }

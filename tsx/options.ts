@@ -8,7 +8,7 @@ import type {
 } from "./vendor/query-core/index.js";
 import type { DefinedInitialDataOptions, UndefinedInitialDataOptions, UseInfiniteQueryOptions, UseMutationOptions, UseQueryOptions } from "./types";
 
-/** Returns the query options you pass in and keeps their types. Use it to share one key and fetcher between hooks and client methods. */
+/** Returns the query options you pass in and keeps their types. Use it to share one key and `queryFn` between hooks and client methods. */
 export function queryOptions<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(
   options: DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey>,
 ): DefinedInitialDataOptions<TQueryFnData, TError, TData, TQueryKey> & QueryKeyWithDataTag<TQueryKey, TQueryFnData, TError>;
