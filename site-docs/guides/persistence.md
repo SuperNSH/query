@@ -107,7 +107,7 @@ Pass `NetworkMode::Online`, `NetworkMode::OfflineFirst`, or `NetworkMode::Always
 :::
 
 > [!WARNING]
-> On Linux, NSH `0.11.1` does not report the network status, so the app always counts as online. Requests then fail instead of waiting.
+> On Linux, NSH `0.12.0` does not report the network status, so the app always counts as online. Requests then fail instead of waiting.
 
 :::tsx
 If your Linux app can detect the network another way, pass that result to `onlineManager.setOnline(...)` instead of `network().online`.
@@ -209,7 +209,7 @@ Turn on the `persist` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-nsh-core = "0.11.1"
+nsh-core = "0.12.0"
 nsh-query = { version = "0.5", features = ["persist"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

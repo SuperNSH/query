@@ -6,7 +6,7 @@ kind: quick-start
 
 ## Install
 
-You need NSH `0.11.1` or later.
+You need NSH `0.12.0` or later.
 
 :::tsx
 Create a project with `nsh init my-app --template ts` if you do not have one. Then add the package from the project directory:
@@ -25,19 +25,19 @@ You need Rust `1.97` or later. Create a project with `cargo new my-app`. Then ed
 
 ```toml
 [dependencies]
-nsh-core = "0.11.1"
+nsh-core = "0.12.0"
 nsh-query = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.11.1", default-features = false, features = ["net"] }
+nsh-platform-linux = { version = "0.12.0", default-features = false, features = ["net"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.11.1", default-features = false }
+nsh-platform-macos = { version = "0.12.0", default-features = false }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.11.1", default-features = false, features = ["net"] }
+nsh-platform-windows = { version = "0.12.0", default-features = false, features = ["net"] }
 ```
 
 The `nsh-platform` crates open a window on each desktop system. The `net` feature lets `fetch` reach the network on Linux and Windows.

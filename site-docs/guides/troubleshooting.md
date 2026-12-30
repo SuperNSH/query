@@ -82,7 +82,7 @@ Find your symptom below.
 
 - **Symptom:** Requests still start while the device is offline.
 - **Cause:** The library starts as online and does not watch the network by itself.
-- **Fix:** Pass NSH's network status to the online manager at your app root. On Linux, NSH `0.11.1` does not report the network status, so this has no effect there. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- **Fix:** Pass NSH's network status to the online manager at your app root. On Linux, NSH `0.12.0` does not report the network status, so this has no effect there. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 :::rust
 ## Saved data

@@ -1256,7 +1256,7 @@ Other types in this section:
 
 ### `onlineManager`
 
-Holds whether the device is online. Queries pause while it says offline. nsh-query does not watch the network by itself, so pass each change to `setOnline`. On Linux, NSH 0.11.1 does not report the network status, so `network().online` is always `true` there.
+Holds whether the device is online. Queries pause while it says offline. nsh-query does not watch the network by itself, so pass each change to `setOnline`. On Linux, NSH 0.12.0 does not report the network status, so `network().online` is always `true` there.
 
 **Signature:** `const onlineManager: OnlineManager`
 

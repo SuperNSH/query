@@ -22,7 +22,7 @@ In `Cargo.toml`, add the `http-cache` feature and the crates that the next sampl
 bytes = "1"
 gpui-query-http = "0.1"
 http = "1"
-nsh-core = "0.11.1"
+nsh-core = "0.12.0"
 nsh-query = { version = "0.5", features = ["http-cache"] }
 send_wrapper = { version = "0.6", features = ["futures"] }
 ```

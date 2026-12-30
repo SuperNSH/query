@@ -18,7 +18,7 @@ There are two versions:
 
 ## Install
 
-Needs NSH 0.11.1 or later.
+Needs NSH 0.12.0 or later.
 
 For Rust apps:
 
@@ -153,7 +153,7 @@ mount(() => (
 | `usePrefetchQuery`, `usePrefetchInfiniteQuery` | `use_prefetch_query`, `use_prefetch_infinite_query` | The same names |
 | Data for a debug panel (from `gpui-query`) | `diagnostics()`, `use_diagnostics()` | `useQueryDiagnostics()` |
 
-Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.11.1 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
+Focus means the app is visible, as in TanStack: `active` and `inactive` count as focused and `background` does not. Online is `true` until the app says otherwise. NSH 0.12.0 has a network status API, but this crate does not read it yet, so call `setOnline` or `set_online` yourself.
 
 ## Platforms
 
@@ -171,7 +171,7 @@ Both versions follow NSH's rule that only the bindings that read a changed value
 
 ## Where it differs from TanStack
 
-**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.11.1 has no Suspense boundary. See the [Overview](https://supernsh.dev/query/latest/docs/overview/) and [Troubleshooting](https://supernsh.dev/query/latest/docs/guides/troubleshooting/) (in `site-docs/`) for the rest.
+**TypeScript:** an `nsh-query` query is TanStack's own code, so its behavior is TanStack's. Results read as properties, and a binding on `query.data` reruns only when `data` changes. The Suspense hooks throw `ERR_NSH_QUERY_NO_SUSPENSE`, because NSH 0.12.0 has no Suspense boundary. See the [Overview](https://supernsh.dev/query/latest/docs/overview/) and [Troubleshooting](https://supernsh.dev/query/latest/docs/guides/troubleshooting/) (in `site-docs/`) for the rest.
 
 **Rust:** these are deliberate:
 
