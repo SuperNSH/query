@@ -21,6 +21,10 @@ async fn fetch_todos() -> Result<Vec<String>, String> {
     Ok(vec!["Buy milk".to_owned(), "Call Ada".to_owned()])
 }
 
+async fn fetch_todo(id: String) -> Result<String, String> {
+    Ok(format!("Todo {id}"))
+}
+
 async fn fetch_page(page: u32) -> Result<TodoPage, String> {
     Ok(TodoPage {
         items: vec![format!("Todo {page}")],
@@ -52,12 +56,12 @@ fn fresh_todos() -> Query<Vec<String>, String> {
 // #endregion use-query-with
 
 // #region use-queries
-fn two_lists() -> Vec<Query<Vec<String>, String>> {
-    let keys = vec![
-        ("list-a", QueryOptions::new()),
-        ("list-b", QueryOptions::new()),
+fn todos_by_id() -> Vec<Query<String, String>> {
+    let queries = vec![
+        (["todo", "1"], QueryOptions::new()),
+        (["todo", "2"], QueryOptions::new()),
     ];
-    use_queries(keys, |_ctx| fetch_todos())
+    use_queries(queries, |ctx| fetch_todo(ctx.key.parts()[1].to_string()))
 }
 // #endregion use-queries
 
@@ -144,7 +148,7 @@ fn restore_cache() -> bool {
 #[component]
 pub fn Examples() -> impl IntoElement {
     let fresh = fresh_todos();
-    let lists = two_lists();
+    let by_id = todos_by_id();
     let saved = saved_todos();
     let report = signal(String::from("report none"));
     view()
@@ -156,11 +160,8 @@ pub fn Examples() -> impl IntoElement {
             format!("fresh {}", fresh.data().unwrap_or_default().len())
         }))
         .child(text(move || {
-            let loaded: usize = lists
-                .iter()
-                .map(|list| list.data().unwrap_or_default().len())
-                .sum();
-            format!("lists {loaded}")
+            let titles: Vec<String> = by_id.iter().filter_map(|todo| todo.data()).collect();
+            format!("by id {}", titles.join(", "))
         }))
         .child(text(move || {
             format!("saved {}", saved.data().unwrap_or_default().len())
@@ -185,7 +186,7 @@ fn the_reference_examples_run() {
     let mut app = Headless::start(config).unwrap();
     app.wait_for("text:2 todos").unwrap();
     app.wait_for("text:fresh 2").unwrap();
-    app.wait_for("text:lists 4").unwrap();
+    app.wait_for("text:by id Todo 1, Todo 2").unwrap();
     app.wait_for("text:saved 2").unwrap();
     app.press("text:1 loaded").unwrap();
     app.wait_for("text:2 loaded").unwrap();

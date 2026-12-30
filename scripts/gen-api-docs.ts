@@ -1014,7 +1014,7 @@ function renderRustApi(allowlist: ApiAllowlist): string {
     "",
     "Import every item with its own heading from `nsh_query`. Some signatures also use [types from other crates](#types-from-other-crates). For TSX, see the [TSX API](/query/latest/docs/api/tsx/).",
     "",
-    "The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.",
+    "The examples leave out imports. In them, `fetch_todos`, `fetch_todo`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.",
     "",
     "A hook is *mounted* while the component that called it is on screen.",
     "",
