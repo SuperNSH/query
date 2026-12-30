@@ -8,9 +8,11 @@ Import every item on this page from `nsh-query`. For Rust, see the [Rust API](/q
 
 The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions.
 
-Every hook takes options, or a function that returns options. Use a function when an option reads a signal or a prop, so the hook follows its changes.
+The guides use the names `createQuery`, `createQueries`, `createInfiniteQuery`, and `createMutation`. They are the same functions as the `use` names here.
 
-A `?` after a name means you can leave it out. In option tables, `Query` is the cached query, and `TError` is `Error` unless you change it.
+Every hook takes options, or a function that returns options. Use a function when an option reads a signal or a prop, so the hook follows its changes. Signatures call such a function `Accessor`. That type comes from `nsh`.
+
+A `?` after a name means you can leave it out. In option tables, `Query` is the cached query, and `TError` and `DefaultError` are `Error` unless you change them.
 
 ## Find what you need
 
@@ -81,8 +83,8 @@ Options for `useQuery` and `queryOptions`.
 | `refetchOnReconnect?` | `boolean \| "always" \| ((query: Query) => boolean \| "always")` | `true`, or `false` when `networkMode` is `"always"` | Loads stale data again when the device comes back online. `"always"` also loads fresh data again. |
 | `networkMode?` | `"online" \| "always" \| "offlineFirst"` | `"online"`, which waits for a connection. With `persister`, `"offlineFirst"` | What to do while the device is offline. |
 | `select?` | `(data: TQueryFnData) => TData` | the full data | Picks or changes the part of the data that your component gets. The cache keeps the full data. |
-| `placeholderData?` | `TQueryFnData \| ((previousData: TQueryFnData \| undefined, previousQuery: Query \| undefined) => TQueryFnData \| undefined)` | none | Data to show while the first load runs. It is not cached. |
-| `initialData?` | `TData \| (() => TData \| undefined)` | none | Data to put in the cache before the first load. |
+| `placeholderData?` | `TQueryFnData \| ((previousData: TQueryFnData \| undefined, previousQuery: Query \| undefined) => TQueryFnData \| undefined)` | none | Data to show while the first load runs. It is not cached. Pass the full data, not the part that `select` picks. |
+| `initialData?` | `TQueryFnData \| (() => TQueryFnData \| undefined)` | none | Data to put in the cache before the first load. Pass the full data, not the part that `select` picks. |
 | `initialDataUpdatedAt?` | `number \| (() => number \| undefined)` | the current time | When `initialData` was loaded, in Unix milliseconds. |
 | `throwOnError?` | `boolean \| ((error: TError, query: Query) => boolean)` | `false` | Throws a load error to your nearest `ErrorBoundary`. |
 | `structuralSharing?` | `boolean \| ((oldData: unknown \| undefined, newData: unknown) => unknown)` | `true` | Keeps the parts of the old data that did not change, so fewer views update. |
@@ -111,7 +113,7 @@ What `useQuery` returns.
 | `isLoading` | `boolean` | `true` while the first load runs. |
 | `isRefetching` | `boolean` | `true` while a reload runs and there is already data or an error. |
 | `isPaused` | `boolean` | `true` while a request waits for a connection. |
-| `isStale` | `boolean` | `true` when the data is missing or out of date. |
+| `isStale` | `boolean` | `true` when the data is missing or out of date. It is `false` while the query is disabled. |
 | `isPlaceholderData` | `boolean` | `true` while `data` is a placeholder. |
 | `isLoadingError` | `boolean` | `true` when the first load failed. |
 | `isRefetchError` | `boolean` | `true` when a reload failed and older data is still there. |
@@ -274,14 +276,18 @@ Options for `useInfiniteQuery` and `infiniteQueryOptions`.
 
 **Signature:** `type UseInfiniteQueryOptions<TQueryFnData = unknown, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown> = InfiniteQueryObserverOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>`
 
-It also takes every option of [`UseQueryOptions`](#usequeryoptions), with the same defaults.
+It also takes every other option of [`UseQueryOptions`](#usequeryoptions), with the same defaults. Here `TQueryFnData` is one page, and `InfiniteData` holds all loaded pages.
 
 | Name | Type | Default | Summary |
 |---|---|---|---|
+| `queryFn` | `QueryFunction<TQueryFnData, TQueryKey, TPageParam> \| typeof skipToken` | required, unless your default options set it | Your function that loads one page. Read which page from `pageParam` in its argument. |
 | `initialPageParam` | `TPageParam` | required | The value that your function gets as `pageParam` for the first page. |
 | `getNextPageParam` | `(lastPage: TQueryFnData, allPages: Array<TQueryFnData>, lastPageParam: TPageParam, allPageParams: Array<TPageParam>) => TPageParam \| undefined \| null` | required | Returns the `pageParam` of the next page. Return `undefined` or `null` when there are no more pages. |
 | `getPreviousPageParam?` | `(firstPage: TQueryFnData, allPages: Array<TQueryFnData>, firstPageParam: TPageParam, allPageParams: Array<TPageParam>) => TPageParam \| undefined \| null` | none, so there is no previous page | Returns the `pageParam` of the page before the first one. You need it only for lists that also load backwards. |
 | `maxPages?` | `number` | no limit | Keeps at most this many pages. Loading one more drops a page from the other end. |
+| `select?` | `(data: InfiniteData<TQueryFnData, TPageParam>) => TData` | all loaded pages | Picks or changes the part of the data that your component gets. It receives all loaded pages. |
+| `placeholderData?` | `InfiniteData<TQueryFnData, TPageParam> \| ((previousData: InfiniteData<TQueryFnData, TPageParam> \| undefined, previousQuery: Query \| undefined) => InfiniteData<TQueryFnData, TPageParam> \| undefined)` | none | Pages to show while the first load runs. They are not cached. Pass all pages, not the part that `select` picks. |
+| `initialData?` | `InfiniteData<TQueryFnData, TPageParam> \| (() => InfiniteData<TQueryFnData, TPageParam> \| undefined)` | none | Pages to put in the cache before the first load. Pass all pages, not the part that `select` picks. |
 
 ### `InfiniteQueryObserverResult`
 
@@ -419,7 +425,7 @@ Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/r
 
 ### `MutationFunctionContext`
 
-The second argument of `mutationFn`, and the last one of every callback.
+The second argument of `mutationFn`, and the last one of every mutation callback.
 
 **Signature:** `type MutationFunctionContext`
 
@@ -566,11 +572,11 @@ export async function renameTodo(client: QueryClient, id: number, title: string)
 | `query` | `query<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = never>(options: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>): Promise<TData>` | Returns cached data, or loads it when it is missing or stale. It rejects with your error and does not retry by default. |
 | `infiniteQuery` | `infiniteQuery<TQueryFnData, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: InfiniteQueryExecuteOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<Array<TData> extends Array<InfiniteData<TQueryFnData>> ? InfiniteData<TQueryFnData, TPageParam>: TData>` | The same as `query`, for an infinite query. |
 | `fetchQuery` | `fetchQuery<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = never>(options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<TData>` | The older name of `query`. TanStack marks it as deprecated. |
-| `prefetchQuery` | `prefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<void>` | Loads data into the cache and ignores errors. Deprecated: call `query` instead. |
-| `ensureQueryData` | `ensureQueryData<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: EnsureQueryDataOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<TData>` | Returns cached data even when it is stale. Deprecated: call `query` with `staleTime: "static"` instead. |
+| `prefetchQuery` | `prefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<void>` | Loads data into the cache and ignores errors. It does not retry by default. Deprecated: call `query` instead. |
+| `ensureQueryData` | `ensureQueryData<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: EnsureQueryDataOptions<TQueryFnData, TError, TData, TQueryKey>): Promise<TData>` | Returns cached data even when it is stale. It does not retry by default. Deprecated: call `query` with `staleTime: "static"` instead. |
 | `fetchInfiniteQuery` | `fetchInfiniteQuery<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: FetchInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<InfiniteData<TData, TPageParam>>` | The older name of `infiniteQuery`. TanStack marks it as deprecated. |
-| `prefetchInfiniteQuery` | `prefetchInfiniteQuery<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: FetchInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<void>` | Loads pages into the cache and ignores errors. Deprecated: call `infiniteQuery` instead. |
-| `ensureInfiniteQueryData` | `ensureInfiniteQueryData<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: EnsureInfiniteQueryDataOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<InfiniteData<TData, TPageParam>>` | Returns cached pages even when they are stale. Deprecated: call `infiniteQuery` with `staleTime: "static"` instead. |
+| `prefetchInfiniteQuery` | `prefetchInfiniteQuery<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: FetchInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<void>` | Loads pages into the cache and ignores errors. It does not retry by default. Deprecated: call `infiniteQuery` instead. |
+| `ensureInfiniteQueryData` | `ensureInfiniteQueryData<TQueryFnData, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: EnsureInfiniteQueryDataOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>): Promise<InfiniteData<TData, TPageParam>>` | Returns cached pages even when they are stale. It does not retry by default. Deprecated: call `infiniteQuery` with `staleTime: "static"` instead. |
 
 **Set defaults**
 
@@ -608,7 +614,7 @@ Picks queries for methods such as `invalidateQueries`. A query must match every 
 | `queryKey?` | `TQueryKey` | any key | Matches keys that start with this key. |
 | `exact?` | `boolean` | `false` | Set it to `true` to match only the exact key. |
 | `type?` | `"all" \| "active" \| "inactive"` | `"all"` | `"active"` matches queries that a mounted hook uses. `"inactive"` matches the others. |
-| `stale?` | `boolean` | both | Matches only stale (`true`) or only fresh (`false`) queries. |
+| `stale?` | `boolean` | both | Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data or you invalidated it. |
 | `fetchStatus?` | `"fetching" \| "paused" \| "idle"` | any | Matches `"fetching"`, `"paused"`, or `"idle"` queries. |
 | `predicate?` | `(query: Query) => boolean` | none | Your own check. Return `true` to match. |
 
@@ -703,12 +709,24 @@ Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/r
 
 ### `QueryCache`
 
-The list of cached queries. Pass `onSuccess`, `onError`, or `onSettled` to its constructor to react to every query.
+The list of cached queries. Pass callbacks to its constructor to react to every query, for example to show a message on any error.
 
 **Signatures:**
 
 - `class QueryCache extends Subscribable<QueryCacheListener>`
 - `new QueryCache(config?: QueryCacheConfig)`
+
+**Example**
+
+<!-- sample: examples/tsx-app/tests/api_examples.tsx#cache-callbacks -->
+```tsx
+export function createClient(showMessage: (text: string) => void): QueryClient {
+  return new QueryClient({
+    queryCache: new QueryCache({ onError: (error) => showMessage(error.message) }),
+    mutationCache: new MutationCache({ onError: (error) => showMessage(error.message) }),
+  });
+}
+```
 
 | Method | Signature | Summary |
 |---|---|---|
@@ -720,9 +738,23 @@ The list of cached queries. Pass `onSuccess`, `onError`, or `onSettled` to its c
 
 Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryCache).
 
+### `QueryCacheConfig`
+
+Callbacks for every query. Pass them to `new QueryCache()`.
+
+**Signature:** `interface QueryCacheConfig`
+
+| Name | Type | Default | Summary |
+|---|---|---|---|
+| `onSuccess?` | `(data: unknown, query: Query) => void` | none | Runs after a query loads. |
+| `onError?` | `(error: DefaultError, query: Query) => void` | none | Runs after a query fails, once all retries are used. |
+| `onSettled?` | `(data: unknown \| undefined, error: DefaultError \| null, query: Query) => void` | none | Runs after a query loads or fails. `error` is `null` after a success. |
+
+Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryCache).
+
 ### `MutationCache`
 
-The list of tracked mutations. Pass `onMutate`, `onSuccess`, `onError`, or `onSettled` to its constructor to react to every mutation.
+The list of tracked mutations. Pass callbacks to its constructor to react to every mutation.
 
 **Signatures:**
 
@@ -739,11 +771,26 @@ The list of tracked mutations. Pass `onMutate`, `onSuccess`, `onError`, or `onSe
 
 Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/classes/MutationCache).
 
+### `MutationCacheConfig`
+
+Callbacks for every mutation. Pass them to `new MutationCache()`. Each one runs before the same callback of the mutation itself.
+
+**Signature:** `interface MutationCacheConfig`
+
+| Name | Type | Default | Summary |
+|---|---|---|---|
+| `onMutate?` | `(variables: unknown, mutation: Mutation<unknown, unknown, unknown>, context: MutationFunctionContext) => Promise<unknown> \| unknown` | none | Runs when a mutation starts, before `mutationFn`. |
+| `onSuccess?` | `(data: unknown, variables: unknown, onMutateResult: unknown, mutation: Mutation<unknown, unknown, unknown>, context: MutationFunctionContext) => Promise<unknown> \| unknown` | none | Runs after a mutation succeeds. |
+| `onError?` | `(error: DefaultError, variables: unknown, onMutateResult: unknown, mutation: Mutation<unknown, unknown, unknown>, context: MutationFunctionContext) => Promise<unknown> \| unknown` | none | Runs after a mutation fails, once all retries are used. |
+| `onSettled?` | `(data: unknown \| undefined, error: DefaultError \| null, variables: unknown, onMutateResult: unknown, mutation: Mutation<unknown, unknown, unknown>, context: MutationFunctionContext) => Promise<unknown> \| unknown` | none | Runs after a mutation succeeds or fails. `error` is `null` after a success. |
+
+Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/reference/classes/MutationCache).
+
 ## Load data early
 
 ### `usePrefetchQuery`
 
-Loads a query into the cache before a screen needs it. It returns nothing and never throws the fetch error.
+Loads a query into the cache before a screen needs it. It returns nothing, never throws the fetch error, and does not retry by default.
 
 **Signature:** `function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, TData = TQueryFnData, TQueryKey extends QueryKey = QueryKey>(options: Accessor<UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>> | UseQueryOptions<TQueryFnData, TError, TData, TQueryKey>, queryClient?: QueryClient | Accessor<QueryClient | undefined>): void`
 
@@ -751,7 +798,7 @@ Loads a query into the cache before a screen needs it. It returns nothing and ne
 
 ### `usePrefetchInfiniteQuery`
 
-Loads the first page of an infinite query into the cache before a screen needs it.
+Loads the first page of an infinite query into the cache before a screen needs it. It does not retry by default.
 
 **Signature:** `function usePrefetchInfiniteQuery<TQueryFnData = unknown, TError = DefaultError, TData = InfiniteData<TQueryFnData>, TQueryKey extends QueryKey = QueryKey, TPageParam = unknown>(options: Accessor<UseInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>> | UseInfiniteQueryOptions<TQueryFnData, TError, TData, TQueryKey, TPageParam>, queryClient?: QueryClient | Accessor<QueryClient | undefined>): void`
 
@@ -846,7 +893,7 @@ One query in the debug report.
 | `status` | `string` | `"pending"`, `"error"`, or `"success"`. |
 | `fetchStatus` | `string` | `"fetching"`, `"paused"`, or `"idle"`. |
 | `observers` | `number` | How many mounted hooks use this query. |
-| `stale` | `boolean` | `true` when the data is out of date. |
+| `stale` | `boolean` | `true` when the data is missing or out of date. Without a mounted hook, only `invalidateQueries` makes data out of date. |
 | `dataUpdatedAt` | `number` | When the data last changed, in Unix milliseconds. It is `0` before the first load. |
 | `failureCount` | `number` | How many attempts of the latest load failed. |
 
@@ -885,7 +932,7 @@ export function explain(error: unknown): string {
 
 | Key | Value | When it happens |
 |---|---|---|
-| `noClient` | `"ERR_NSH_QUERY_NO_CLIENT"` | A hook found no `QueryClient`. Wrap your app in `QueryClientProvider`, or pass a client to the hook. |
+| `noClient` | `"ERR_NSH_QUERY_NO_CLIENT"` | A hook found no `QueryClient`. Wrap your app in `QueryClientProvider`. |
 | `noSuspense` | `"ERR_NSH_QUERY_NO_SUSPENSE"` | You set `suspense: true` or called a suspense hook. Native Shell has no Suspense, so read `isPending` instead. |
 | `combineValue` | `"ERR_NSH_QUERY_COMBINE_VALUE"` | The `combine` function of `useQueries` returned a single value or `null`. Return an object or an array. |
 
@@ -1077,7 +1124,7 @@ Loads a snapshot made by `dehydrate` into the cache before its children read it.
 
 **Signature:** `function HydrationBoundary(props: HydrationBoundaryProps): JSX.Element`
 
-**Throws:** `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+**Throws:** `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when there is no `QueryClientProvider` above.
 
 ### `HydrationBoundaryProps`
 

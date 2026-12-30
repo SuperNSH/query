@@ -79,11 +79,11 @@
             "default": "the full data"
           },
           "placeholderData": {
-            "summary": "Data to show while the first load runs. It is not cached.",
+            "summary": "Data to show while the first load runs. It is not cached. Pass the full data, not the part that `select` picks.",
             "default": "none"
           },
           "initialData": {
-            "summary": "Data to put in the cache before the first load.",
+            "summary": "Data to put in the cache before the first load. Pass the full data, not the part that `select` picks.",
             "default": "none"
           },
           "initialDataUpdatedAt": {
@@ -121,14 +121,16 @@
         },
         "types": {
           "queryFn": "QueryFunction<TQueryFnData, TQueryKey> | typeof skipToken",
-          "persister": "QueryPersister<TQueryFnData, TQueryKey>"
+          "persister": "QueryPersister<TQueryFnData, TQueryKey>",
+          "initialData": "TQueryFnData | (() => TQueryFnData | undefined)"
         }
       },
       "UseInfiniteQueryOptions": {
         "declarations": [
           "InfiniteQueryPageParamsOptions",
           "InitialPageParam",
-          "QueryOptions"
+          "QueryOptions",
+          "QueryObserverOptions"
         ],
         "hidden": [
           "_defaulted",
@@ -137,7 +139,6 @@
           "behavior",
           "queryHash",
           "queryKey",
-          "queryFn",
           "enabled",
           "staleTime",
           "gcTime",
@@ -150,9 +151,6 @@
           "refetchOnWindowFocus",
           "refetchOnReconnect",
           "networkMode",
-          "select",
-          "placeholderData",
-          "initialData",
           "initialDataUpdatedAt",
           "throwOnError",
           "structuralSharing",
@@ -163,6 +161,10 @@
           "suspense"
         ],
         "members": {
+          "queryFn": {
+            "summary": "Your function that loads one page. Read which page from `pageParam` in its argument.",
+            "default": "required, unless your default options set it"
+          },
           "initialPageParam": {
             "summary": "The value that your function gets as `pageParam` for the first page.",
             "default": "required"
@@ -178,9 +180,27 @@
           "maxPages": {
             "summary": "Keeps at most this many pages. Loading one more drops a page from the other end.",
             "default": "no limit"
+          },
+          "select": {
+            "summary": "Picks or changes the part of the data that your component gets. It receives all loaded pages.",
+            "default": "all loaded pages"
+          },
+          "placeholderData": {
+            "summary": "Pages to show while the first load runs. They are not cached. Pass all pages, not the part that `select` picks.",
+            "default": "none"
+          },
+          "initialData": {
+            "summary": "Pages to put in the cache before the first load. Pass all pages, not the part that `select` picks.",
+            "default": "none"
           }
         },
-        "note": "It also takes every option of [`UseQueryOptions`](#usequeryoptions), with the same defaults."
+        "note": "It also takes every other option of [`UseQueryOptions`](#usequeryoptions), with the same defaults. Here `TQueryFnData` is one page, and `InfiniteData` holds all loaded pages.",
+        "types": {
+          "queryFn": "QueryFunction<TQueryFnData, TQueryKey, TPageParam> | typeof skipToken",
+          "select": "(data: InfiniteData<TQueryFnData, TPageParam>) => TData",
+          "placeholderData": "InfiniteData<TQueryFnData, TPageParam> | ((previousData: InfiniteData<TQueryFnData, TPageParam> | undefined, previousQuery: Query | undefined) => InfiniteData<TQueryFnData, TPageParam> | undefined)",
+          "initialData": "InfiniteData<TQueryFnData, TPageParam> | (() => InfiniteData<TQueryFnData, TPageParam> | undefined)"
+        }
       },
       "UseMutationOptions": {
         "declarations": [
@@ -412,7 +432,7 @@
             "summary": "`true` while a request waits for a connection."
           },
           "isStale": {
-            "summary": "`true` when the data is missing or out of date."
+            "summary": "`true` when the data is missing or out of date. It is `false` while the query is disabled."
           },
           "isPlaceholderData": {
             "summary": "`true` while `data` is a placeholder."
@@ -582,7 +602,7 @@
       {
         "name": "MutationFunctionContext",
         "package": "queryCore",
-        "summary": "The second argument of `mutationFn`, and the last one of every callback.",
+        "summary": "The second argument of `mutationFn`, and the last one of every mutation callback.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/functions/useMutation",
         "declarations": [
           "MutationFunctionContext"
@@ -725,19 +745,19 @@
                 "summary": "The older name of `query`. TanStack marks it as deprecated."
               },
               "prefetchQuery": {
-                "summary": "Loads data into the cache and ignores errors. Deprecated: call `query` instead."
+                "summary": "Loads data into the cache and ignores errors. It does not retry by default. Deprecated: call `query` instead."
               },
               "ensureQueryData": {
-                "summary": "Returns cached data even when it is stale. Deprecated: call `query` with `staleTime: \"static\"` instead."
+                "summary": "Returns cached data even when it is stale. It does not retry by default. Deprecated: call `query` with `staleTime: \"static\"` instead."
               },
               "fetchInfiniteQuery": {
                 "summary": "The older name of `infiniteQuery`. TanStack marks it as deprecated."
               },
               "prefetchInfiniteQuery": {
-                "summary": "Loads pages into the cache and ignores errors. Deprecated: call `infiniteQuery` instead."
+                "summary": "Loads pages into the cache and ignores errors. It does not retry by default. Deprecated: call `infiniteQuery` instead."
               },
               "ensureInfiniteQueryData": {
-                "summary": "Returns cached pages even when they are stale. Deprecated: call `infiniteQuery` with `staleTime: \"static\"` instead."
+                "summary": "Returns cached pages even when they are stale. It does not retry by default. Deprecated: call `infiniteQuery` with `staleTime: \"static\"` instead."
               }
             }
           },
@@ -814,7 +834,7 @@
             "default": "`\"all\"`"
           },
           "stale": {
-            "summary": "Matches only stale (`true`) or only fresh (`false`) queries.",
+            "summary": "Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data or you invalidated it.",
             "default": "both"
           },
           "fetchStatus": {
@@ -976,7 +996,7 @@
       {
         "name": "QueryCache",
         "package": "queryCore",
-        "summary": "The list of cached queries. Pass `onSuccess`, `onError`, or `onSettled` to its constructor to react to every query.",
+        "summary": "The list of cached queries. Pass callbacks to its constructor to react to every query, for example to show a message on any error.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryCache",
         "declarations": [
           "QueryCache",
@@ -1020,9 +1040,32 @@
         }
       },
       {
+        "name": "QueryCacheConfig",
+        "package": "queryCore",
+        "summary": "Callbacks for every query. Pass them to `new QueryCache()`.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryCache",
+        "declarations": [
+          "QueryCacheConfig"
+        ],
+        "members": {
+          "onSuccess": {
+            "summary": "Runs after a query loads.",
+            "default": "none"
+          },
+          "onError": {
+            "summary": "Runs after a query fails, once all retries are used.",
+            "default": "none"
+          },
+          "onSettled": {
+            "summary": "Runs after a query loads or fails. `error` is `null` after a success.",
+            "default": "none"
+          }
+        }
+      },
+      {
         "name": "MutationCache",
         "package": "queryCore",
-        "summary": "The list of tracked mutations. Pass `onMutate`, `onSuccess`, `onError`, or `onSettled` to its constructor to react to every mutation.",
+        "summary": "The list of tracked mutations. Pass callbacks to its constructor to react to every mutation.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/MutationCache",
         "declarations": [
           "MutationCache",
@@ -1063,6 +1106,33 @@
         ],
         "substitute": {
           "TListener": "(event: MutationCacheNotifyEvent) => void"
+        }
+      },
+      {
+        "name": "MutationCacheConfig",
+        "package": "queryCore",
+        "summary": "Callbacks for every mutation. Pass them to `new MutationCache()`. Each one runs before the same callback of the mutation itself.",
+        "url": "https://tanstack.com/query/latest/docs/framework/react/reference/classes/MutationCache",
+        "declarations": [
+          "MutationCacheConfig"
+        ],
+        "members": {
+          "onMutate": {
+            "summary": "Runs when a mutation starts, before `mutationFn`.",
+            "default": "none"
+          },
+          "onSuccess": {
+            "summary": "Runs after a mutation succeeds.",
+            "default": "none"
+          },
+          "onError": {
+            "summary": "Runs after a mutation fails, once all retries are used.",
+            "default": "none"
+          },
+          "onSettled": {
+            "summary": "Runs after a mutation succeeds or fails. `error` is `null` after a success.",
+            "default": "none"
+          }
         }
       },
       {
@@ -1892,6 +1962,68 @@
           }
         ],
         "errors": "`fetch` returns `HttpError::Backend` when your HTTP client fails. It returns `NotModifiedWithoutCachedBody` when the server answers `304` but nothing is cached. It returns `Poisoned` when another thread panicked while it used the cache."
+      }
+    ],
+    "foreign": [
+      {
+        "name": "JsonValue",
+        "path": "nsh_core::JsonValue",
+        "summary": "Any JSON value. It is `serde_json::Value` under another name."
+      },
+      {
+        "name": "Memo",
+        "path": "nsh_core::prelude::Memo",
+        "summary": "A value that your view follows. Read it with `get()`."
+      },
+      {
+        "name": "StorageFull",
+        "path": "nsh_core::storage::StorageFull",
+        "summary": "The error when a save fails because the device storage is full."
+      },
+      {
+        "name": "Value",
+        "path": "serde_json::Value",
+        "summary": "Any JSON value."
+      },
+      {
+        "name": "Serialize",
+        "path": "serde::Serialize",
+        "summary": "Lets your type be turned into JSON. Add it with `derive`."
+      },
+      {
+        "name": "DeserializeOwned",
+        "path": "serde::de::DeserializeOwned",
+        "summary": "Lets your type be read from JSON. Derive `serde::Deserialize` to get it."
+      },
+      {
+        "name": "Bytes",
+        "path": "bytes::Bytes",
+        "summary": "The body of an HTTP response."
+      },
+      {
+        "name": "Conditionals",
+        "path": "gpui_query_http::Conditionals",
+        "summary": "The `etag` and date to send, so the server can answer that nothing changed."
+      },
+      {
+        "name": "BackendResponse",
+        "path": "gpui_query_http::BackendResponse",
+        "summary": "The status, headers, and body that your `HttpBackend` returns."
+      },
+      {
+        "name": "CacheMeta",
+        "path": "gpui_query_http::CacheMeta",
+        "summary": "What `HttpCache` remembers about a response, such as its `etag`."
+      },
+      {
+        "name": "HttpError",
+        "path": "gpui_query_http::HttpError",
+        "summary": "Why `HttpCache::fetch` failed."
+      },
+      {
+        "name": "MaybeSend",
+        "path": "gpui_query_http::MaybeSend",
+        "summary": "The same as `Send`, except on the web, where it asks for nothing."
       }
     ]
   }

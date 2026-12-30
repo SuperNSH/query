@@ -1,8 +1,10 @@
 import { type JSX, Text, View } from "nsh";
 import {
   type InfiniteData,
+  MutationCache,
   NshQueryError,
   PersistQueryClientProvider,
+  QueryCache,
   QueryClient,
   QueryClientProvider,
   createStoragePersister,
@@ -116,6 +118,15 @@ export async function renameTodo(client: QueryClient, id: number, title: string)
   await client.invalidateQueries({ queryKey: ["todos"] });
 }
 // #endregion query-client
+
+// #region cache-callbacks
+export function createClient(showMessage: (text: string) => void): QueryClient {
+  return new QueryClient({
+    queryCache: new QueryCache({ onError: (error) => showMessage(error.message) }),
+    mutationCache: new MutationCache({ onError: (error) => showMessage(error.message) }),
+  });
+}
+// #endregion cache-callbacks
 
 // #region persist
 const persister = createStoragePersister({ key: "app-cache" });

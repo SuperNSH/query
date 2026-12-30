@@ -51,13 +51,19 @@ interface RustItem {
   methods?: Array<{ signature: string; summary: string }>;
 }
 
+interface ForeignType {
+  name: string;
+  path: string;
+  summary: string;
+}
+
 interface ApiAllowlist {
   tsx: {
     adapterTypes: Record<string, MemberSource>;
     items: TsxItem[];
     more: Array<{ topic: string; url: string }>;
   };
-  rust: { crates: Record<string, string>; items: RustItem[] };
+  rust: { crates: Record<string, string>; items: RustItem[]; foreign: ForeignType[] };
 }
 
 interface Section {
@@ -111,7 +117,7 @@ const TSX_SECTIONS: Section[] = [
     title: "Read and change the cache",
     names: [
       "QueryClient", "QueryFilters", "InvalidateQueryFilters", "MutationFilters", "RefetchOptions", "CancelOptions", "SetDataOptions",
-      "QueryState", "QueryCache", "MutationCache",
+      "QueryState", "QueryCache", "QueryCacheConfig", "MutationCache", "MutationCacheConfig",
     ],
   },
   { title: "Load data early", names: ["usePrefetchQuery", "usePrefetchInfiniteQuery"] },
@@ -149,6 +155,7 @@ const TSX_EXAMPLE_FOR: Record<string, string> = {
   useMutation: "use-mutation",
   QueryClientProvider: "query-client-provider",
   QueryClient: "query-client",
+  QueryCache: "cache-callbacks",
   createStoragePersister: "persist",
   errorCodes: "error-codes",
 };
@@ -1005,7 +1012,7 @@ function renderRustApi(allowlist: ApiAllowlist): string {
     "kind: api",
     "---",
     "",
-    "Import every item on this page from `nsh_query`. For TSX, see the [TSX API](/query/latest/docs/api/tsx/).",
+    "Import every item with its own heading from `nsh_query`. Some signatures also use [types from other crates](#types-from-other-crates). For TSX, see the [TSX API](/query/latest/docs/api/tsx/).",
     "",
     "The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions.",
     "",
@@ -1024,8 +1031,13 @@ function renderRustApi(allowlist: ApiAllowlist): string {
       lines.push(...renderRustEntry(entry, `\`${name}\`${twin ? " function" : ""}`));
     }
   }
+  const body = lines.join("\n");
+  for (const type of allowlist.rust.foreign) {
+    if (!new RegExp(`(?<!\\w)${escapeRegExp(type.name)}(?!\\w)`).test(body)) errors.push(`scripts/api-allowlist.json: rust.foreign lists "${type.name}", which the page does not use`);
+  }
   const more = Object.keys(allowlist.rust.crates).map((crate) => `[${crate}](https://docs.rs/${crate}/${allowlist.rust.crates[crate]})`);
-  lines.push("## Types from other crates", "", `Some types on this page come from the crates ${more.join(" and ")}. nsh-query exports only the ones listed here.`, "");
+  lines.push("## Types from other crates", "", `Some types on this page come from the crates ${more.join(" and ")}. nsh-query exports only the ones with a heading above.`, "", "Signatures also use the types below. Import them from the path shown. All other types come from the Rust standard library.", "");
+  lines.push(...table(["Name", "Import", "Summary"], allowlist.rust.foreign.map((type) => [`\`${type.name}\``, `\`${type.path}\``, type.summary])));
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
@@ -1358,9 +1370,11 @@ function renderTsxApi(allowlist: ApiAllowlist): string {
     "",
     "The examples leave out imports. In them, `fetchTodos`, `fetchTodo`, `fetchPage`, and `saveTodo` are your own async functions.",
     "",
-    "Every hook takes options, or a function that returns options. Use a function when an option reads a signal or a prop, so the hook follows its changes.",
+    "The guides use the names `createQuery`, `createQueries`, `createInfiniteQuery`, and `createMutation`. They are the same functions as the `use` names here.",
     "",
-    "A `?` after a name means you can leave it out. In option tables, `Query` is the cached query, and `TError` is `Error` unless you change it.",
+    "Every hook takes options, or a function that returns options. Use a function when an option reads a signal or a prop, so the hook follows its changes. Signatures call such a function `Accessor`. That type comes from `nsh`.",
+    "",
+    "A `?` after a name means you can leave it out. In option tables, `Query` is the cached query, and `TError` and `DefaultError` are `Error` unless you change them.",
     "",
     ...indexTable(TSX_SECTIONS),
   ];

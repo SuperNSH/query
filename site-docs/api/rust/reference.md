@@ -4,7 +4,7 @@ summary: Every hook, method, option, and type that Rust apps use from the nsh_qu
 kind: api
 ---
 
-Import every item on this page from `nsh_query`. For TSX, see the [TSX API](/query/latest/docs/api/tsx/).
+Import every item with its own heading from `nsh_query`. Some signatures also use [types from other crates](#types-from-other-crates). For TSX, see the [TSX API](/query/latest/docs/api/tsx/).
 
 The examples leave out imports. In them, `fetch_todos`, `fetch_page`, and `save_todo` are your own async functions.
 
@@ -178,7 +178,7 @@ What the `use_query` hooks return. Call its methods inside your view, so the vie
 | `is_fetching` | `fn is_fetching(&self) -> bool` | Returns `true` while a request runs, also in the background. |
 | `is_refetching` | `fn is_refetching(&self) -> bool` | Returns `true` while a reload runs and older data or an error is still there. |
 | `is_paused` | `fn is_paused(&self) -> bool` | Returns `true` while a request waits for a connection. |
-| `is_stale` | `fn is_stale(&self) -> bool` | Returns `true` when the data is missing or out of date. It is `false` while the query is disabled. |
+| `is_stale` | `fn is_stale(&self) -> bool` | Returns `true` when the data is missing or out of date. It is `false` while the query is disabled. It does not change by itself when the stale time passes. |
 | `is_placeholder_data` | `fn is_placeholder_data(&self) -> bool` | Returns `true` while the view shows a placeholder or the data of the last key. |
 | `is_enabled` | `fn is_enabled(&self) -> bool` | Returns `true` when the query is allowed to load by itself. |
 | `is_loading_error` | `fn is_loading_error(&self) -> bool` | Returns `true` when a load failed and there is no data. |
@@ -520,7 +520,7 @@ Settings for a list that loads page by page.
 | `network_mode` | `fn network_mode(self, mode: NetworkMode) -> Self` | `NetworkMode::Online`, which waits for a connection | Sets what the query does while the device is offline. |
 | `meta` | `fn meta(self, meta: JsonValue) -> Self` | none | Adds a JSON value that your fetcher can read from `QueryContext::meta`. |
 | `get_previous` | `fn get_previous(self, f: impl Fn(&T) -> Option<P> + 'static) -> Self` | none | Gets the parameter of the page before the first one. Needed only for lists that also load backwards. |
-| `max_pages` | `fn max_pages(self, max: usize) -> Self` | no limit | Keeps at most this many pages. Loading one more drops a page from the other end. |
+| `max_pages` | `fn max_pages(self, max: usize) -> Self` | no limit | Keeps at most this many pages. Loading one more drops a page from the other end. To load a dropped page again, call `InfiniteQuery::refetch` first and wait until it is done. |
 | `unbounded_pages` | `fn unbounded_pages(self) -> Self` | no limit | Removes the page limit. |
 | `retry` | `fn retry(self, policy: RetryPolicy) -> Self` | 3 retries, waiting 1, 2, then 4 seconds | Sets how often a failed page load is tried again. |
 
@@ -795,16 +795,16 @@ Reads and changes the cache of the whole app. Get it from `query_client`.
 
 | Method | Signature | Summary |
 |---|---|---|
-| `fetch_query` | `async fn fetch_query<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data, or loads it first when it is missing or stale. |
+| `fetch_query` | `async fn fetch_query<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data, or loads it first when it is missing or stale. A failed load is tried again 3 times by default. Prefer `query`, unless you want these retries. |
 | `fetch_query_with_policy` | `async fn fetch_query_with_policy<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<Fetched<T>, E>> + 'static` | The same as `fetch_query` with a fetcher that returns `Fetched`, so the server can say how long data stays fresh. |
-| `query` | `async fn query<T, E, F, Fut>(&self, key: impl Into<QueryKey>, config: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data, or loads it once when it is missing or stale. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one. |
+| `query` | `async fn query<T, E, F, Fut>(&self, key: impl Into<QueryKey>, config: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data, or loads it once when it is missing or stale. Prefer it over `fetch_query` to get an error at once. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one. |
 | `query_selected` | `async fn query_selected<T, E, U, F, Fut>(&self, key: impl Into<QueryKey>, config: impl Into<QueryConfig<T, E>>, fetcher: F, select: impl Fn(&T) -> U) -> Result<U, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | The same as `query`, but returns only the part of the data you select. |
-| `ensure_query_data` | `async fn ensure_query_data<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data even when it is stale, or loads it when it is missing. |
-| `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) where T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: std::future::Future<Output = Result<T, E>> + 'static` | Starts loading a query in the background when its data is missing or stale. It returns at once. |
-| `fetch_infinite_query` | `async fn fetch_infinite_query<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) -> Result<Vec<Arc<T>>, FetchQueryError<E>> where P: Clone + 'static, T: 'static, E: Clone + 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Loads all cached pages again, or the first page when there are none, and returns them. |
+| `ensure_query_data` | `async fn ensure_query_data<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: impl Into<QueryConfig<T, E>>, fetcher: F) -> Result<T, FetchQueryError<E>> where T: Clone + 'static, E: Clone + 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns cached data even when it is stale, or loads it when it is missing. A failed load is tried again 3 times by default. |
+| `prefetch` | `fn prefetch<T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) where T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: std::future::Future<Output = Result<T, E>> + 'static` | Starts loading a query in the background when its data is missing or stale. It returns at once. A failed load is tried again 3 times by default. |
+| `fetch_infinite_query` | `async fn fetch_infinite_query<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) -> Result<Vec<Arc<T>>, FetchQueryError<E>> where P: Clone + 'static, T: 'static, E: Clone + 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Loads all cached pages again, or the first page when there are none, and returns them. A failed page load is tried again 3 times by default. |
 | `infinite_query` | `async fn infinite_query<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) -> Result<Vec<Arc<T>>, FetchQueryError<E>> where P: Clone + 'static, T: 'static, E: Clone + 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | The same as `fetch_infinite_query`. |
-| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) -> Result<Vec<Arc<T>>, FetchQueryError<E>> where P: Clone + 'static, T: 'static, E: Clone + 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns the cached pages, or loads the first page when there are none. |
-| `prefetch_infinite_query` | `fn prefetch_infinite_query<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) where P: Clone + 'static, T: 'static, E: 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Starts loading the first page in the background when no page is cached. It returns at once. |
+| `ensure_infinite_query_data` | `async fn ensure_infinite_query_data<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) -> Result<Vec<Arc<T>>, FetchQueryError<E>> where P: Clone + 'static, T: 'static, E: Clone + 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Returns the cached pages, or loads the first page when there are none. A failed load is tried again 3 times by default. |
+| `prefetch_infinite_query` | `fn prefetch_infinite_query<P, T, E, F, Fut>(&self, key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) where P: Clone + 'static, T: 'static, E: 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static` | Starts loading the first page in the background when no page is cached. It returns at once. A failed load is tried again 3 times by default. |
 
 **Errors** (`fetch_query`, `fetch_query_with_policy`, `query`, `query_selected`, `ensure_query_data`, `fetch_infinite_query`, `infinite_query`): `FetchQueryError::Failed` with your error when the load fails, and `FetchQueryError::Cancelled` when it is cancelled.
 
@@ -935,13 +935,13 @@ Returns the key as a JSON array string, for example for a log line.
 
 ### `use_prefetch_query`
 
-Starts loading a query before a screen needs it. It returns nothing and does not report errors.
+Starts loading a query before a screen needs it. It returns nothing and does not report errors. A failed load is tried again 3 times by default.
 
 **Signature:** `pub fn use_prefetch_query<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F) where T: 'static, E: 'static, F: Fn(QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static`
 
 ### `use_prefetch_infinite_query`
 
-Starts loading the first page of an infinite query before a screen needs it.
+Starts loading the first page of an infinite query before a screen needs it. A failed load is tried again 3 times by default.
 
 **Signature:** `pub fn use_prefetch_infinite_query<P, T, E, F, Fut>(key: impl Into<QueryKey>, options: InfiniteQueryOptions<P, T>, fetch_page: F) where P: Clone + 'static, T: 'static, E: 'static, F: Fn(P, QueryContext) -> Fut + 'static, Fut: Future<Output = Result<T, E>> + 'static`
 
@@ -1439,4 +1439,21 @@ Full details: [docs.rs](https://docs.rs/gpui-query-http/0.1.0/gpui_query_http/ba
 
 ## Types from other crates
 
-Some types on this page come from the crates [gpui-query](https://docs.rs/gpui-query/0.3.1) and [gpui-query-http](https://docs.rs/gpui-query-http/0.1.0). nsh-query exports only the ones listed here.
+Some types on this page come from the crates [gpui-query](https://docs.rs/gpui-query/0.3.1) and [gpui-query-http](https://docs.rs/gpui-query-http/0.1.0). nsh-query exports only the ones with a heading above.
+
+Signatures also use the types below. Import them from the path shown. All other types come from the Rust standard library.
+
+| Name | Import | Summary |
+|---|---|---|
+| `JsonValue` | `nsh_core::JsonValue` | Any JSON value. It is `serde_json::Value` under another name. |
+| `Memo` | `nsh_core::prelude::Memo` | A value that your view follows. Read it with `get()`. |
+| `StorageFull` | `nsh_core::storage::StorageFull` | The error when a save fails because the device storage is full. |
+| `Value` | `serde_json::Value` | Any JSON value. |
+| `Serialize` | `serde::Serialize` | Lets your type be turned into JSON. Add it with `derive`. |
+| `DeserializeOwned` | `serde::de::DeserializeOwned` | Lets your type be read from JSON. Derive `serde::Deserialize` to get it. |
+| `Bytes` | `bytes::Bytes` | The body of an HTTP response. |
+| `Conditionals` | `gpui_query_http::Conditionals` | The `etag` and date to send, so the server can answer that nothing changed. |
+| `BackendResponse` | `gpui_query_http::BackendResponse` | The status, headers, and body that your `HttpBackend` returns. |
+| `CacheMeta` | `gpui_query_http::CacheMeta` | What `HttpCache` remembers about a response, such as its `etag`. |
+| `HttpError` | `gpui_query_http::HttpError` | Why `HttpCache::fetch` failed. |
+| `MaybeSend` | `gpui_query_http::MaybeSend` | The same as `Send`, except on the web, where it asks for nothing. |
