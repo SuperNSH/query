@@ -17,7 +17,7 @@
     "examples/docs-rust/src/todos_fetch.rs": "6a3787cb8bf5ad62eec00f50fd30ad9fb6a32185529ee2032abc178c910de8b4"
   },
   "site-docs/guides/fetching-data.md": {
-    "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
+    "src/query.rs": "f177c93fca8f139b4864b534e45b696ba023416628173cdcb5402b475c676eed",
     "src/client.rs": "94721ed0e2fee6fd160ddad6ade54bf79e3dba9bb55e651856ac3f53fb343b1d",
     "src/status.rs": "fb7183daf29a467578f002918c7252922b0be29e8e7b68156304067bf19bedcb",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385",
@@ -26,21 +26,21 @@
   },
   "site-docs/guides/errors.md": {
     "src/options.rs": "1b20218f69715dc607fdb7b8884c3e1a9686360603eafc7cd7aed1d7ca1e5e6b",
-    "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
+    "src/query.rs": "f177c93fca8f139b4864b534e45b696ba023416628173cdcb5402b475c676eed",
     "tsx/QueryErrorResetBoundary.ts": "0f1c8f565263298eda34e4041274bdc0b8e1e67ffdd8dff09ea79aa06d87e3d2",
     "tsx/errors.ts": "d97b15852a85c5ca1c05eb643cdaa1019c6dd8fbc811c1c64f9f819a7f3e4052",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/keep-data-fresh.md": {
     "src/options.rs": "1b20218f69715dc607fdb7b8884c3e1a9686360603eafc7cd7aed1d7ca1e5e6b",
-    "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
+    "src/query.rs": "f177c93fca8f139b4864b534e45b696ba023416628173cdcb5402b475c676eed",
     "src/managers.rs": "b8e63a2c47466ad1cd97f0b8375b9daf9a10017bb68f1fe1a0f4cb9c5c016190",
     "tsx/focus.ts": "dce38b12b6e5c27c633fd185a2aaaa3012cd00232deca2442f204a70444cecd6",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/related-data.md": {
     "src/hooks.rs": "5feb484781a543a1d6c5a4166615887a2f05e4a7dbbf6b76b7bdc8e720e08f99",
-    "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
+    "src/query.rs": "f177c93fca8f139b4864b534e45b696ba023416628173cdcb5402b475c676eed",
     "tsx/useQueries.ts": "f2512ba939dde4db1b879dfdda2e500a19f089047edbf08d3fe4891a25e53b8d",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
@@ -60,7 +60,7 @@
   },
   "site-docs/guides/http-caching.md": {
     "src/lib.rs": "082dd574cfa657589974983b012168cbcc87e85a627a6827136a533fc706e222",
-    "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
+    "src/query.rs": "f177c93fca8f139b4864b534e45b696ba023416628173cdcb5402b475c676eed",
     "Cargo.toml": "35d774cf72b7ec595e31e966ce33c5a48f87c289732df34b2aa20a7e17d8ed5c"
   },
   "site-docs/guides/troubleshooting.md": {

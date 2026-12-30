@@ -968,7 +968,7 @@ impl QueryClient {
         settled_result(entry)
     }
 
-    /// Returns cached data, or loads it once when it is missing or stale. Prefer it over `fetch_query` to get an error at once. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one.
+    /// Returns cached data, or loads it once when it is missing or stale. Prefer it over `fetch_query` to get an error at once. It does not retry, unless the config you pass sets `retry_if` or a `retry` policy that is not the default one. Default options that set `retry` do not count.
     ///
     /// # Errors
     ///

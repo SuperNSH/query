@@ -209,6 +209,7 @@ Turn on the `persist` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
+nsh-core = "0.11.1"
 nsh-query = { version = "0.5", features = ["persist"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

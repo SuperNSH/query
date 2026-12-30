@@ -830,7 +830,7 @@
             "default": "`false`"
           },
           "type": {
-            "summary": "`\"active\"` matches queries that a mounted hook uses. `\"inactive\"` matches the others.",
+            "summary": "`\"active\"` matches queries that a mounted hook uses, unless `enabled` is `false` in every such hook. `\"inactive\"` matches the others.",
             "default": "`\"all\"`"
           },
           "stale": {

@@ -621,7 +621,7 @@ Picks queries for methods such as `invalidateQueries`. A query must match every 
 |---|---|---|---|
 | `queryKey?` | `TQueryKey` | any key | Matches keys that start with this key. |
 | `exact?` | `boolean` | `false` | Set it to `true` to match only the exact key. |
-| `type?` | `"all" \| "active" \| "inactive"` | `"all"` | `"active"` matches queries that a mounted hook uses. `"inactive"` matches the others. |
+| `type?` | `"all" \| "active" \| "inactive"` | `"all"` | `"active"` matches queries that a mounted hook uses, unless `enabled` is `false` in every such hook. `"inactive"` matches the others. |
 | `stale?` | `boolean` | both | Matches only stale (`true`) or only fresh (`false`) queries. A query that no mounted hook uses is stale only when it has no data, you invalidated it, or its last load failed. |
 | `fetchStatus?` | `"fetching" \| "paused" \| "idle"` | any | Matches `"fetching"`, `"paused"`, or `"idle"` queries. |
 | `predicate?` | `(query: Query) => boolean` | none | Your own check. Return `true` to match. |
