@@ -15,7 +15,7 @@ export interface HydrationBoundaryProps {
 /**
  * Loads a snapshot made by `dehydrate` into the cache before its children read it. It loads again when `state` changes.
  *
- * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
+ * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when there is no `QueryClientProvider` above.
  */
 export function HydrationBoundary(props: HydrationBoundaryProps): JSX.Element {
   const client = resolveQueryClient();

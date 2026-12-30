@@ -12,7 +12,7 @@ export class NshQueryError extends Error {
 
 /** Every value that `code` on a `NshQueryError` can have. */
 export const errorCodes = {
-  /** A hook found no `QueryClient`. Wrap your app in `QueryClientProvider`, or pass a client to the hook. */
+  /** A hook found no `QueryClient`. Wrap your app in `QueryClientProvider`. */
   noClient: "ERR_NSH_QUERY_NO_CLIENT",
   /** You set `suspense: true` or called a suspense hook. Native Shell has no Suspense, so read `isPending` instead. */
   noSuspense: "ERR_NSH_QUERY_NO_SUSPENSE",

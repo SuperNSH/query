@@ -4,7 +4,7 @@ import { resolveQueryClient } from "./QueryClientProvider";
 import type { UseInfiniteQueryOptions, UseQueryOptions } from "./types";
 
 /**
- * Loads a query into the cache before a screen needs it. It returns nothing and never throws the fetch error.
+ * Loads a query into the cache before a screen needs it. It returns nothing, never throws the fetch error, and does not retry by default.
  *
  * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
  */
@@ -21,7 +21,7 @@ export function usePrefetchQuery<TQueryFnData = unknown, TError = DefaultError, 
 }
 
 /**
- * Loads the first page of an infinite query into the cache before a screen needs it.
+ * Loads the first page of an infinite query into the cache before a screen needs it. It does not retry by default.
  *
  * @throws `NshQueryError` with code `ERR_NSH_QUERY_NO_CLIENT` when you pass no client and there is no `QueryClientProvider` above.
  */

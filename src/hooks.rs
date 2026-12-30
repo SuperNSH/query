@@ -63,7 +63,7 @@ where
     use_query_with(key, options, fetcher).select(select)
 }
 
-/// Starts loading a query before a screen needs it. It returns nothing and does not report errors.
+/// Starts loading a query before a screen needs it. It returns nothing and does not report errors. A failed load is tried again 3 times by default.
 pub fn use_prefetch_query<T, E, F, Fut>(key: impl Into<QueryKey>, options: QueryOptions, fetcher: F)
 where
     T: 'static,
@@ -74,7 +74,7 @@ where
     query_client().prefetch(key, options, fetcher);
 }
 
-/// Starts loading the first page of an infinite query before a screen needs it.
+/// Starts loading the first page of an infinite query before a screen needs it. A failed load is tried again 3 times by default.
 pub fn use_prefetch_infinite_query<P, T, E, F, Fut>(
     key: impl Into<QueryKey>,
     options: crate::infinite::InfiniteQueryOptions<P, T>,

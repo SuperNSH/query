@@ -609,7 +609,7 @@ impl QueryClient {
         }
     }
 
-    /// Starts loading a query in the background when its data is missing or stale. It returns at once.
+    /// Starts loading a query in the background when its data is missing or stale. It returns at once. A failed load is tried again 3 times by default.
     pub fn prefetch<T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,

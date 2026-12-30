@@ -906,7 +906,7 @@ pub enum FetchQueryError<E> {
 }
 
 impl QueryClient {
-    /// Returns cached data, or loads it first when it is missing or stale.
+    /// Returns cached data, or loads it first when it is missing or stale. A failed load is tried again 3 times by default. Prefer `query`, unless you want these retries.
     ///
     /// # Errors
     ///
@@ -968,7 +968,7 @@ impl QueryClient {
         settled_result(entry)
     }
 
-    /// Returns cached data, or loads it once when it is missing or stale. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one.
+    /// Returns cached data, or loads it once when it is missing or stale. Prefer it over `fetch_query` to get an error at once. It does not retry, unless you set `retry_if` or a `retry` policy that is not the default one.
     ///
     /// # Errors
     ///
@@ -1014,7 +1014,7 @@ impl QueryClient {
         Ok(select(&data))
     }
 
-    /// Returns cached data even when it is stale, or loads it when it is missing.
+    /// Returns cached data even when it is stale, or loads it when it is missing. A failed load is tried again 3 times by default.
     ///
     /// # Errors
     ///
@@ -1301,7 +1301,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
         self.placeholder_active()
     }
 
-    /// Returns `true` when the data is missing or out of date. It is `false` while the query is disabled.
+    /// Returns `true` when the data is missing or out of date. It is `false` while the query is disabled. It does not change by itself when the stale time passes.
     pub fn is_stale(&self) -> bool {
         if !self.is_enabled() {
             return false;

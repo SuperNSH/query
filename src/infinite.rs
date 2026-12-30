@@ -113,7 +113,7 @@ impl<P, T> InfiniteQueryOptions<P, T> {
         self
     }
 
-    /// Keeps at most this many pages. Loading one more drops a page from the other end. Default: no limit.
+    /// Keeps at most this many pages. Loading one more drops a page from the other end. To load a dropped page again, call `InfiniteQuery::refetch` first and wait until it is done. Default: no limit.
     pub fn max_pages(mut self, max: usize) -> Self {
         self.max_pages = Some(max);
         self
@@ -1120,7 +1120,7 @@ where
 }
 
 impl QueryClient {
-    /// Starts loading the first page in the background when no page is cached. It returns at once.
+    /// Starts loading the first page in the background when no page is cached. It returns at once. A failed load is tried again 3 times by default.
     pub fn prefetch_infinite_query<P, T, E, F, Fut>(
         &self,
         key: impl Into<QueryKey>,
@@ -1143,7 +1143,7 @@ impl QueryClient {
         }
     }
 
-    /// Returns the cached pages, or loads the first page when there are none.
+    /// Returns the cached pages, or loads the first page when there are none. A failed load is tried again 3 times by default.
     ///
     /// # Errors
     ///
@@ -1194,7 +1194,7 @@ impl QueryClient {
         self.fetch_infinite_query(key, options, fetch_page).await
     }
 
-    /// Loads all cached pages again, or the first page when there are none, and returns them.
+    /// Loads all cached pages again, or the first page when there are none, and returns them. A failed page load is tried again 3 times by default.
     ///
     /// # Errors
     ///
