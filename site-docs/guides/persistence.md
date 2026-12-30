@@ -257,7 +257,7 @@ pub fn use_saved_todos() -> Query<Vec<String>, String> {
 }
 ```
 
-Keep `gc_time` at least as long as `max_age`. Otherwise, data that no screen uses leaves memory early, and the next save does not include it.
+Data that no screen uses leaves memory after `gc_time`. The next save still includes it, until the data is older than `max_age`.
 
 You decide when to load and save. Do both in your root component, for example in `src/cached_app.rs`:
 
