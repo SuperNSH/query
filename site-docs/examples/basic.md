@@ -442,6 +442,8 @@ All four changes use the same helper. It does the same steps each time:
 
 If the list has not loaded yet, step 2 changes nothing.
 
+The copy holds the whole list. So if two changes overlap and one fails, the list can be wrong until it loads again.
+
 The text in the input is cleared only after the todo is saved. If the change fails, the user can fix the title and try again.
 
 :::tsx

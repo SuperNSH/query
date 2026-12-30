@@ -231,7 +231,7 @@ What your fetcher receives on every call.
 
 The name of a query in the cache: a list of text parts. A plain `"todos"` also works wherever a key is needed.
 
-You can also build a key with `from` or `into` from a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from(["todos", "42"])`.
+`QueryKey::from` and `into` also accept a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from(["todos", "42"])`.
 
 **Signature:** `pub struct QueryKey`
 

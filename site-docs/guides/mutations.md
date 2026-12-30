@@ -374,7 +374,7 @@ Pressing the text switches between `Open` and `Done` at once. If the request fai
 3. If the request fails, put the copy back.
 4. In both cases, load the list again to match the server.
 
-If the list has not loaded yet, steps 2 and 3 change nothing. The request is still sent. Each call has its own copy, so two quick presses do not mix.
+If the list has not loaded yet, steps 2 and 3 change nothing. The request is still sent. Each copy holds the whole list. So if two changes overlap and one fails, the list can be wrong until it loads again.
 
 :::tsx
 The value that `onMutate` returns is passed to `onError` as `onMutateResult`.

@@ -203,7 +203,7 @@ Put this sample in `src/article.tsx` or `src/article.rs`.
 <!-- sample-pair: examples/docs-tsx/src/guide_prefetch.tsx | examples/docs-rust/src/guide_prefetch.rs -->
 ```tsx
 import { Text } from "nsh";
-import { createQuery, useQueryClient } from "nsh-query";
+import { createQuery, queryOptions, useQueryClient } from "nsh-query";
 
 interface Article {
   title: string;
@@ -216,11 +216,11 @@ async function fetchArticle(id: string, signal: AbortSignal): Promise<Article> {
 }
 
 function articleOptions(id: string) {
-  return {
+  return queryOptions({
     queryKey: ["article", id],
-    queryFn: ({ signal }: { signal: AbortSignal }) => fetchArticle(id, signal),
+    queryFn: ({ signal }) => fetchArticle(id, signal),
     staleTime: 60_000,
-  };
+  });
 }
 
 export function ArticleRow(props: { id: string }) {
@@ -234,7 +234,7 @@ export function ArticleRow(props: { id: string }) {
 }
 
 export function ArticleScreen(props: { id: string }) {
-  const article = createQuery<Article>(() => articleOptions(props.id));
+  const article = createQuery(() => articleOptions(props.id));
   return <Text>{article.data?.title ?? "Loading..."}</Text>;
 }
 ```

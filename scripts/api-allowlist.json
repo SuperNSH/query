@@ -381,7 +381,7 @@
             "summary": "Which page to load. Only infinite queries set it."
           },
           "direction": {
-            "summary": "`\"forward\"` or `\"backward\"`. Only infinite queries set it."
+            "summary": "`\"forward\"` or `\"backward\"`. Only infinite queries set it. Deprecated: add the direction to `pageParam` instead."
           }
         },
         "declarations": [
@@ -453,7 +453,7 @@
             "summary": "`true` when the query is allowed to load by itself."
           },
           "isInitialLoading": {
-            "summary": "The old name of `isLoading`."
+            "summary": "The old name of `isLoading`. Deprecated: use `isLoading` instead."
           },
           "dataUpdatedAt": {
             "summary": "When the data last loaded, in Unix milliseconds. `0` before the first load."
@@ -1193,7 +1193,7 @@
       {
         "name": "isCancelledError",
         "package": "queryCore",
-        "summary": "Returns `true` when an error is a `CancelledError`.",
+        "summary": "Returns `true` when an error is a `CancelledError`. Deprecated: use `instanceof CancelledError` instead.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/guides/query-cancellation"
       },
       {
@@ -1280,7 +1280,7 @@
       {
         "name": "isServer",
         "package": "queryCore",
-        "summary": "Do not use it: it is `true` in a Native Shell app, because there is no `window`. Call `environmentManager.isServer()` instead.",
+        "summary": "Do not use it: it is `true` in a Native Shell app, because there is no `window`. Deprecated: call `environmentManager.isServer()` instead.",
         "url": "https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager"
       },
       {
@@ -1500,7 +1500,7 @@
         "kind": "struct",
         "signature": "pub struct QueryKey",
         "summary": "The name of a query in the cache: a list of text parts. A plain `\"todos\"` also works wherever a key is needed.",
-        "details": "You can also build a key with `from` or `into` from a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
+        "details": "`QueryKey::from` and `into` also accept a `&str`, a `String`, an array of `&str`, or a `Vec` of `&str` or `String`. For example: `QueryKey::from([\"todos\", \"42\"])`.",
         "url": "https://docs.rs/gpui-query/0.3.1/gpui_query/core/struct.QueryKey.html",
         "panics": "`QueryKey::new` panics when the list is empty. So do `from` and `into` with an empty array or `Vec`.",
         "methods": [

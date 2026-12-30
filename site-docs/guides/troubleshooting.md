@@ -40,7 +40,7 @@ Find your symptom below.
 
 - **Symptom:** The screen keeps showing `Loading...`.
 - **Cause:** The component returned early while the query was loading. Components run once, so the screen never changes. It can also happen if you cancel the first load. The query may also be waiting for the network, or turned off with `enabled`.
-- **Fix:** Check the state inside the returned view. After you cancel a first load, call `refetch` to start again. Check the paused state, as shown in [Fetch data](/query/latest/docs/guides/fetching-data/).
+- **Fix:** Check the state inside the returned view. After you cancel a first load, call `refetch` to start again. Check the paused state, as shown in [Fetch data](/query/latest/docs/guides/fetching-data/). If you set `enabled`, check that it becomes `true` when the request should start.
 
 :::tsx
 ### Component never updates when data arrives
@@ -84,9 +84,9 @@ Find your symptom below.
 - **Cause:** The library starts as online and does not watch the network by itself.
 - **Fix:** Pass NSH's network status to the online manager at your app root. On Linux, NSH `0.11.1` does not report the network status, so this has no effect there. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
-## Saved data and server checks
-
 :::rust
+## Saved data
+
 ### Saved data is missing after a restart
 
 - **Symptom:** Some queries load from the server again after a restart, or changes made offline are lost.
@@ -95,6 +95,8 @@ Find your symptom below.
 :::
 
 :::tsx
+## Checking where your code runs
+
 ### `isServer` is `true` in the app
 
 - **Symptom:** `isServer` from `nsh-query` is `true`, although your code runs in an app and not on a server.
@@ -164,7 +166,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query in `queries`, with its key, status, and the age of its data. The [Rust API](/query/latest/docs/api/rust/) explains each field.
+`use_diagnostics()` also lists each query in `queries`, with its key, status, and the time since its last load or write. A failed load counts too. The [Rust API](/query/latest/docs/api/rust/) explains each field.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

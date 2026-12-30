@@ -123,7 +123,7 @@ What `useQuery` returns.
 | `isFetched` | `boolean` | `true` after the first load ended, with data or with an error. |
 | `isFetchedAfterMount` | `boolean` | `true` when a load has ended since this component opened. |
 | `isEnabled` | `boolean` | `true` when the query is allowed to load by itself. |
-| `isInitialLoading` | `boolean` | The old name of `isLoading`. |
+| `isInitialLoading` | `boolean` | The old name of `isLoading`. Deprecated: use `isLoading` instead. |
 | `dataUpdatedAt` | `number` | When the data last loaded, in Unix milliseconds. `0` before the first load. |
 | `errorUpdatedAt` | `number` | When the last load failed, in Unix milliseconds. `0` when it never failed. |
 | `errorUpdateCount` | `number` | How many loads failed. |
@@ -146,7 +146,7 @@ What your `queryFn` receives.
 | `meta` | `Record<string, unknown> \| undefined` | The `meta` value from your options. |
 | `client` | `QueryClient` | The client that runs this load. |
 | `pageParam` | `TPageParam` | Which page to load. Only infinite queries set it. |
-| `direction` | `"forward" \| "backward"` | `"forward"` or `"backward"`. Only infinite queries set it. |
+| `direction` | `"forward" \| "backward"` | `"forward"` or `"backward"`. Only infinite queries set it. Deprecated: add the direction to `pageParam` instead. |
 
 Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/react/guides/query-functions).
 
@@ -993,7 +993,7 @@ The controls that `useQueryErrorResetBoundary` returns.
 
 ### `isCancelledError`
 
-Returns `true` when an error is a `CancelledError`.
+Returns `true` when an error is a `CancelledError`. Deprecated: use `instanceof CancelledError` instead.
 
 **Signature:** `function isCancelledError(value: any): value is CancelledError`
 
@@ -1295,7 +1295,7 @@ Full details: [TanStack docs](https://tanstack.com/query/latest/docs/framework/r
 
 ### `isServer`
 
-Do not use it: it is `true` in a Native Shell app, because there is no `window`. Call `environmentManager.isServer()` instead.
+Do not use it: it is `true` in a Native Shell app, because there is no `window`. Deprecated: call `environmentManager.isServer()` instead.
 
 **Signature:** `const isServer: boolean`
 
