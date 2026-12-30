@@ -8,7 +8,7 @@ Import every item with its own heading from `nsh_query`. Some signatures also us
 
 The examples leave out imports. In them, `fetch_todos`, `fetch_todo`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.
 
-A hook is *mounted* while the component that called it is on screen.
+A hook is *mounted* while the component that called it is on screen. A *fetcher* is your async function that loads the data.
 
 Call hooks, the client, and the managers only from components, event handlers, and `spawn` tasks. On another thread, they panic. A value from a hook, such as `Query`, can also panic after its component is gone.
 
@@ -555,8 +555,8 @@ What `use_infinite_query` returns. Its methods read the loaded pages and load mo
 | `status` | `fn status(&self) -> QueryStatus` | Returns the detailed `QueryStatus`. |
 | `is_pending` | `fn is_pending(&self) -> bool` | Returns `true` until the first page loads or fails. |
 | `error` | `fn error(&self) -> Option<E> where E: Clone` | Returns the error of the last failed page load, if any. |
-| `fetch_next_page` | `fn fetch_next_page(&self)` | Loads the next page. Does nothing when there is none. |
-| `fetch_previous_page` | `fn fetch_previous_page(&self)` | Loads the previous page. Does nothing when there is none. |
+| `fetch_next_page` | `fn fetch_next_page(&self)` | Loads the next page. Does nothing when there is none, or while the next page or a reload is running. It cancels a running load of the previous page. |
+| `fetch_previous_page` | `fn fetch_previous_page(&self)` | Loads the previous page. Does nothing when there is none, or while the previous page is loading. It cancels any other running load of this list. |
 | `refetch` | `fn refetch(&self)` | Loads all loaded pages again, one after the other. |
 | `reset` | `fn reset(&self)` | Drops all pages and loads the first one again. |
 
@@ -1227,7 +1227,7 @@ Returns the app-wide `OnlineManager`.
 
 ### `OnlineManager`
 
-Holds whether the device is online. Queries pause while it says offline.
+Holds whether the device is online. Queries pause while it says offline. nsh-query does not watch the network by itself, so pass each change to `set_online`. On Linux, NSH 0.11.1 does not report the network status, so `network().online()` is always `true` there.
 
 **Signature:** `pub struct OnlineManager`
 

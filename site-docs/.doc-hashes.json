@@ -34,7 +34,7 @@
   "site-docs/guides/keep-data-fresh.md": {
     "src/options.rs": "1b20218f69715dc607fdb7b8884c3e1a9686360603eafc7cd7aed1d7ca1e5e6b",
     "src/query.rs": "97c1bd85867c628f9ece80030d7ecb31d8ea702378c796762419000b517036c2",
-    "src/managers.rs": "121c95c16f3c7835beda6af6677ba406fd9834efc924b9e867567445ada61227",
+    "src/managers.rs": "b8e63a2c47466ad1cd97f0b8375b9daf9a10017bb68f1fe1a0f4cb9c5c016190",
     "tsx/focus.ts": "dce38b12b6e5c27c633fd185a2aaaa3012cd00232deca2442f204a70444cecd6",
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
@@ -45,7 +45,7 @@
     "tsx/useBaseQuery.ts": "b75c8c6e6c3e397d8f4658d4bc96917897d516b9a936ea36d072b9fc947ac385"
   },
   "site-docs/guides/lists.md": {
-    "src/infinite.rs": "ef9afdf6ec77abe904042fa4a59dc2f3317275a5adc4ad2b6c1449440b1ab706",
+    "src/infinite.rs": "84314a17c97ae4bce1daf3ec5f25021a99de07b5a2aa6c6f83bf3d8b1f1be8e5",
     "tsx/useInfiniteQuery.ts": "dc22ea574990ee792a86f2653dc27d6e55ba31895d71d17d270786a3cf49052c"
   },
   "site-docs/guides/mutations.md": {
@@ -55,7 +55,7 @@
   },
   "site-docs/guides/persistence.md": {
     "src/persist.rs": "d0270bbcb30ad704d8a43006830f41fb66dc4b7b64f1567542fade2d90711788",
-    "src/managers.rs": "121c95c16f3c7835beda6af6677ba406fd9834efc924b9e867567445ada61227",
+    "src/managers.rs": "b8e63a2c47466ad1cd97f0b8375b9daf9a10017bb68f1fe1a0f4cb9c5c016190",
     "tsx/persist.ts": "9d7649507dbd1b665e6ab62a6103f2e967153840a1a7b0e7fed78ae3c910d232"
   },
   "site-docs/guides/http-caching.md": {

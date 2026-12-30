@@ -25,6 +25,7 @@ A `?` after a name means you can leave it out. In option tables, `Query` is the 
 | [Change data](#change-data) | `useMutation` |
 | [Set up the client](#set-up-the-client) | `QueryClientProvider` |
 | [Read and change the cache](#read-and-change-the-cache) | `QueryClient` |
+| [React to every query and mutation](#querycache) | `QueryCache` |
 | [Load data early](#load-data-early) | `usePrefetchQuery` |
 | [Watch activity](#watch-activity) | `useIsFetching` |
 | [Handle errors](#handle-errors) | `errorCodes` |
@@ -189,7 +190,7 @@ Options for `useQueries`.
 
 ### `queryOptions`
 
-Returns the query options you pass in and keeps their types. Use it to share one key and fetcher between hooks and client methods.
+Returns the query options you pass in and keeps their types. Use it to share one key and `queryFn` between hooks and client methods.
 
 **Signatures:**
 
@@ -1255,7 +1256,7 @@ Other types in this section:
 
 ### `onlineManager`
 
-Holds whether the device is online. Queries pause while it says offline.
+Holds whether the device is online. Queries pause while it says offline. nsh-query does not watch the network by itself, so pass each change to `setOnline`. On Linux, NSH 0.11.1 does not report the network status, so `network().online` is always `true` there.
 
 **Signature:** `const onlineManager: OnlineManager`
 
