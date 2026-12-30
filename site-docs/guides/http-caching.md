@@ -154,6 +154,7 @@ Create one `HttpCache` for the whole app, as the sample does. If each screen mak
 ## Know the limits
 
 - Copies are kept in memory only, so they are gone after a restart. To keep data, see [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- It keeps one copy for each exact URL and never deletes old ones. Many different URLs use more memory over time.
 - `query_client().clear()` does not empty this cache. Call `empty_http_cache()` from the sample when a user signs out.
 - Do not use it in web builds. It reads the system clock in a way that panics there.
 - Its error text is short, such as `backend request failed`. Read `source()` on the error to get the status.

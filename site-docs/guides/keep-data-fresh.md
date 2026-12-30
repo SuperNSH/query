@@ -10,7 +10,7 @@ Show saved data at once, and load it again when it gets old.
 
 Two settings control a saved result:
 
-- **Stale time** says how long data counts as new. New data is reused without a request. Older data is still shown, and a new copy loads in the background.
+- **Stale time** says how long data counts as new, or **fresh**. Fresh data is reused without a request. Older data, called **stale**, is still shown, and a new copy loads in the background.
 - **Retention time** says how long data stays in memory after the last screen that uses it closes. The default is 5 minutes.
 
 Put `LiveMetrics` in `src/live_metrics.tsx` or `src/live_metrics.rs`.

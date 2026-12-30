@@ -103,7 +103,7 @@ Components run once. Check the pending and error states inside the returned view
 ## Run the app
 
 :::tsx
-Replace `App.tsx` with this file. Every query needs a `QueryClientProvider` above it:
+Replace `App.tsx` with this file. Every query needs a `QueryClientProvider` above it. It gives your queries one `QueryClient`, which holds the saved results:
 
 <!-- sample: examples/docs-tsx/quick_start_app.tsx -->
 ```tsx
@@ -128,7 +128,7 @@ nsh run
 :::
 
 :::rust
-Replace `src/main.rs` with this file. NSH creates the query client for you, so you do not need a provider:
+Replace `src/main.rs` with this file. The query client, which holds the saved results, is created for you, so you do not need a provider:
 
 <!-- sample: examples/docs-rust/src/main.rs -->
 ```rust

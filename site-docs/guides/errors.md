@@ -219,17 +219,19 @@ pub fn ProfileWithBoundary() -> impl IntoElement {
 }
 ```
 
-If the request fails, the screen shows `Failed:`, the message, and a **Try again** button. The button first clears the error in the query. It then clears the boundary, so the view is built again and the request restarts.
-
-Keep that order. If you clear only the view, the query may still hold the old error.
+If the request fails, the screen shows `Failed:`, the message, and a **Try again** button. The button calls `boundary.reset()` first. It then resets the error boundary, so the view is built again and the request restarts.
 
 :::tsx
+`boundary.reset()` keeps the old error from being thrown again while the request restarts, so call it first.
+
 `throwOnError: true` sends the query's error to the boundary. You can also pass a function that receives the error and returns `true` or `false`.
 
 Mutations accept `throwOnError` too. They do not need `boundary.reset()`. The `reset` of the error boundary builds the view again with a new mutation.
 :::
 
 :::rust
+`boundary.reset()` loads every failed query again. Call it first, or the new view may still find the old error.
+
 `throw_on_error()` sends the query's error to `catch_error`. The error type must implement `Debug`. The boundary shows that `Debug` text, so a `String` error appears in quote marks.
 
 While the query holds an error, `data()` and `error()` panic, and `catch_error` catches the panic. Do not call them outside the boundary.

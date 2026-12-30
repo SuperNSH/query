@@ -84,7 +84,7 @@ cargo add nsh-query
 
 ## Limits
 
-`nsh-query` does not support server rendering or Suspense, which is React's way to show a loading screen. It has no DevTools, a debug panel that TanStack Query offers. It does not watch the network by itself. You connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+`nsh-query` does not support server rendering or Suspense, which is React's way to show a loading screen. It has no built-in DevTools, the debug panel that TanStack Query offers. You can build a small one, as shown in [Troubleshooting](/query/latest/docs/guides/troubleshooting/). It does not watch the network by itself. You connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Next steps
 
