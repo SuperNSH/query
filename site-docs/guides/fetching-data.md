@@ -200,16 +200,16 @@ A cancelled request never changes the saved result, even if the server answers l
 > [!WARNING]
 > `fetch` does not fail on a `404` or `500` response. Check the status and report an error, or the error text is saved as if it were data.
 
+A failed query tries again three times, about seven seconds in total, before it shows the error.
+
 :::tsx
 Pass `signal` to `fetch`, and the request itself stops. This also happens when the last screen that uses the key closes.
-
-A failed query tries again three times, about seven seconds in total, before it shows the error.
 :::
 
 :::rust
-In a long fetcher, check `ctx.signal.is_cancelled()` between steps and return early. Closing a screen does not cancel its request, so the result is ready if the user comes back.
+If the function that loads your data has several steps, check `ctx.signal.is_cancelled()` between them and return early. Closing a screen does not cancel its request, so the result is ready if the user comes back.
 
-If you call `refetch()` while a request is running, the second call is ignored. Set `QueryOptions::request(RequestPolicy::LatestWins)` to cancel the first request instead.
+If you call `refetch()` while a request is running, the second call is ignored. Use `QueryOptions::new().request(RequestPolicy::LatestWins)` to cancel the first request instead.
 
 To load a different user when an ID changes, pass a `Signal<String>` and read it inside the key closure of `use_query_by`.
 :::
@@ -304,6 +304,89 @@ A key is a list of strings. Build it from `"todos"`, from `["todos", "open"]`, o
 Two queries with the same key but different data or error types do not share a result. Use the same types everywhere for one key.
 
 To match one key only, pass `QueryFilters { query_key: Some(key), exact: true, ..Default::default() }` to `invalidate_queries`.
+:::
+
+## Read only the part you need
+
+A text that shows one field should not change when another field does. Pick the field with `select`.
+
+Put this sample in `src/profile_name.tsx` or `src/profile_name.rs`.
+
+<!-- sample-pair: examples/docs-tsx/src/guide_select_fine.tsx | examples/docs-rust/src/guide_select_fine.rs -->
+```tsx
+import { Text, View } from "nsh";
+import { createQuery } from "nsh-query";
+
+interface Profile {
+  id: string;
+  name: string;
+  bio: string;
+}
+
+export function ProfileNameOnly(props: { id: string }) {
+  const name = createQuery<Profile, Error, string>(() => ({
+    queryKey: ["profile", props.id],
+    queryFn: ({ signal }) =>
+      fetch(`https://api.example.com/users/${props.id}`, { signal }).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<Profile>;
+      }),
+    select: (profile) => profile.name,
+  }));
+
+  return (
+    <View>
+      <Text>{name.data ?? "Loading..."}</Text>
+      <Text>{name.isFetching ? "Syncing..." : "Idle"}</Text>
+    </View>
+  );
+}
+```
+
+```rust
+use nsh_core::prelude::*;
+use nsh_query::use_query;
+use serde::Deserialize;
+
+#[derive(Clone, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    pub bio: String,
+}
+
+async fn fetch_profile(url: String) -> Result<Profile, String> {
+    let res = fetch(url).await?;
+    if !res.ok() {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
+}
+
+pub fn profile_name(id: String) -> impl IntoElement {
+    let url = format!("https://api.example.com/users/{id}");
+    let profile = use_query(["profile", id.as_str()], move |_ctx| {
+        fetch_profile(url.clone())
+    });
+    let name = profile.select(|profile| profile.name.clone());
+
+    view()
+        .child(text(move || {
+            name.get().unwrap_or_else(|| "Loading...".to_owned())
+        }))
+        .child(text(move || {
+            if profile.is_fetching() {
+                "Syncing..."
+            } else {
+                "Idle"
+            }
+        }))
+}
+```
+
+The screen shows the name and `Syncing...` or `Idle`. When the profile loads again with the same name, only the second line changes. The full profile stays in the cache for other screens.
+
+:::rust
+`select` returns a signal, so call `name.get()` to read it. The picked value must implement `PartialEq`. That is how the library knows if it changed.
 :::
 
 See the [TSX API](/query/latest/docs/api/tsx/) and [Rust API](/query/latest/docs/api/rust/) for every query option.

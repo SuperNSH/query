@@ -227,7 +227,7 @@ Keep that order. If you clear only the view, the query may still hold the old er
 :::tsx
 `throwOnError: true` sends the query's error to the boundary. You can also pass a function that receives the error and returns `true` or `false`.
 
-Mutations accept `throwOnError` too, but `boundary.reset()` does not clear them. Call `reset()` on the mutation.
+Mutations accept `throwOnError` too. They do not need `boundary.reset()`. The `reset` of the error boundary builds the view again with a new mutation.
 :::
 
 :::rust

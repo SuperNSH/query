@@ -28,7 +28,7 @@ cargo add nsh-core nsh-query serde_json
 cargo add serde --features derive
 ```
 
-Add the crate that opens a window on each desktop system. Your `Cargo.toml` now looks like this:
+You also need the crate that opens a window on each desktop system. Edit `Cargo.toml` by hand. Keep the `[package]` part, and make the rest match this:
 
 ```toml
 [dependencies]
@@ -169,6 +169,8 @@ fn main() -> impl std::process::Termination {
     )
 }
 ```
+
+`#[component]` turns `TodoList` into a function named `todo_list`. You pass that function to `content`. For each new file, add a `mod` line to `src/main.rs`, such as `mod todos;`.
 
 Start the app on your computer:
 

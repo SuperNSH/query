@@ -115,7 +115,17 @@ The first three types of `use_mutation_with` are the input, the result, and the 
 `reset()` clears the screen but does not stop a request that is already running.
 :::
 
-You can also pass callbacks to a single call, for example to close a form. They run only if the screen is still open and no newer call has started. Put work that must always happen in the mutation's own options.
+You can also pass callbacks to a single call, for example to close a form:
+
+:::tsx
+Use `rename.mutate("Ada", { onSuccess: () => close() })`, where `close` is your own function.
+:::
+
+:::rust
+Use `rename.mutate_with("Ada".to_owned(), MutateOptions::new().on_success(move |_, _| close()))`, where `close` is your own function.
+:::
+
+These callbacks run only if the screen is still open and no newer call has started. Put work that must always happen in the mutation's own options.
 
 ## Update your screens after a change
 
@@ -124,104 +134,7 @@ The cache still holds the old list after a change. There are two ways to fix tha
 - Add the server's answer to the saved list, so it appears at once.
 - **Invalidate** the key. This marks the list as out of date, and open screens load it again.
 
-Put `AddAndPatchTodo` in `src/add_todo.tsx` or `src/add_todo.rs`.
-
-<!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
-```tsx
-import { Text } from "nsh";
-import { createMutation, useQueryClient } from "nsh-query";
-
-interface Todo {
-  id: string;
-  title: string;
-}
-
-export function AddAndPatchTodo() {
-  const client = useQueryClient();
-
-  const add = createMutation<Todo, Error, string>(() => ({
-    mutationFn: (title) =>
-      fetch("https://api.example.com/todos", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title }),
-      }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<Todo>;
-      }),
-    onSuccess: (created) => {
-      client.setQueryData<Todo[]>(["todos"], (old) => old && [created, ...old]);
-      void client.invalidateQueries({ queryKey: ["todos"], refetchType: "active" });
-    },
-  }));
-
-  return (
-    <Text role="button" onPress={() => add.mutate("Write docs")}>
-      Add
-    </Text>
-  );
-}
-```
-
-```rust
-use nsh_core::platform::HttpRequest;
-use nsh_core::prelude::*;
-use nsh_query::{MutationOptions, query_client, use_mutation_with};
-use serde::Deserialize;
-
-#[derive(Clone, Deserialize)]
-pub struct Todo {
-    pub id: String,
-    pub title: String,
-}
-
-#[component]
-pub fn AddAndPatchTodo() -> impl IntoElement {
-    let client = query_client();
-    let add = use_mutation_with::<String, Todo, String, _, _>(
-        MutationOptions::new()
-            .on_success(move |created: &Todo, _| {
-                let created = created.clone();
-                client.update_query_data::<Vec<Todo>, String>("todos", |old| {
-                    let mut next = old?.clone();
-                    next.insert(0, created);
-                    Some(next)
-                });
-            })
-            .invalidates("todos"),
-        |title, _signal| async move {
-            let body = serde_json::json!({ "title": title }).to_string();
-            let res = fetch(
-                HttpRequest::post("https://api.example.com/todos", body)
-                    .header("content-type", "application/json"),
-            )
-            .await?;
-            if !res.ok() {
-                return Err(format!("HTTP {}", res.status()));
-            }
-            serde_json::from_slice(&res.body).map_err(|e| e.to_string())
-        },
-    );
-
-    text("Add").on_press(move || add.mutate("Write docs".to_owned()))
-}
-```
-
-**Add** sends `Write docs`. When the server answers, the new item appears first in the list, and the list loads again.
-
-If the list has not loaded yet, the sample adds nothing to it. A list with only one item would look complete when it is not.
-
-Invalidating `todos` also covers longer keys that start with `todos`. If you are not sure what to do after a change, invalidating the key is enough.
-
-:::rust
-`.invalidates("todos")` runs only when the change succeeds. To load the list again after a failure too, use `.on_settled(|_| query_client().invalidate("todos"))`.
-:::
-
-## Show the change before the server answers
-
-You can update the screen at once and undo the change if the server refuses it. This is called an **optimistic update**.
-
-First, put the two requests in `src/todo_api.tsx` or `src/todo_api.rs`:
+First, put the requests in `src/todo_api.tsx` or `src/todo_api.rs`:
 
 <!-- sample-pair: examples/docs-tsx/src/todo_api.tsx | examples/docs-rust/src/todo_api.rs -->
 ```tsx
@@ -235,6 +148,16 @@ export async function fetchTodos(signal: AbortSignal): Promise<Todo[]> {
   const res = await fetch("https://api.example.com/todos", { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json() as Promise<Todo[]>;
+}
+
+export async function sendNew(title: string): Promise<Todo> {
+  const res = await fetch("https://api.example.com/todos", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<Todo>;
 }
 
 export async function sendToggle(id: string): Promise<void> {
@@ -251,11 +174,23 @@ use serde::Deserialize;
 #[derive(Clone, Deserialize)]
 pub struct Todo {
     pub id: String,
+    pub title: String,
     pub done: bool,
 }
 
 pub async fn fetch_todos() -> Result<Vec<Todo>, String> {
     let res = fetch("https://api.example.com/todos").await?;
+    if !res.ok() {
+        return Err(format!("HTTP {}", res.status()));
+    }
+    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
+}
+
+pub async fn send_new(title: String) -> Result<Todo, String> {
+    let body = serde_json::json!({ "title": title }).to_string();
+    let request = HttpRequest::post("https://api.example.com/todos", body)
+        .header("content-type", "application/json");
+    let res = fetch(request).await?;
     if !res.ok() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -273,7 +208,79 @@ pub async fn send_toggle(id: String) -> Result<(), String> {
 }
 ```
 
-Then put this sample in `src/toggle_todo.tsx` or `src/toggle_todo.rs`:
+Then put `AddAndPatchTodo` in `src/add_todo.tsx` or `src/add_todo.rs`. It works with a list that loads `Todo` items under the key `todos`, with `fetchTodos` or `fetch_todos`:
+
+<!-- sample-pair: examples/docs-tsx/src/guide_invalidation.tsx | examples/docs-rust/src/guide_invalidation.rs -->
+```tsx
+import { Text } from "nsh";
+import { createMutation, useQueryClient } from "nsh-query";
+import { sendNew, type Todo } from "./todo_api";
+
+export function AddAndPatchTodo() {
+  const client = useQueryClient();
+
+  const add = createMutation<Todo, Error, string>(() => ({
+    mutationFn: sendNew,
+    onSuccess: (created) => {
+      client.setQueryData<Todo[]>(["todos"], (old) => old && [created, ...old]);
+      void client.invalidateQueries({ queryKey: ["todos"], refetchType: "active" });
+    },
+  }));
+
+  return (
+    <Text role="button" onPress={() => add.mutate("Write docs")}>
+      Add
+    </Text>
+  );
+}
+```
+
+```rust
+use nsh_core::prelude::*;
+use nsh_query::{MutationOptions, query_client, use_mutation_with};
+
+use crate::todo_api::{Todo, send_new};
+
+#[component]
+pub fn AddAndPatchTodo() -> impl IntoElement {
+    let client = query_client();
+    let add = use_mutation_with::<String, Todo, String, _, _>(
+        MutationOptions::new()
+            .on_success(move |created: &Todo, _| {
+                let created = created.clone();
+                client.update_query_data::<Vec<Todo>, String>("todos", |old| {
+                    let mut next = old?.clone();
+                    next.insert(0, created);
+                    Some(next)
+                });
+            })
+            .invalidates("todos"),
+        |title, _signal| send_new(title),
+    );
+
+    text("Add").on_press(move || add.mutate("Write docs".to_owned()))
+}
+```
+
+**Add** sends `Write docs`. When the server answers, the new item appears first in that list, and the list loads again.
+
+If the list has not loaded yet, the sample adds nothing to it. A list with only one item would look complete when it is not.
+
+Invalidating `todos` also covers longer keys that start with `todos`. If you are not sure what to do after a change, invalidating the key is enough.
+
+If the list in your app has another key or another item type, change both to match. The list in the quick start holds plain text, so it does not fit this sample.
+
+:::rust
+Use the same data and error types as the list. With other types, `update_query_data` changes nothing.
+
+`.invalidates("todos")` runs only when the change succeeds. To load the list again after a failure too, use `.on_settled(|_| query_client().invalidate("todos"))`.
+:::
+
+## Show the change before the server answers
+
+You can update the screen at once and undo the change if the server refuses it. This is called an **optimistic update**.
+
+This sample uses the requests from `todo_api` again. Put it in `src/toggle_todo.tsx` or `src/toggle_todo.rs`:
 
 <!-- sample-pair: examples/docs-tsx/src/guide_optimistic.tsx | examples/docs-rust/src/guide_optimistic.rs -->
 ```tsx
@@ -298,8 +305,8 @@ export function ToggleTodo(props: { id: string }) {
       );
       return { previous };
     },
-    onError: (_error, _id, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
+    onError: (_error, _id, onMutateResult) => {
+      if (onMutateResult?.previous) client.setQueryData(["todos"], onMutateResult.previous);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
   }));
@@ -370,7 +377,7 @@ Pressing the text switches between `Open` and `Done` at once. If the request fai
 If the list has not loaded yet, steps 2 and 3 change nothing. The request is still sent.
 
 :::tsx
-The value that `onMutate` returns is passed to `onError` as `context`. Each call has its own copy, so two quick presses do not mix.
+The value that `onMutate` returns is passed to `onError` as `onMutateResult`. Each call has its own copy, so two quick presses do not mix.
 :::
 
 :::rust

@@ -109,6 +109,8 @@ The items appear above a **Load more** button. The button says `Loading more...`
 The sample keeps at most five pages in memory. When page six arrives, page one is dropped. Without this option there is no limit.
 
 :::tsx
+The button also says `End` until the first page arrives, because there is no next page yet.
+
 Check `hasNextPage` and `isFetchingNextPage` before you call `fetchNextPage()`, as the sample does. A second call while a page is loading cancels the first request and starts it again.
 
 To load earlier pages as well, add `getPreviousPageParam` and call `fetchPreviousPage()`. If you set `maxPages`, you need this to bring back dropped pages.
@@ -118,6 +120,8 @@ To load earlier pages as well, add `getPreviousPageParam` and call `fetchPreviou
 You can call `fetch_next_page()` at any time. The call does nothing while a page is loading or when there are no more pages.
 
 To load earlier pages as well, add `.get_previous(...)` and call `fetch_previous_page()`. If you set `max_pages`, you need this to bring back dropped pages.
+
+After `max_pages` drops a page, call `refetch()` before `fetch_previous_page()`. Until then, the list does not know about the dropped page.
 :::
 
 ## Reload, start over, or retry a page
@@ -191,10 +195,55 @@ Infinite queries accept the same options as other queries. They are also saved t
 
 Infinite queries differ from other queries in a few ways:
 
-- The key cannot change while the screen is open. Build the list again to use a new key.
+- The key cannot change while the screen is open. The next sample shows what to do instead.
 - Unused pages stay in memory for 5 minutes, and you cannot change this time.
 - Defaults that you set on the client do not apply.
 - Pages are never saved to storage.
+
+To change the key, for example for a new topic, build the list again. Put `FilteredFeed` in `src/filtered_feed.rs`:
+
+<!-- sample: examples/docs-rust/src/filtered_feed.rs -->
+```rust
+use nsh_core::prelude::*;
+use nsh_query::{InfiniteQueryOptions, QueryKey, use_infinite_query};
+
+use crate::paged_feed::FeedPage;
+
+fn feed_for(topic: String) -> impl IntoElement {
+    let feed = use_infinite_query::<u32, FeedPage, String, _, _>(
+        QueryKey::from(["feed", topic.as_str()]),
+        InfiniteQueryOptions::new(1_u32, |page: &FeedPage| page.next_cursor),
+        move |page, _ctx| {
+            let url = format!("https://api.example.com/feed?topic={topic}&page={page}");
+            async move {
+                let res = fetch(url).await?;
+                if !res.ok() {
+                    return Err(format!("HTTP {}", res.status()));
+                }
+                serde_json::from_slice(&res.body).map_err(|err| err.to_string())
+            }
+        },
+    );
+    text(move || {
+        let pages = feed.pages();
+        let items: Vec<_> = pages.iter().flat_map(|page| page.items.clone()).collect();
+        items.join(", ")
+    })
+}
+
+#[component]
+pub fn FilteredFeed() -> impl IntoElement {
+    let topic = signal("news".to_owned());
+    view()
+        .child(text("Show sports").on_press(move || topic.set("sports".to_owned())))
+        .child(dynamic(move || {
+            let topic = topic.get();
+            untracked(|| feed_for(topic))
+        }))
+}
+```
+
+`dynamic` builds its content again when `topic` changes. Pressing **Show sports** replaces the news items with sports items. `untracked` makes sure that nothing else causes a rebuild.
 :::
 
 ## Choose between a growing list and single pages

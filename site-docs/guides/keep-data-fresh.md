@@ -8,7 +8,7 @@ Show saved data at once, and load it again when it gets old.
 
 ## Choose how long data stays fresh
 
-Two times control a saved result:
+Two settings control a saved result:
 
 - **Stale time** says how long data counts as new. New data is reused without a request. Older data is still shown, and a new copy loads in the background.
 - **Retention time** says how long data stays in memory after the last screen that uses it closes. The default is 5 minutes.
@@ -108,6 +108,8 @@ To change the default for every query, use `new QueryClient({ defaultOptions: { 
 
 Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. An **interval** adds a fourth: it repeats the request on a schedule. The interval stops while the app is in the background.
 
+The library does not watch the network by itself. Connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/). Until you do, nothing loads when the network comes back.
+
 :::tsx
 - `refetchOnWindowFocus`, `refetchOnReconnect`, and `refetchOnMount` accept `true` (only old data), `false` (off), or `"always"`.
 - `refetchInterval` accepts milliseconds, or a function that returns `false` to stop.
@@ -120,7 +122,15 @@ Old data loads again at three moments: when a screen opens, when the app returns
 - `refetch_interval_in_background(true)` keeps the interval running in the background.
 :::
 
-A query that failed with no data tries again when you open its screen. Turn off its retry on mount option to keep showing the error instead.
+A query that failed with no data tries again when you open its screen. You can keep showing the error instead:
+
+:::tsx
+Set `retryOnMount: false`.
+:::
+
+:::rust
+Call `.retry_on_mount(false)` on the options.
+:::
 
 ## Start with data you already have
 
@@ -138,7 +148,7 @@ interface Article {
   title: string;
 }
 
-export function ArticleInitialDataView(props: { id: string; seededAt: number }) {
+export function ArticleInitialDataView(props: { id: string; title: string; seededAt: number }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -146,7 +156,7 @@ export function ArticleInitialDataView(props: { id: string; seededAt: number }) 
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<Article>;
       }),
-    initialData: { id: props.id, title: "Draft title" },
+    initialData: { id: props.id, title: props.title },
     initialDataUpdatedAt: props.seededAt,
     staleTime: 60_000,
   }));
@@ -164,7 +174,7 @@ export function ArticleInitialDataView(props: { id: string; seededAt: number }) 
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryConfig, QueryKey, QueryOptions, use_query_by_config};
+use nsh_query::{QueryConfig, QueryOptions, use_query_config};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -172,28 +182,28 @@ struct Article {
     title: String,
 }
 
-pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl IntoElement {
+async fn fetch_article(url: String) -> Result<Article, String> {
+    let response = fetch(url).await?;
+    if !response.ok() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    serde_json::from_slice(&response.body).map_err(|err| err.to_string())
+}
+
+pub fn article_initial_data_view(id: String, title: String, seeded_at_ms: u64) -> impl IntoElement {
     let config = QueryConfig::<Article, String>::from(
         QueryOptions::new()
             .stale_time(Duration::from_secs(60))
             .initial_data_updated_at(seeded_at_ms),
     )
-    .initial_data(|| Article {
-        title: "Draft title".to_owned(),
+    .initial_data(move || Article {
+        title: title.clone(),
     });
 
-    let article = use_query_by_config::<Article, String, _, _, _>(
-        move || QueryKey::new(["article".to_owned(), id.get()]),
-        config,
-        |ctx| async move {
-            let url = format!("https://api.example.com/articles/{}", ctx.key.parts()[1]);
-            let response = fetch(url).await?;
-            if !response.ok() {
-                return Err(format!("HTTP {}", response.status()));
-            }
-            serde_json::from_slice(&response.body).map_err(|err| err.to_string())
-        },
-    );
+    let url = format!("https://api.example.com/articles/{id}");
+    let article = use_query_config(["article", id.as_str()], config, move |_ctx| {
+        fetch_article(url.clone())
+    });
 
     view()
         .child(text(move || {
@@ -207,9 +217,9 @@ pub fn article_initial_data_view(id: Signal<String>, seeded_at_ms: u64) -> impl 
 }
 ```
 
-The screen shows `Draft title` right away. If that data is less than 60 seconds old, it also shows `Fresh`, and no request starts. If it is older, the screen shows `Stale` and a new copy loads.
+The screen shows the title you pass in right away. If that data is less than 60 seconds old, it also shows `Fresh`, and no request starts. If it is older, the screen shows `Stale` and a new copy loads.
 
-Initial data goes into the cache like any other result. Use it only when it is real data.
+Initial data goes into the cache like any other result. Use it only for real data, such as a title that your server sent with a list. Never pass a made-up value.
 
 :::tsx
 `seededAt` is the time you got the data, in milliseconds, such as `Date.now()`. Pass it as `initialDataUpdatedAt`. Without it, the data counts as brand new.

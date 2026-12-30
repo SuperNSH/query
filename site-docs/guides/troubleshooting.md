@@ -4,7 +4,7 @@ summary: Fix common errors, stuck loading states, unexpected caching defaults, a
 kind: troubleshooting
 ---
 
-Find your symptom below to see why it happens and how to fix it.
+Find your symptom below.
 
 :::tsx
 ## Runtime errors
@@ -12,14 +12,14 @@ Find your symptom below to see why it happens and how to fix it.
 ### `ERR_NSH_QUERY_NO_CLIENT`
 
 - **Symptom:** `"No QueryClient set, use QueryClientProvider to set one"` is thrown on mount.
-- **Cause:** A hook ran without an ancestor `<QueryClientProvider>` or an explicit `client` argument.
-- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`, where `client` is `new QueryClient()`. Do not pass the client to each hook instead. Data then stops loading again when the app returns from the background.
+- **Cause:** A component used a query, but there is no `QueryClientProvider` above it.
+- **Fix:** Wrap your app root in `<QueryClientProvider client={client}>`, where `client` is `new QueryClient()`. If you only pass the client to each hook, data does not load again when the app returns from the background.
 
 ### `ERR_NSH_QUERY_NO_SUSPENSE`
 
 - **Symptom:** Calling `useSuspenseQuery`, `useSuspenseInfiniteQuery`, `useSuspenseQueries`, or passing `suspense: true` throws `ERR_NSH_QUERY_NO_SUSPENSE`.
-- **Cause:** Native Shell has no Suspense boundary.
-- **Fix:** Use `createQuery` or `useQuery` and check `query.isPending` instead.
+- **Cause:** Native Shell does not support Suspense, which is React's way to show a loading screen.
+- **Fix:** Use `createQuery` and check `query.isPending` instead.
 
 ### `ERR_NSH_QUERY_COMBINE_VALUE`
 
@@ -45,15 +45,15 @@ Find your symptom below to see why it happens and how to fix it.
 :::tsx
 ### Component never updates when data arrives
 
-- **Symptom:** Reading a destructured field like `data` stays stuck at its initial value.
-- **Cause:** Destructuring `const { data } = createQuery(...)` at the top of a component reads once and stops reactive updates.
+- **Symptom:** The data arrives, but the screen keeps showing the first value.
+- **Cause:** `const { data } = createQuery(...)` at the top of a component reads the value once, so the screen never changes.
 - **Fix:** Read properties directly on the query object inside your view, such as `query.data`.
 
 ### Status hooks always look true
 
-- **Symptom:** `useIsFetching`, `useIsMutating`, `useMutationState`, or `useIsRestoring` always evaluates to `true`.
-- **Cause:** These hooks return accessor functions, not raw values, and functions are always truthy.
-- **Fix:** Call the accessor inside your view, such as `isRestoring() ? "Restoring..." : "Ready"`.
+- **Symptom:** `useIsFetching`, `useIsMutating`, `useMutationState`, or `useIsRestoring` always counts as true in a condition.
+- **Cause:** These hooks return a function, not a value. In a condition, a function always counts as true.
+- **Fix:** Call the function inside your view, such as `isRestoring() ? "Restoring..." : "Ready"`.
 :::
 
 ## Caching, retries, and offline behavior
@@ -68,23 +68,23 @@ Find your symptom below to see why it happens and how to fix it.
 ### `status()` does not match the three-state status
 
 - **Symptom:** Checking `query.status()` gives the older `QueryStatus` enum instead of `Pending`, `Error`, or `Success`.
-- **Cause:** `Query::status()` keeps the legacy enum for compatibility.
+- **Cause:** `status()` returns an older, more detailed type.
 - **Fix:** Call `query.status_v5()`. See the [Rust API](/query/latest/docs/api/rust/) for matching boolean helpers.
 
 ### Queries retry forever on failure
 
 - **Symptom:** A failing query keeps retrying past the limit set in `RetryPolicy::new(n)`.
 - **Cause:** Setting `retry_if` replaces the retry count limit completely.
-- **Fix:** Check `failure_count < max` inside your `retry_if` predicate.
+- **Fix:** Check `failure_count < max` inside your `retry_if` function.
 :::
 
 ### Queries do not pause offline
 
-- **Symptom:** Queries with online mode still attempt fetches when connectivity drops.
+- **Symptom:** Requests still start while the device is offline.
 - **Cause:** The library starts as online and does not watch the network by itself.
 - **Fix:** Connect `network().online` to the online manager at your app root. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
-## Persistence and environment quirks
+## Saved data and server checks
 
 :::rust
 ### Saved data is missing after a restart
@@ -95,11 +95,11 @@ Find your symptom below to see why it happens and how to fix it.
 :::
 
 :::tsx
-### `isServer` evaluates to `true`
+### `isServer` is `true` in the app
 
-- **Symptom:** Importing `isServer` from `nsh-query` returns `true` even though timers and retries run in client mode.
+- **Symptom:** `isServer` from `nsh-query` is `true`, although your code runs in an app and not on a server.
 - **Cause:** `isServer` checks `typeof window`, and Native Shell has no `window`.
-- **Fix:** Check `environmentManager.isServer()` instead; it is configured to return `false`.
+- **Fix:** Check `environmentManager.isServer()` instead. It returns `false`.
 :::
 
 ## Inspect live state with a diagnostics panel
@@ -164,7 +164,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the age of its data. It updates when the cache changes, not every millisecond.
+`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the age of its data. It updates when the cache changes.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

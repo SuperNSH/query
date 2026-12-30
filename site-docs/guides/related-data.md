@@ -100,7 +100,7 @@ The screen shows `Loading user...`, then `Ada: loading summary...`, then `Ada: A
 `enabled` only stops automatic requests. A direct call to `refetch` still runs, so do not offer a reload button while the ID is missing.
 
 :::tsx
-You can also pass `skipToken` as `queryFn` while the ID is missing. It works like `enabled: false`, and TypeScript then knows that the ID exists inside your fetcher.
+You can also pass `skipToken` as `queryFn` while the ID is missing. It works like `enabled: false`, and TypeScript then knows that the ID exists inside your `queryFn`. The one difference is that a call to `refetch` fails with `Missing queryFn`.
 :::
 
 :::rust
@@ -287,101 +287,22 @@ Pressing the row starts the request. The article screen shows `Loading...` only 
 
 The two parts must use the same key. If the keys differ, the screen does not find the early result and sends its own request. Sharing one options function keeps them the same.
 
-Set a stale time too. Without one, or with a very short one, the screen can load the same data twice. An early result that no screen uses is removed after 5 minutes.
+Check the stale time too. If it is very short, the screen can load the same data twice. An early result that no screen uses is removed after 5 minutes.
 
 :::tsx
+The stale time is `0` by default, so keep the longer one that the sample sets.
+
 `client.query` returns a promise that fails if the request fails. The empty `catch` ignores that, because the article screen will try again.
 
 To prefetch when a component appears, instead of on a press, call `usePrefetchQuery` with the same options.
 :::
 
 :::rust
+The stale time is 60 seconds by default, which is enough here.
+
 `prefetch` ignores errors, because the article screen will try again.
 
 To prefetch when a component is built, instead of on a press, call `use_prefetch_query` with the same arguments.
-:::
-
-## Read only the part you need
-
-A text that shows one field should not change when another field does. Pick the field with `select`.
-
-Put this sample in `src/profile_name.tsx` or `src/profile_name.rs`.
-
-<!-- sample-pair: examples/docs-tsx/src/guide_select_fine.tsx | examples/docs-rust/src/guide_select_fine.rs -->
-```tsx
-import { Text, View } from "nsh";
-import { createQuery } from "nsh-query";
-
-interface Profile {
-  id: string;
-  name: string;
-  bio: string;
-}
-
-export function ProfileNameOnly(props: { id: string }) {
-  const name = createQuery<Profile, Error, string>(() => ({
-    queryKey: ["profile", props.id],
-    queryFn: ({ signal }) =>
-      fetch(`https://api.example.com/users/${props.id}`, { signal }).then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<Profile>;
-      }),
-    select: (profile) => profile.name,
-  }));
-
-  return (
-    <View>
-      <Text>{name.data ?? "Loading..."}</Text>
-      <Text>{name.isFetching ? "Syncing..." : "Idle"}</Text>
-    </View>
-  );
-}
-```
-
-```rust
-use nsh_core::prelude::*;
-use nsh_query::use_query;
-use serde::Deserialize;
-
-#[derive(Clone, Deserialize)]
-pub struct Profile {
-    pub name: String,
-    pub bio: String,
-}
-
-async fn fetch_profile(url: String) -> Result<Profile, String> {
-    let res = fetch(url).await?;
-    if !res.ok() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    serde_json::from_slice(&res.body).map_err(|err| err.to_string())
-}
-
-pub fn profile_name(id: String) -> impl IntoElement {
-    let url = format!("https://api.example.com/users/{id}");
-    let profile = use_query(["profile", id.as_str()], move |_ctx| {
-        fetch_profile(url.clone())
-    });
-    let name = profile.select(|profile| profile.name.clone());
-
-    view()
-        .child(text(move || {
-            name.get().unwrap_or_else(|| "Loading...".to_owned())
-        }))
-        .child(text(move || {
-            if profile.is_fetching() {
-                "Syncing..."
-            } else {
-                "Idle"
-            }
-        }))
-}
-```
-
-The screen shows the name and `Syncing...` or `Idle`. When the profile loads again with the same name, only the second line changes. The full profile stays in the cache for other screens.
-
-:::rust
-`select` returns a signal, so call `name.get()` to read it. The picked value must implement `PartialEq`. That is how the library knows if it changed.
 :::
 
 ## Next steps

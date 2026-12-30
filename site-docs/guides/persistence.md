@@ -15,11 +15,10 @@ Put `OfflineBanner` in `src/offline_banner.tsx` or `src/offline_banner.rs`. The 
 <!-- sample-pair: examples/docs-tsx/src/guide_offline.tsx | examples/docs-rust/src/guide_offline.rs -->
 ```tsx
 import { effect, network, Text, View } from "nsh";
-import { createQuery, onlineManager, useQueryClient } from "nsh-query";
+import { createQuery, onlineManager } from "nsh-query";
 
 export function OfflineBanner() {
   effect(() => onlineManager.setOnline(network().online));
-  const client = useQueryClient();
   const data = createQuery<string[]>(() => ({
     queryKey: ["notes"],
     queryFn: ({ signal }) =>
@@ -42,13 +41,7 @@ export function OfflineBanner() {
       >
         Go offline
       </Text>
-      <Text
-        role="button"
-        onPress={() => {
-          onlineManager.setOnline(true);
-          void client.resumePausedMutations();
-        }}
-      >
+      <Text role="button" onPress={() => onlineManager.setOnline(true)}>
         Go online
       </Text>
     </View>
@@ -58,7 +51,7 @@ export function OfflineBanner() {
 
 ```rust
 use nsh_core::prelude::*;
-use nsh_query::{NetworkMode, QueryOptions, online_manager, query_client, use_query_with};
+use nsh_query::{NetworkMode, QueryOptions, online_manager, use_query_with};
 
 #[component]
 pub fn OfflineBanner() -> impl IntoElement {
@@ -91,14 +84,11 @@ pub fn OfflineBanner() -> impl IntoElement {
             online_manager().set_online(false);
             notes.refetch();
         }))
-        .child(text("Go online").on_press(|| {
-            online_manager().set_online(true);
-            query_client().resume_paused_mutations();
-        }))
+        .child(text("Go online").on_press(|| online_manager().set_online(true)))
 }
 ```
 
-The screen shows the number of notes. **Go offline** starts a request that has to wait, so the screen shows `Paused while offline`. **Go online** lets it continue, and also sends changes that were waiting. This sample does not show errors.
+The screen shows the number of notes. **Go offline** starts a request that has to wait, so the screen shows `Paused while offline`. **Go online** lets it continue. Changes that were waiting are sent too. This sample does not show errors.
 
 Each query and mutation has a network mode:
 
@@ -107,6 +97,14 @@ Each query and mutation has a network mode:
 | Online (default) | The request waits until the device is online. |
 | Offline first | The first try runs. Retries wait until the device is online. |
 | Always | The request and its retries run as usual. Use it for local data. |
+
+:::tsx
+Set `networkMode` to `"online"`, `"offlineFirst"`, or `"always"`.
+:::
+
+:::rust
+Pass `NetworkMode::Online`, `NetworkMode::OfflineFirst`, or `NetworkMode::Always` to `network_mode`.
+:::
 
 ## Show saved data after a restart
 
@@ -133,6 +131,7 @@ export function PersistedRoot(props: { children?: JSX.Element }) {
     <PersistQueryClientProvider
       client={client}
       persistOptions={{ persister, maxAge: ONE_DAY, buster: "v1" }}
+      onSuccess={() => client.resumePausedMutations()}
     >
       {props.children}
     </PersistQueryClientProvider>
@@ -144,10 +143,52 @@ This saves every successful query and loads the results again when the app start
 
 Keep `gcTime` at least as long as `maxAge`. Otherwise, saved data is removed from memory before you use it.
 
-Changes that waited for the network are saved too, but not the function that sends them. To send them after a restart, do two things:
+Changes that waited for the network are saved too, but not the function that sends them. Register that function under a **mutation key**, so the app can find it after a restart.
 
-1. Give the mutation a `mutationKey`, and register its function at startup with `client.setMutationDefaults`.
-2. Pass `onSuccess={() => client.resumePausedMutations()}` to `PersistQueryClientProvider`.
+Put this in `src/add_note.tsx`, and use `AddNote` on a screen inside `PersistedRoot`:
+
+<!-- sample: examples/docs-tsx/src/add_note.tsx -->
+```tsx
+import { Text, View } from "nsh";
+import { createMutation } from "nsh-query";
+import { client } from "./cache";
+
+client.setMutationDefaults(["add-note"], {
+  mutationFn: async (title: string) => {
+    const res = await fetch("https://api.example.com/notes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  },
+});
+
+export function AddNote() {
+  const add = createMutation<void, Error, string>(() => ({ mutationKey: ["add-note"] }));
+
+  return (
+    <View class="gap-2">
+      <Text role="button" onPress={() => add.mutate("Buy milk")}>
+        Add note
+      </Text>
+      <Text>
+        {add.isPaused
+          ? "Waiting for the network..."
+          : add.isError
+            ? add.error.message
+            : add.isSuccess
+              ? "Saved"
+              : ""}
+      </Text>
+    </View>
+  );
+}
+```
+
+While the device is offline, the screen shows `Waiting for the network...`. If the app closes before the note is sent, it is sent after the next start. The `onSuccess` in `PersistedRoot` does that.
+
+The component needs only the key, not its own `mutationFn`. Import this file from `App.tsx`, so the function is registered before the saved data loads.
 :::
 
 :::rust

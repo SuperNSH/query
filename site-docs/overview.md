@@ -44,7 +44,7 @@ use nsh_query::{QueryOptions, use_query_with};
 pub fn todos_query() -> nsh_query::Query<Vec<String>, String> {
     use_query_with(
         "todos",
-        QueryOptions::default().stale_time(Duration::from_secs(30)),
+        QueryOptions::new().stale_time(Duration::from_secs(30)),
         |_ctx| async { Ok(vec!["Buy milk".to_owned()]) },
     )
 }
@@ -84,7 +84,7 @@ cargo add nsh-query
 
 ## Limits
 
-`nsh-query` has no Suspense, no DevTools overlay, and no server rendering. It does not watch the network by itself. You connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+`nsh-query` does not support server rendering or Suspense, which is React's way to show a loading screen. It has no DevTools, a debug panel that TanStack Query offers. It does not watch the network by itself. You connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Next steps
 

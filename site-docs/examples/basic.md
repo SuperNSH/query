@@ -6,7 +6,7 @@ kind: example
 
 This app shows a list of todos. Every change appears at once. If the change fails, the app puts the old list back and shows why.
 
-The "server" is a list in memory, so the app runs without a backend. Like a real server, it can refuse a change: two todos cannot have the same title.
+The "server" is a list in memory, so the app runs without a backend. Like a real server, it can refuse a change. Two todos cannot have the same title, and you cannot delete a todo that is not done.
 
 ## Run it
 
@@ -56,6 +56,8 @@ async function saveChange(changed: Todo): Promise<void> {
 }
 
 async function saveRemoval(id: number): Promise<void> {
+  const open = saved.find((todo) => todo.id === id && !todo.done);
+  if (open) throw new Error(`Finish ${open.title} before you delete it`);
   saved = saved.filter((todo) => todo.id !== id);
 }
 
@@ -72,8 +74,8 @@ function createTodoMutation<V>(
       client.setQueryData<Todo[]>(["todos"], (old) => old && apply(old, value));
       return { previous };
     },
-    onError: (_error, _value, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
+    onError: (_error, _value, onMutateResult) => {
+      if (onMutateResult?.previous) client.setQueryData(["todos"], onMutateResult.previous);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
   }));
@@ -152,6 +154,9 @@ export function TodoApp() {
     list.filter((todo) => todo.id !== id),
   );
 
+  const problems = () =>
+    [add.error, change.error, remove.error].flatMap((error) => (error ? [error.message] : []));
+
   const submit = () => {
     const title = draft().trim();
     if (title) add.mutate(title, { onSuccess: () => draft.set("") });
@@ -171,7 +176,7 @@ export function TodoApp() {
           Add
         </Text>
       </View>
-      <Text>{add.error?.message ?? change.error?.message ?? ""}</Text>
+      <Text>{problems().join(". ")}</Text>
       <Text>
         {todos.isPending
           ? "Loading todos..."
@@ -229,7 +234,7 @@ fn check_title(todos: &[Todo], id: u32, title: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn save_new(title: String) -> Result<(), String> {
+async fn save_new(title: String) -> Result<(), String> {
     SAVED.with_borrow_mut(|todos| {
         check_title(todos, 0, &title)?;
         let id = todos.iter().map(|todo| todo.id).max().unwrap_or(0) + 1;
@@ -239,7 +244,7 @@ fn save_new(title: String) -> Result<(), String> {
     })
 }
 
-fn save_change(changed: Todo) -> Result<(), String> {
+async fn save_change(changed: Todo) -> Result<(), String> {
     SAVED.with_borrow_mut(|todos| {
         check_title(todos, changed.id, &changed.title)?;
         replace_todo(todos, &changed);
@@ -247,9 +252,14 @@ fn save_change(changed: Todo) -> Result<(), String> {
     })
 }
 
-fn save_removal(id: u32) -> Result<(), String> {
-    SAVED.with_borrow_mut(|todos| todos.retain(|todo| todo.id != id));
-    Ok(())
+async fn save_removal(id: u32) -> Result<(), String> {
+    SAVED.with_borrow_mut(|todos| {
+        if let Some(open) = todos.iter().find(|todo| todo.id == id && !todo.done) {
+            return Err(format!("Finish {} before you delete it", open.title));
+        }
+        todos.retain(|todo| todo.id != id);
+        Ok(())
+    })
 }
 
 fn replace_todo(todos: &mut [Todo], changed: &Todo) {
@@ -260,10 +270,14 @@ fn replace_todo(todos: &mut [Todo], changed: &Todo) {
 
 type Snapshot = Option<Vec<Todo>>;
 
-fn use_todo_mutation<V: Clone + 'static>(
-    save: fn(V) -> Result<(), String>,
+fn use_todo_mutation<V, Fut>(
+    save: fn(V) -> Fut,
     apply: fn(&mut Vec<Todo>, &V),
-) -> Mutation<V, (), String, Snapshot> {
+) -> Mutation<V, (), String, Snapshot>
+where
+    V: Clone + 'static,
+    Fut: Future<Output = Result<(), String>> + 'static,
+{
     use_mutation_with_context::<V, (), String, Snapshot, _, _>(
         MutationOptions::new()
             .on_mutate(move |value: &V| {
@@ -283,16 +297,16 @@ fn use_todo_mutation<V: Clone + 'static>(
                 }
             })
             .on_settled(|_value| query_client().invalidate("todos")),
-        move |value, _signal| async move { save(value) },
+        move |value, _signal| save(value),
     )
 }
 
-fn todo_row(todo: ReadSignal<Todo>) -> impl IntoElement {
+fn todo_row(
+    todo: ReadSignal<Todo>,
+    remove: Mutation<u32, (), String, Snapshot>,
+) -> impl IntoElement {
     let id = todo.get_untracked().id;
     let change = use_todo_mutation(save_change, |todos, changed| replace_todo(todos, changed));
-    let remove = use_todo_mutation(save_removal, |todos, id| {
-        todos.retain(|todo| todo.id != *id);
-    });
     let editing = signal(false);
     let draft = signal(String::new());
 
@@ -358,6 +372,9 @@ pub fn TodoApp() -> impl IntoElement {
         let (id, done) = (0, false);
         todos.insert(0, Todo { id, title, done });
     });
+    let remove = use_todo_mutation(save_removal, |todos, id| {
+        todos.retain(|todo| todo.id != *id);
+    });
     let draft = signal(String::new());
     let submit = move || {
         let title = draft.get_untracked().trim().to_owned();
@@ -384,7 +401,13 @@ pub fn TodoApp() -> impl IntoElement {
                 )
                 .child(text("Add").on_press(submit)),
         )
-        .child(text(move || add.error().unwrap_or_default()))
+        .child(text(move || {
+            let problems: Vec<_> = [add.error(), remove.error()]
+                .into_iter()
+                .flatten()
+                .collect();
+            problems.join(". ")
+        }))
         .child(text(move || match (todos.error(), todos.data()) {
             (Some(err), _) => format!("Failed: {err}"),
             (None, None) => "Loading todos...".to_owned(),
@@ -393,7 +416,7 @@ pub fn TodoApp() -> impl IntoElement {
         .child(each(
             move || todos.data().unwrap_or_default(),
             |todo| todo.id,
-            |todo, _index| todo_row(todo),
+            move |todo, _index| todo_row(todo, remove),
         ))
 }
 ```
@@ -401,9 +424,10 @@ pub fn TodoApp() -> impl IntoElement {
 ## What you see on screen
 
 - Type a title and press **Add**. The new todo appears at the top.
-- Press `[ ]` to mark a todo as done, or **Delete** to remove it.
+- Press `[ ]` to mark a todo as done. Then press **Delete** to remove it.
 - Press a title to edit it, then press **Save**.
 - Add `Read the docs` a second time. The change is undone, and the screen shows `Read the docs is already on the list`.
+- Press **Delete** on a todo that is not done. It comes back, and the screen shows `Finish Read the docs before you delete it`.
 
 The app also shows `Loading todos...` before the first load ends, and `Failed:` with a message if the list cannot load. You will see these when you use a real server.
 
@@ -426,6 +450,8 @@ The state of the open edit box lives in `TodoApp`, not in the row. `List` reuses
 
 :::rust
 `each` keeps one row for each ID. A row can keep its own state, such as the text in the edit box.
+
+The delete mutation lives in `TodoApp`, not in the row. The row disappears at once, and an error stored in it would disappear too.
 :::
 
 ## Use a real server
@@ -433,7 +459,7 @@ The state of the open edit box lives in `TodoApp`, not in the row. `List` reuses
 Replace the function that reads the list and the three functions whose names start with `save`. Each one becomes a `fetch` call that returns an error when the request fails. The rest of the app stays the same. See [Create, update, and delete data](/query/latest/docs/guides/mutations/) for such calls.
 
 :::rust
-A function that uses `fetch` is `async`. Change the `save` argument of the helper to match, and wait for it with `.await`.
+The `save` functions are already `async`, so they can wait for `fetch(...).await`. To read todos from JSON, add `serde::Deserialize` to the `derive` line of `Todo`.
 :::
 
 ## Next steps

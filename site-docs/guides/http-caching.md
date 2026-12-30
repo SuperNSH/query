@@ -143,7 +143,9 @@ The screen shows `Loading...`, then the headline or an error. What happens next 
 |---|---|
 | `max-age=300` | Uses its copy for five minutes. **Reload** sends no request. |
 | `max-age=0` and an `ETag` | Asks the server each time the screen opens. A `304` keeps the copy. |
-| No cache headers | Downloads the data each time the screen opens. |
+| `no-cache`, `no-store`, or no `max-age` | Keeps no copy. Downloads the data each time the screen opens. |
+
+An `ETag` alone is not enough. To get `304` answers, send `max-age=0` with the `ETag`.
 
 The server's rule replaces `stale_time` for that key, on every screen that uses it.
 
