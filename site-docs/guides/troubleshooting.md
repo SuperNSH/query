@@ -82,7 +82,7 @@ Find your symptom below.
 
 - **Symptom:** Requests still start while the device is offline.
 - **Cause:** The library starts as online and does not watch the network by itself.
-- **Fix:** Connect `network().online` to the online manager at your app root. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
+- **Fix:** Pass NSH's network status to the online manager at your app root. See [Handle offline mode and persistence](/query/latest/docs/guides/persistence/).
 
 ## Saved data and server checks
 
@@ -155,7 +155,7 @@ pub fn QueryDebugPanel() -> impl IntoElement {
 }
 ```
 
-Both panels display active fetch and mutation counts plus total cached queries and mutations.
+The panel shows how many requests and mutations are running, and how many queries and mutations are in the cache.
 
 :::tsx
 The TSX panel also lists each query with its key, its status, and the number of open components that use it (`obs`).
@@ -164,7 +164,7 @@ To log every cache event, use `useQueryClient().getQueryCache().subscribe(listen
 :::
 
 :::rust
-`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the age of its data. It updates when the cache changes.
+`use_diagnostics()` also lists each query. The `cache_age_ms` field on an entry in `queries` is the time since its last load or write, even if that load failed. It is `None` after you invalidate the query. It updates when the cache changes.
 
 To log queries as they come and go, use `query_client().get_query_cache().subscribe(listener)`. It reports only when a query is added or removed. Call `stop()` on the value it returns to end the subscription. See the [Rust API](/query/latest/docs/api/rust/).
 :::

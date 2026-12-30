@@ -8,6 +8,8 @@ A **mutation** sends a change to your server, such as a new name or a deleted it
 
 ## Send a change
 
+Create a mutation with the function that sends the request. Then call `mutate` with the new value.
+
 Put this sample in `src/rename_user.tsx` or `src/rename_user.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_mutations.tsx | examples/docs-rust/src/guide_mutations.rs -->
@@ -110,7 +112,7 @@ Call `rename.reset()` to clear the result.
 :::rust
 The first three types of `use_mutation_with` are the input, the result, and the error. To wait for the result, call `rename.mutate_async(...).await` inside `spawn(async move { ... })`. It returns `Some(Ok(data))` or `Some(Err(error))`.
 
-Call `rename.reset()` to clear the result. It does not stop a request that is already running.
+Call `rename.reset()` to clear the result. It does not stop a request that is already running. It only sets the cancel signal, the second argument of your function, so your code can stop between steps.
 :::
 
 You can also pass callbacks to a single call, for example to close a form:

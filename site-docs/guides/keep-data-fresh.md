@@ -106,7 +106,7 @@ To change the defaults for every query except infinite ones, pass your options t
 Your server can also decide, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
-Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. An **interval** adds a fourth: it repeats the request on a schedule. The interval stops while the app is in the background.
+Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. You can also set an **interval**. It repeats the request on a schedule, even while the data is still new. The interval stops while the app is in the background.
 
 The library does not watch the network by itself. Connect it once, as shown in [Handle offline mode and persistence](/query/latest/docs/guides/persistence/). Until you do, nothing loads when the network comes back.
 
@@ -130,6 +130,8 @@ Set `retryOnMount: false`.
 
 :::rust
 Call `.retry_on_mount(false)` on the options.
+
+If a reload fails while older data is there, the stale time starts again. Until it passes, opening the screen does not try again, unless you invalidated the key. Call `refetch()` to try at once.
 :::
 
 ## Start with data you already have

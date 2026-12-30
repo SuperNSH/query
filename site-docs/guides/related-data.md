@@ -8,7 +8,7 @@ Some requests need an answer from another request. Others can run side by side. 
 
 ## Wait for another request
 
-The summary in this sample needs the user's ID, so it must wait until the user has loaded. The `enabled` option holds a query back until it returns `true`.
+The summary in this sample needs the user's ID, so it must wait until the user has loaded. A query does not start by itself while its `enabled` option is `false`.
 
 Put this sample in `src/user_summary.tsx` or `src/user_summary.rs`.
 
@@ -187,7 +187,9 @@ If the number of queries can change, such as one per selected user, use `createQ
 :::
 
 :::rust
-To run one query for each item in a list, such as one per user, pass the list to `use_queries`. It reads the list once, when the view is built.
+To run one query for each item in a list, such as one per user, use `use_queries`. Pass it a list of key and options pairs, such as `(["user", "42"], QueryOptions::new())`.
+
+All the queries share one function, which reads the ID from `ctx.key.parts()[1]`. `use_queries` reads the list once, when the view is built.
 
 If the list can change, call `use_queries` inside `dynamic`, so that part of the view is built again. [Load paginated lists](/query/latest/docs/guides/lists/) has a sample with `dynamic`. See the [Rust API](/query/latest/docs/api/rust/).
 :::

@@ -424,10 +424,10 @@ pub fn TodoApp() -> impl IntoElement {
 ## What you see on screen
 
 - Type a title and press **Add**. The new todo appears at the top.
-- Press `[ ]` to mark a todo as done. Then press **Delete** to remove it.
+- Press `[ ]` next to your new todo to mark it as done. Then press **Delete** to remove it.
 - Press a title to edit it, then press **Save**.
 - Add `Read the docs` a second time. The change is undone, and the screen shows `Read the docs is already on the list`.
-- Press **Delete** on a todo that is not done. It comes back, and the screen shows `Finish Read the docs before you delete it`.
+- Press **Delete** on `Read the docs` while it is not done. It comes back, and the screen also shows `Finish Read the docs before you delete it`.
 
 The app also shows `Loading todos...` before the first load ends, and `Failed:` with a message if the list cannot load. You will see these when you use a real server.
 

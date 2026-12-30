@@ -15,7 +15,7 @@ You do not need this feature if your server sends no cache headers. A normal sta
 
 ## Turn on the feature
 
-Add the `http-cache` feature and the crates that the next sample uses:
+In `Cargo.toml`, add the `http-cache` feature and the crates that the next sample uses:
 
 ```toml
 [dependencies]
@@ -141,7 +141,7 @@ The screen shows `Loading...`, then the headline or an error. What happens next 
 
 | Server sends | What the app does |
 |---|---|
-| `max-age=300` | Uses its copy for five minutes. **Reload** sends no request. |
+| `max-age=300` | Uses its copy for five minutes. During that time, **Reload** sends no request, but the data then counts as new for another five minutes. |
 | `max-age=0` and an `ETag` | Asks the server each time the screen opens. A `304` keeps the copy. |
 | `no-cache`, `no-store`, or no `max-age` | Keeps no copy. Downloads the data each time the screen opens. |
 

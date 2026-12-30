@@ -201,6 +201,7 @@ Infinite queries differ from other queries in a few ways:
 - Unused pages stay in memory for 5 minutes, and you cannot change this time.
 - Defaults that you set on the client do not apply.
 - Pages are never saved to storage.
+- Some options do not exist, such as `enabled` and `refetch_interval`. The [Rust API](/query/latest/docs/api/rust/) lists the ones that do.
 
 To change the key, for example for a new topic, build the list again. Put `FilteredFeed` in `src/filtered_feed.rs`:
 
