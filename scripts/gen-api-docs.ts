@@ -70,6 +70,7 @@ interface Section {
   title: string;
   intro?: string;
   names: string[];
+  extraTask?: { title: string; name: string };
 }
 
 interface Doc {
@@ -119,6 +120,7 @@ const TSX_SECTIONS: Section[] = [
       "QueryClient", "QueryFilters", "InvalidateQueryFilters", "MutationFilters", "RefetchOptions", "CancelOptions", "SetDataOptions",
       "QueryState", "QueryCache", "QueryCacheConfig", "MutationCache", "MutationCacheConfig",
     ],
+    extraTask: { title: "React to every query and mutation", name: "QueryCache" },
   },
   { title: "Load data early", names: ["usePrefetchQuery", "usePrefetchInfiniteQuery"] },
   {
@@ -682,9 +684,9 @@ function indexTable(sections: Section[]): string[] {
     "",
     ...table(
       ["Task", "Start with"],
-      sections.map((section) => [
-        `[${section.title}](#${slugOf(section.title).replace(/\s+/g, "-")})`,
-        `\`${section.names[0]}\``,
+      sections.flatMap((section) => [
+        [`[${section.title}](#${slugOf(section.title).replace(/\s+/g, "-")})`, `\`${section.names[0]}\``],
+        ...(section.extraTask ? [[`[${section.extraTask.title}](#${slugOf(section.extraTask.name)})`, `\`${section.extraTask.name}\``]] : []),
       ]),
     ),
   ];
@@ -1016,7 +1018,7 @@ function renderRustApi(allowlist: ApiAllowlist): string {
     "",
     "The examples leave out imports. In them, `fetch_todos`, `fetch_todo`, `fetch_page`, and `save_todo` are your own async functions. `TodoPage` is your own type with the fields `items` and `next`.",
     "",
-    "A hook is *mounted* while the component that called it is on screen.",
+    "A hook is *mounted* while the component that called it is on screen. A *fetcher* is your async function that loads the data.",
     "",
     "Call hooks, the client, and the managers only from components, event handlers, and `spawn` tasks. On another thread, they panic. A value from a hook, such as `Query`, can also panic after its component is gone.",
     "",
