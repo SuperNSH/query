@@ -195,7 +195,7 @@ pub fn user_profile(id: String) -> impl IntoElement {
 
 The screen shows `Loading...`, then the user's name or the error. **Cancel** stops the request and keeps any data you already have. If you cancel the first load, the screen stays on `Loading...` until you press **Retry**.
 
-A cancelled request never changes the saved result, even if the server answers later. You pass the signal on only to stop work that nobody needs.
+A cancelled request never changes the saved result, even if the server answers later. Your function also receives a **cancel signal**. Use it to stop work that nobody needs.
 
 > [!WARNING]
 > `fetch` does not fail on a `404` or `500` response. Check the status and report an error, or the error text is saved as if it were data.
@@ -383,7 +383,7 @@ pub fn profile_name(id: String) -> impl IntoElement {
 }
 ```
 
-The screen shows the name and `Syncing...` or `Idle`. When the profile loads again with the same name, only the second line changes. The full profile stays in the cache for other screens.
+The screen shows the name and `Syncing...` or `Idle`. When the profile loads again with the same name, only the second line changes. The full profile stays in the cache for other screens. To keep the sample short, it does not show errors.
 
 :::rust
 `select` returns a signal, so call `name.get()` to read it. The picked value must implement `PartialEq`. That is how the library knows if it changed.

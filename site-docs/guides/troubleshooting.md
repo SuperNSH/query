@@ -106,7 +106,7 @@ Find your symptom below.
 
 Add a debug panel to watch active fetches, mutations, and cache totals on screen.
 
-Put `QueryDebugPanel` in `src/screens/debug.tsx` or `src/screens/debug.rs`.
+Put `QueryDebugPanel` in `src/query_debug_panel.tsx` or `src/query_debug_panel.rs`.
 
 <!-- sample-pair: examples/docs-tsx/src/guide_diagnostics.tsx | examples/docs-rust/src/guide_diagnostics.rs -->
 ```tsx

@@ -21,14 +21,7 @@ If your `nsh.json` has a `capabilities` block, list your API host in `capabiliti
 :::
 
 :::rust
-You need Rust `1.97` or later. Create a project with `cargo new my-app`. Then add the crates from the project directory:
-
-```bash
-cargo add nsh-core nsh-query serde_json
-cargo add serde --features derive
-```
-
-You also need the crate that opens a window on each desktop system. Edit `Cargo.toml` by hand. Keep the `[package]` part, and make the rest match this:
+You need Rust `1.97` or later. Create a project with `cargo new my-app`. Then edit `Cargo.toml`. Keep the `[package]` part, and make the rest match this:
 
 ```toml
 [dependencies]
@@ -47,7 +40,7 @@ nsh-platform-macos = { version = "0.11.1", default-features = false }
 nsh-platform-windows = { version = "0.11.1", default-features = false, features = ["net"] }
 ```
 
-The `net` feature lets `fetch` reach the network on Linux and Windows.
+The `nsh-platform` crates open a window on each desktop system. The `net` feature lets `fetch` reach the network on Linux and Windows.
 :::
 
 ## Show a list

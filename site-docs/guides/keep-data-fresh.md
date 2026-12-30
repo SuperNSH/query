@@ -30,10 +30,7 @@ export function LiveMetrics() {
       }),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
     refetchInterval: 15_000,
-    refetchIntervalInBackground: false,
   }));
 
   return (
@@ -52,7 +49,7 @@ export function LiveMetrics() {
 use std::time::Duration;
 
 use nsh_core::prelude::*;
-use nsh_query::{QueryOptions, RefetchTrigger, Status, use_query_with};
+use nsh_query::{QueryOptions, Status, use_query_with};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -68,10 +65,7 @@ pub fn LiveMetrics() -> impl IntoElement {
         QueryOptions::new()
             .stale_time(Duration::from_secs(30))
             .gc_time(Duration::from_secs(300))
-            .refetch_on_window_focus(RefetchTrigger::IfStale)
-            .refetch_on_reconnect(RefetchTrigger::IfStale)
-            .refetch_interval(Duration::from_secs(15))
-            .refetch_interval_in_background(false),
+            .refetch_interval(Duration::from_secs(15)),
         |_ctx| async {
             let response = fetch("https://api.example.com/metrics").await?;
             if !response.ok() {
@@ -99,11 +93,17 @@ The screen shows `Loading...`, then a count such as `42 active`. The count updat
 :::tsx
 `staleTime` is `0` by default. Data is old as soon as it arrives, so it loads again each time you open a screen. Set a longer time for data that changes rarely.
 
+`gcTime` sets the retention time, in milliseconds. The sample uses the default.
+
 To change the default for every query, use `new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })`.
 :::
 
 :::rust
-`stale_time` is 60 seconds by default. Use `Duration::ZERO` to load again each time you open a screen. To change the default for every query, pass your options to `query_client().set_default_options(...)`. Your server can also decide, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
+`stale_time` is 60 seconds by default. Use `Duration::ZERO` to load again each time you open a screen. `gc_time` sets the retention time. The sample uses the default.
+
+To change the defaults for every query except infinite ones, pass your options to `query_client().set_default_options(...)`. An option that you set on a query itself wins over these defaults.
+
+Your server can also decide, as shown in [Cache HTTP responses in Rust](/query/latest/docs/guides/http-caching/).
 :::
 
 Old data loads again at three moments: when a screen opens, when the app returns from the background, and when the network comes back. An **interval** adds a fourth: it repeats the request on a schedule. The interval stops while the app is in the background.
@@ -312,7 +312,7 @@ pub fn article_view(id: Signal<String>) -> impl IntoElement {
 }
 ```
 
-When the ID changes, the old title stays with the label `Previous page`. When the new article arrives, its title appears with the label `Current`.
+When the ID changes, the old title stays with the label `Previous page`. When the new article arrives, its title appears with the label `Current`. To keep the sample short, it does not show errors.
 
 Placeholder data is only for display. It is never saved, and it does not count as the new key's data. The query reports success while it shows, so check the placeholder flag if you need to tell them apart.
 

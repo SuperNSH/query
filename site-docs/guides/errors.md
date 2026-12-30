@@ -93,9 +93,9 @@ pub fn resilient_profile(id: String) -> impl IntoElement {
 
 The screen shows `Attempt 1`, `Attempt 2`, and so on. The waits are 1, 2, and 4 seconds, and never more than 10. After three retries, or right after a `404`, the screen shows the error.
 
-The query stays in the loading state while it retries. Both callbacks receive the number of earlier failures, which is `0` after the first one.
+The query stays in the loading state while it retries. Two functions in the sample decide whether to retry and how long to wait. Each one gets the number of earlier failures. After the first failure, that number is `0`.
 
-Without these options, a query retries three times. It waits 1, 2, and 4 seconds. Writes made with a mutation do not retry, and neither do direct `client.query` calls.
+Without these options, a query retries three times. It waits 1, 2, and 4 seconds. Writes made with a mutation do not retry. `client.query`, which loads data outside a component, does not retry either.
 
 :::tsx
 Set `retry` to `false`, to a number, or to a function that returns `true` or `false`. Set `retryDelay` to change the wait.

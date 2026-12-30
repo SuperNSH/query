@@ -117,6 +117,8 @@ To load earlier pages as well, add `getPreviousPageParam` and call `fetchPreviou
 :::
 
 :::rust
+The button also says `Loading more...` while the first page loads.
+
 You can call `fetch_next_page()` at any time. The call does nothing while a page is loading or when there are no more pages.
 
 To load earlier pages as well, add `.get_previous(...)` and call `fetch_previous_page()`. If you set `max_pages`, you need this to bring back dropped pages.

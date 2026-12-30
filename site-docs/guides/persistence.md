@@ -186,6 +186,8 @@ export function AddNote() {
 }
 ```
 
+This needs the network `effect` from the first section. Put that effect in a component that is always on screen.
+
 While the device is offline, the screen shows `Waiting for the network...`. If the app closes before the note is sent, it is sent after the next start. The `onSuccess` in `PersistedRoot` does that.
 
 The component needs only the key, not its own `mutationFn`. Import this file from `App.tsx`, so the function is registered before the saved data loads.

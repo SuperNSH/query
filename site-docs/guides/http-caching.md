@@ -137,7 +137,7 @@ pub fn Headline() -> impl IntoElement {
 }
 ```
 
-The screen shows `Loading...`, then the headline or an error. What happens next depends on the `Cache-Control` header:
+The screen shows `Loading...`, then the headline or an error. What happens next depends on the `Cache-Control` header. An `ETag` is a version label that the server can send with a response.
 
 | Server sends | What the app does |
 |---|---|
@@ -157,7 +157,7 @@ Create one `HttpCache` for the whole app, as the sample does. If each screen mak
 - `query_client().clear()` does not empty this cache. Call `empty_http_cache()` from the sample when a user signs out.
 - Do not use it in web builds. It reads the system clock in a way that panics there.
 - Its error text is short, such as `backend request failed`. Read `source()` on the error to get the status.
-- In tests, a manual clock does not change how old a copy is, because the cache reads the real time.
+- If your tests use a fake clock, it does not change how old a copy is. The cache reads the real time.
 
 See the [Rust API](/query/latest/docs/api/rust/) for the related types.
 

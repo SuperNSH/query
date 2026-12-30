@@ -183,11 +183,13 @@ pub fn Dashboard() -> impl IntoElement {
 Each line shows `...` until its own request ends. A slow request does not hold back the other one.
 
 :::tsx
-If the number of queries can change, such as one per selected user, pass a list to `createQueries`. See the [TSX API](/query/latest/docs/api/tsx/).
+If the number of queries can change, such as one per selected user, use `createQueries`. Pass it a function that returns `{ queries: [...] }`, with one entry for each query. The queries follow the list when it changes. See the [TSX API](/query/latest/docs/api/tsx/).
 :::
 
 :::rust
-If the number of queries can change, such as one per selected user, pass a list to `use_queries`. See the [Rust API](/query/latest/docs/api/rust/).
+To run one query for each item in a list, such as one per user, pass the list to `use_queries`. It reads the list once, when the view is built.
+
+If the list can change, call `use_queries` inside `dynamic`, so that part of the view is built again. [Load paginated lists](/query/latest/docs/guides/lists/) has a sample with `dynamic`. See the [Rust API](/query/latest/docs/api/rust/).
 :::
 
 ## Load the next screen early
@@ -283,7 +285,7 @@ pub fn article_screen(id: String) -> impl IntoElement {
 }
 ```
 
-Pressing the row starts the request. The article screen shows `Loading...` only if that request has not finished yet.
+Pressing the row starts the request. The article screen shows `Loading...` only if that request has not finished yet. To keep the sample short, it does not show errors.
 
 The two parts must use the same key. If the keys differ, the screen does not find the early result and sends its own request. Sharing one options function keeps them the same.
 

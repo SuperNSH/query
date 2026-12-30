@@ -35,9 +35,6 @@ export function RenameUser(props: { id: string }) {
         {rename.isPending ? "Saving..." : "Rename"}
       </Text>
       <Text>{rename.isError ? rename.error.message : (rename.data?.name ?? "")}</Text>
-      <Text role="button" onPress={() => rename.reset()}>
-        Reset
-      </Text>
     </View>
   );
 }
@@ -95,11 +92,10 @@ pub fn rename_user(id: String) -> impl IntoElement {
             Some(err) => err,
             None => rename.data().unwrap_or_default(),
         }))
-        .child(text("Reset").on_press(move || rename.reset()))
 }
 ```
 
-**Rename** shows `Saving...` while the request runs. Then the screen shows `Ada` or the error. **Reset** clears the result.
+**Rename** shows `Saving...` while the request runs. Then the screen shows `Ada` or the error.
 
 A failed change does not try again by itself, because sending it twice could do harm. If the user leaves the screen, the request still finishes.
 
@@ -107,12 +103,14 @@ If you start a second change before the first ends, the mutation shows only the 
 
 :::tsx
 `mutate` never throws. Read `rename.error` to see what went wrong. To wait for the result, use `await rename.mutateAsync("Ada")`, which throws on failure.
+
+Call `rename.reset()` to clear the result.
 :::
 
 :::rust
-The first three types of `use_mutation_with` are the input, the result, and the error. To wait for the result, use `rename.mutate_async(...).await`.
+The first three types of `use_mutation_with` are the input, the result, and the error. To wait for the result, call `rename.mutate_async(...).await` inside `spawn(async move { ... })`. It returns `Some(Ok(data))` or `Some(Err(error))`.
 
-`reset()` clears the screen but does not stop a request that is already running.
+Call `rename.reset()` to clear the result. It does not stop a request that is already running.
 :::
 
 You can also pass callbacks to a single call, for example to close a form:
