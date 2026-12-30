@@ -19,8 +19,8 @@ export function ToggleTodo(props: { id: string }) {
       );
       return { previous };
     },
-    onError: (_error, _id, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
+    onError: (_error, _id, onMutateResult) => {
+      if (onMutateResult?.previous) client.setQueryData(["todos"], onMutateResult.previous);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
   }));

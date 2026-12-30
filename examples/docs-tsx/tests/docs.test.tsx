@@ -34,9 +34,72 @@ test("the todo app adds, toggles, renames and deletes", async () => {
   await app.type("id:title-1", "Read the guide");
   await app.press("text:Save");
   await app.waitFor("text:Read the guide");
-  await app.press("id:delete-2");
+  await app.press("id:delete-1");
   await app.waitFor("text:Todos: 1");
-  expect(app.texts()).not.toContain("Write examples");
+  expect(app.texts()).not.toContain("Read the guide");
+  expect(app.texts()).toContain("Write examples");
+});
+
+test("the todo app puts back an open todo it cannot delete", async () => {
+  const app = await open("../App.tsx", { clock: {}, network: {} });
+  await app.press("id:open-todo-app");
+  await app.waitFor("text:Todos: 1");
+  await app.press("id:delete-1");
+  await app.waitFor("text:Finish Read the docs before you delete it");
+  await app.waitFor("text:Todos: 1");
+  expect(app.texts()).toContain("Read the docs");
+});
+
+test("a note added offline is sent when the network is back", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: {
+      [`GET ${API}/notes`]: { body: ["First note"] },
+      [`POST ${API}/notes`]: { body: {} },
+    },
+  });
+  await app.press("id:open-offline");
+  await app.waitFor("text:1 notes");
+  await app.setNetworkState({ kind: "none" });
+  await app.press("text:Add note");
+  await app.waitFor("text:Waiting for the network...");
+  expect(app.requests().filter((request) => request.method === "POST").length).toBe(0);
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitFor("text:Saved");
+  expect(app.requests().filter((request) => request.method === "POST").length).toBe(1);
+});
+
+test("a note added offline is sent after a restart", async () => {
+  const network = {
+    [`GET ${API}/notes`]: { body: ["First note"] },
+    [`POST ${API}/notes`]: { body: {} },
+  };
+  const first = await open("../App.tsx", { clock: {}, network });
+  await first.press("id:open-offline");
+  await first.waitFor("text:1 notes");
+  await first.setNetworkState({ kind: "none" });
+  await first.press("text:Add note");
+  await first.waitFor("text:Waiting for the network...");
+  await first.clock!.runFor(2000);
+  const saved = first.storage();
+  expect(saved["app-query-cache"]).toContain("add-note");
+
+  const second = await open("../App.tsx", { clock: {}, network, storage: saved });
+  await second.press("id:open-offline");
+  await second.waitUntil(() => second.requests().some((request) => request.method === "POST"));
+});
+
+test("old initial data shows at once and then loads", async () => {
+  const app = await open("../App.tsx", {
+    clock: {},
+    network: { [`GET ${API}/articles/1`]: { body: { id: "1", title: "Caching guide" }, delay: 1000 } },
+  });
+  await app.press("id:open-initial-data");
+  await app.waitFor("text:From the list");
+  expect(app.texts()).toContain("Stale");
+  await app.clock!.runFor(1000);
+  await app.waitFor("text:Caching guide");
+  expect(app.texts()).toContain("Fresh");
 });
 
 test("the todo app rolls back a rejected todo", async () => {

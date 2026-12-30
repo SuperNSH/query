@@ -6,7 +6,7 @@ interface Article {
   title: string;
 }
 
-export function ArticleInitialDataView(props: { id: string; seededAt: number }) {
+export function ArticleInitialDataView(props: { id: string; title: string; seededAt: number }) {
   const article = createQuery<Article>(() => ({
     queryKey: ["article", props.id],
     queryFn: ({ signal }) =>
@@ -14,7 +14,7 @@ export function ArticleInitialDataView(props: { id: string; seededAt: number }) 
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<Article>;
       }),
-    initialData: { id: props.id, title: "Draft title" },
+    initialData: { id: props.id, title: props.title },
     initialDataUpdatedAt: props.seededAt,
     staleTime: 60_000,
   }));

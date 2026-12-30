@@ -1,9 +1,8 @@
 import { effect, network, Text, View } from "nsh";
-import { createQuery, onlineManager, useQueryClient } from "nsh-query";
+import { createQuery, onlineManager } from "nsh-query";
 
 export function OfflineBanner() {
   effect(() => onlineManager.setOnline(network().online));
-  const client = useQueryClient();
   const data = createQuery<string[]>(() => ({
     queryKey: ["notes"],
     queryFn: ({ signal }) =>
@@ -26,13 +25,7 @@ export function OfflineBanner() {
       >
         Go offline
       </Text>
-      <Text
-        role="button"
-        onPress={() => {
-          onlineManager.setOnline(true);
-          void client.resumePausedMutations();
-        }}
-      >
+      <Text role="button" onPress={() => onlineManager.setOnline(true)}>
         Go online
       </Text>
     </View>

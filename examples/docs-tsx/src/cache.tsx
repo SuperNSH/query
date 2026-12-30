@@ -14,6 +14,7 @@ export function PersistedRoot(props: { children?: JSX.Element }) {
     <PersistQueryClientProvider
       client={client}
       persistOptions={{ persister, maxAge: ONE_DAY, buster: "v1" }}
+      onSuccess={() => client.resumePausedMutations()}
     >
       {props.children}
     </PersistQueryClientProvider>

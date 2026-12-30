@@ -32,6 +32,8 @@ async function saveChange(changed: Todo): Promise<void> {
 }
 
 async function saveRemoval(id: number): Promise<void> {
+  const open = saved.find((todo) => todo.id === id && !todo.done);
+  if (open) throw new Error(`Finish ${open.title} before you delete it`);
   saved = saved.filter((todo) => todo.id !== id);
 }
 
@@ -48,8 +50,8 @@ function createTodoMutation<V>(
       client.setQueryData<Todo[]>(["todos"], (old) => old && apply(old, value));
       return { previous };
     },
-    onError: (_error, _value, context) => {
-      if (context?.previous) client.setQueryData(["todos"], context.previous);
+    onError: (_error, _value, onMutateResult) => {
+      if (onMutateResult?.previous) client.setQueryData(["todos"], onMutateResult.previous);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["todos"] }),
   }));
@@ -128,6 +130,9 @@ export function TodoApp() {
     list.filter((todo) => todo.id !== id),
   );
 
+  const problems = () =>
+    [add.error, change.error, remove.error].flatMap((error) => (error ? [error.message] : []));
+
   const submit = () => {
     const title = draft().trim();
     if (title) add.mutate(title, { onSuccess: () => draft.set("") });
@@ -147,7 +152,7 @@ export function TodoApp() {
           Add
         </Text>
       </View>
-      <Text>{add.error?.message ?? change.error?.message ?? ""}</Text>
+      <Text>{problems().join(". ")}</Text>
       <Text>
         {todos.isPending
           ? "Loading todos..."

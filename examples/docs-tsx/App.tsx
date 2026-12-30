@@ -1,5 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { createQuery, QueryClient, QueryClientProvider } from "nsh-query";
+import { AddNote } from "./src/add_note";
 import { PersistedRoot } from "./src/cache";
 import { FeedActions } from "./src/feed_actions";
 import { QueryDebugPanel } from "./src/guide_diagnostics";
@@ -37,6 +38,8 @@ const screens = [
   "dependent",
   "parallel",
   "cached",
+  "offline",
+  "initial-data",
   "hero",
   "guides",
 ] as const;
@@ -91,6 +94,17 @@ function CachedScreen() {
   );
 }
 
+function OfflineScreen() {
+  return (
+    <PersistedRoot>
+      <View>
+        <OfflineBanner />
+        <AddNote />
+      </View>
+    </PersistedRoot>
+  );
+}
+
 function AddTodoScreen() {
   return (
     <View>
@@ -110,7 +124,7 @@ function GuideGallery() {
       <ResilientProfile id="1" />
       <ProfileNameOnly id="1" />
       <ArticleView id="1" />
-      <ArticleInitialDataView id="1" seededAt={Date.now()} />
+      <ArticleInitialDataView id="2" title="From the list" seededAt={Date.now()} />
       <PagedFeed />
       <RenameUser id="1" />
       <AddAndPatchTodo />
@@ -141,6 +155,10 @@ function ActiveScreen(props: { name: Screen }) {
       return <Dashboard />;
     case "cached":
       return <CachedScreen />;
+    case "offline":
+      return <OfflineScreen />;
+    case "initial-data":
+      return <ArticleInitialDataView id="1" title="From the list" seededAt={Date.now() - 61_000} />;
     case "hero":
       return <TodosScreen />;
     case "guides":
