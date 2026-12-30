@@ -555,6 +555,10 @@ impl QueryClient {
     }
 
     /// Runs `f` with the cached data, without copying it. A view that calls it updates when the data changes.
+    ///
+    /// # Panics
+    ///
+    /// When your function reads or changes the data of the same query.
     pub fn with_query_data<T: 'static, E: 'static, R>(
         &self,
         key: impl Into<QueryKey>,
@@ -585,6 +589,10 @@ impl QueryClient {
     }
 
     /// Changes the cached data with your function. Returns `false` when the query is not cached or your function returns `None`.
+    ///
+    /// # Panics
+    ///
+    /// When your function reads or changes the data of the same query.
     pub fn update_query_data<T: Clone + 'static, E: 'static>(
         &self,
         key: impl Into<QueryKey>,
@@ -597,6 +605,10 @@ impl QueryClient {
     }
 
     /// Changes the data of every matching query with your function. Return `None` to leave a query as it is.
+    ///
+    /// # Panics
+    ///
+    /// When your function reads or changes the data of the same query.
     pub fn set_queries_data<T: Clone + 'static, E: 'static>(
         &self,
         filters: impl Into<QueryFilters>,
@@ -628,7 +640,7 @@ impl QueryClient {
         entry.fetch_for_call(plain_fetcher(fetcher), false, stale);
     }
 
-    /// Sets the options that every query starts from.
+    /// Sets the options that every query starts from. An option that a query sets itself wins. Infinite queries do not use them.
     pub fn set_default_options(&self, options: QueryOptions) {
         self.0
             .with_untracked(|s| s.defaults.borrow_mut().query = options);
@@ -639,7 +651,7 @@ impl QueryClient {
         self.0.with_untracked(|s| s.defaults.borrow().query.clone())
     }
 
-    /// Sets default options for every query whose key starts with `prefix`.
+    /// Sets default options for every query whose key starts with `prefix`. Infinite queries do not use them.
     pub fn set_query_defaults(&self, prefix: impl Into<QueryKey>, options: QueryOptions) {
         let prefix = prefix.into();
         self.0.with_untracked(|s| {

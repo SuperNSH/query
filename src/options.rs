@@ -433,7 +433,7 @@ impl<T: 'static, E: 'static> QueryConfig<T, E> {
         self
     }
 
-    /// Makes `Query::data`, `Query::with`, `Query::select`, and `Query::error` panic with the error after a failed load. Catch it with `catch_error`. Default: off.
+    /// Makes `Query::data`, `Query::with`, `Query::select`, and `Query::error` panic with the error after a failed load. Catch it with `catch_error`. Web builds and builds with `panic = "abort"` cannot catch it, so the app stops. Default: off.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,

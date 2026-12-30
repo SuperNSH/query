@@ -1086,7 +1086,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
     ///
     /// # Panics
     ///
-    /// When `throw_on_error` is on and the last load failed.
+    /// When `throw_on_error` is on and the last load failed, or when your function reads or changes the data of the same query.
     pub fn with<R>(&self, f: impl FnOnce(Option<&T>) -> R) -> R {
         let entry = self.entry();
         if let Some(message) = self.throw {
@@ -1372,7 +1372,7 @@ impl<T: 'static, E: 'static> Query<T, E> {
     ///
     /// # Panics
     ///
-    /// When `throw_on_error` is on and the last load failed.
+    /// When `throw_on_error` is on and the last load failed, or when your function reads or changes the data of the same query.
     pub fn select<U: PartialEq + 'static>(&self, f: impl Fn(&T) -> U + 'static) -> Memo<Option<U>> {
         let query = *self;
         computed(move || query.with(|data| data.map(&f)))

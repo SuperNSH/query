@@ -168,7 +168,7 @@ impl<V, T, E, C> MutationOptions<V, T, E, C> {
         self
     }
 
-    /// Makes `Mutation::error` panic with the error after a failure. Catch it with `catch_error`. Default: off.
+    /// Makes `Mutation::error` panic with the error after a failure. Catch it with `catch_error`. Web builds and builds with `panic = "abort"` cannot catch it, so the app stops. Default: off.
     pub fn throw_on_error(mut self) -> Self
     where
         E: std::fmt::Debug,
